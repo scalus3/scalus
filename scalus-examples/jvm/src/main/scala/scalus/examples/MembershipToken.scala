@@ -11,6 +11,18 @@ import scalus.cardano.onchain.plutus.v3.*
 // DATA MODELS
 // ============================================================================
 
+/** Script parameter: the allowlist commitment.
+  *
+  * The depth belongs to the commitment. A verifier that took the depth from the proof would accept
+  * the 64-byte preimage of an internal node as an element.
+  *
+  * @param merkleRoot
+  *   root hash of the Merkle tree of member key hashes
+  * @param depth
+  *   depth of that tree (`MerkleTree.depth` off-chain)
+  */
+case class MembershipParams(merkleRoot: ByteString, depth: BigInt) derives FromData, ToData
+
 /** Datum stored with the deposit UTxO at the script's spending address.
   *
   * @param depositor
@@ -36,10 +48,11 @@ enum MembershipRedeemer derives FromData, ToData:
 // VALIDATOR
 // ============================================================================
 
-/** Membership token validator parameterized by the Merkle root.
+/** Membership token validator parameterized by [[MembershipParams]]: the Merkle root and the tree
+  * depth.
   *
-  * The Merkle root is baked into the script at deployment time. This single validator handles both
-  * minting and spending purposes:
+  * Both are baked into the script at deployment time. This single validator handles both minting
+  * and spending purposes:
   *
   * '''Minting:'''
   *   - On `Mint(proof)`: verifies the signer is in the Merkle tree, mints exactly 1 token with
@@ -51,11 +64,11 @@ enum MembershipRedeemer derives FromData, ToData:
   *     is burned, releasing the deposit.
   */
 @Compile
-object MembershipTokenValidator extends ParameterizedValidator[ByteString] {
+object MembershipTokenValidator extends DataParameterizedValidator {
     import scalus.cardano.onchain.plutus.crypto.tree.MerkleTree
 
     inline override def mint(
-        merkleRoot: ByteString,
+        param: Data,
         redeemer: Data,
         policyId: PolicyId,
         txInfo: TxInfo
@@ -68,7 +81,13 @@ object MembershipTokenValidator extends ParameterizedValidator[ByteString] {
                 // "first" one would be whichever hash sorts lower, not whoever the builder meant.
                 val signer = txInfo.signatories.singleOrFail("Expected exactly one signatory")
                 val proof = unBData(proofData)
-                MerkleTree.verifyMembership(merkleRoot, signer.hash, proof)
+                val params = param.to[MembershipParams]
+                MerkleTree.verifyMembershipAtDepth(
+                  params.merkleRoot,
+                  signer.hash,
+                  params.depth,
+                  proof
+                )
 
                 // Verify exactly 1 token minted with tokenName = signer's pkh and no other
                 // token under this policy
@@ -100,7 +119,7 @@ object MembershipTokenValidator extends ParameterizedValidator[ByteString] {
     }
 
     inline override def spend(
-        merkleRoot: ByteString,
+        param: Data,
         datum: Option[Data],
         redeemer: Data,
         txInfo: TxInfo,

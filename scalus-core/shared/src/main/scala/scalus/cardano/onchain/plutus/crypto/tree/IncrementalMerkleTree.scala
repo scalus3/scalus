@@ -14,6 +14,14 @@ import scalus.uplc.builtin.ByteString.hex
   * Leaf i stores blake2b_256(key_i) or EmptyLeafHash if unused. EmptyLeafHash =
   * blake2b_256(0x00..00) (hash of 32 zero bytes).
   *
+  * The key of 32 zero bytes is reserved: its leaf hash is the hash of an unused slot. `append` and
+  * `verifyMembership` refuse it, and so do the off-chain builders. Without that rule, 32 zero bytes
+  * would verify as a member through any unused slot.
+  *
+  * The caller must authenticate `depth` together with the root, in a datum or a script parameter,
+  * never in the redeemer. A fixed depth keeps the 64-byte preimage of an internal node from passing
+  * as a key.
+  *
   * State: (root, size) where size = number of appended elements (next free slot).
   *
   * Operations:
@@ -62,7 +70,7 @@ object IncrementalMerkleTree {
     /** Verify that `key` is a member of the tree.
       *
       * proof is D * 33 bytes: D repetitions of (direction[1] + sibling[32]). Costs D + 1 blake2b
-      * calls.
+      * calls. Fails for the reserved key of 32 zero bytes.
       */
     def verifyMembership(
         root: ByteString,
@@ -76,6 +84,7 @@ object IncrementalMerkleTree {
           "IMT: invalid proof length"
         )
         val leafHash = blake2b_256(key)
+        require(leafHash != EmptyLeafHash, "IMT: reserved empty leaf")
         val computedRoot = merkleUp(proof, leafHash, BigInt(0), expectedLen)
         require(computedRoot == root, "IMT: not a member")
 
@@ -85,7 +94,8 @@ object IncrementalMerkleTree {
       * in one recursive walk. This saves D recursive calls, D sliceByteString, D modInteger, and D
       * quotientInteger operations compared to two separate merkleUp calls.
       *
-      * Cost: 2*D + 2 blake2b calls.
+      * Cost: 2*D + 2 blake2b calls. Fails for the reserved key of 32 zero bytes: the slot would
+      * stay empty while the size grows.
       */
     def append(
         root: ByteString,
@@ -100,6 +110,7 @@ object IncrementalMerkleTree {
           "IMT: invalid append proof length"
         )
         val leafHash = blake2b_256(key)
+        require(leafHash != EmptyLeafHash, "IMT: reserved empty leaf")
         appendUp(siblings, size, EmptyLeafHash, leafHash, BigInt(0), expectedLen, root)
 
     /** Combined single-pass: verify empty slot and compute new root simultaneously.

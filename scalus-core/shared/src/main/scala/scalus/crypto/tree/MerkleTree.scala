@@ -8,7 +8,12 @@ import scalus.uplc.builtin.ByteString
   * Built once from a known set of elements. Supports membership proofs but no insert/delete/append.
   * Uses a heap-indexed array of hashes: index 1 = root, 2i/2i+1 = children of node i.
   *
-  * Leaf hashing: `blake2b_256(element)`. Empty leaf: `blake2b_256(ByteString.empty)`.
+  * Leaf hashing: `blake2b_256(element)`. Empty leaf: `blake2b_256(ByteString.empty)`. The empty
+  * byte string is therefore reserved: [[MerkleTree.fromElements]] refuses it, and the on-chain
+  * verifiers refuse it too.
+  *
+  * Verify on-chain with `MerkleTree.verifyMembershipAtDepth` and this tree's [[depth]]. Publish the
+  * depth with the root.
   */
 class MerkleTree private (
     private val hashes: IndexedSeq[ByteString],
@@ -74,6 +79,10 @@ object MerkleTree {
         var i = 0
         while i < elements.size do
             val hashed = blake2b_256(elements(i))
+            require(
+              hashed != EmptyLeafHash,
+              s"Element $i is the empty byte string, which is reserved for unused leaves"
+            )
             h(capacity + i) = hashed
             elemToSlot += (hashed -> i)
             i += 1

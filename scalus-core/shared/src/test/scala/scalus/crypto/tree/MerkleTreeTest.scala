@@ -18,7 +18,7 @@ class MerkleTreeTest extends AnyFunSuite {
         val proof = tree.proveMembership(element)
         assert(proof.length == 1 * 33)
 
-        OnChainMerkleTree.verifyMembership(tree.rootHash, element, proof)
+        OnChainMerkleTree.verifyMembershipAtDepth(tree.rootHash, element, tree.depth, proof)
     }
 
     test("multiple elements (10)") {
@@ -30,7 +30,7 @@ class MerkleTreeTest extends AnyFunSuite {
         for elem <- elements do
             assert(tree.contains(elem))
             val proof = tree.proveMembership(elem)
-            OnChainMerkleTree.verifyMembership(tree.rootHash, elem, proof)
+            OnChainMerkleTree.verifyMembershipAtDepth(tree.rootHash, elem, tree.depth, proof)
     }
 
     test("multiple elements (100)") {
@@ -41,7 +41,7 @@ class MerkleTreeTest extends AnyFunSuite {
 
         for elem <- elements do
             val proof = tree.proveMembership(elem)
-            OnChainMerkleTree.verifyMembership(tree.rootHash, elem, proof)
+            OnChainMerkleTree.verifyMembershipAtDepth(tree.rootHash, elem, tree.depth, proof)
     }
 
     test("power-of-2 size (8 elements)") {
@@ -53,7 +53,7 @@ class MerkleTreeTest extends AnyFunSuite {
 
         for elem <- elements do
             val proof = tree.proveMembership(elem)
-            OnChainMerkleTree.verifyMembership(tree.rootHash, elem, proof)
+            OnChainMerkleTree.verifyMembershipAtDepth(tree.rootHash, elem, tree.depth, proof)
     }
 
     test("non-power-of-2 size (5 elements)") {
@@ -65,7 +65,7 @@ class MerkleTreeTest extends AnyFunSuite {
 
         for elem <- elements do
             val proof = tree.proveMembership(elem)
-            OnChainMerkleTree.verifyMembership(tree.rootHash, elem, proof)
+            OnChainMerkleTree.verifyMembershipAtDepth(tree.rootHash, elem, tree.depth, proof)
     }
 
     test("wrong element fails verification") {
@@ -75,9 +75,10 @@ class MerkleTreeTest extends AnyFunSuite {
         val proof = tree.proveMembership(elements.head)
 
         assertThrows[RequirementError] {
-            OnChainMerkleTree.verifyMembership(
+            OnChainMerkleTree.verifyMembershipAtDepth(
               tree.rootHash,
               ByteString.fromString("fake"),
+              tree.depth,
               proof
             )
         }
@@ -91,7 +92,12 @@ class MerkleTreeTest extends AnyFunSuite {
         val proof0 = tree.proveMembership(elements(0))
 
         assertThrows[RequirementError] {
-            OnChainMerkleTree.verifyMembership(tree.rootHash, elements(1), proof0)
+            OnChainMerkleTree.verifyMembershipAtDepth(
+              tree.rootHash,
+              elements(1),
+              tree.depth,
+              proof0
+            )
         }
     }
 

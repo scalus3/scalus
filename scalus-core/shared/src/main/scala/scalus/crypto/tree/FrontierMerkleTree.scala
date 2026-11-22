@@ -14,6 +14,9 @@ import scalus.uplc.builtin.ByteString
   * proofs from this tree.
   *
   * Membership proofs require an external element source — see [[proveMembership]].
+  *
+  * The key of 32 zero bytes is reserved: its hash is the hash of an unused slot. `append` refuses
+  * it, as the on-chain `append` and `verifyMembership` do.
   */
 class FrontierMerkleTree private (
     val depth: Int,
@@ -34,6 +37,10 @@ class FrontierMerkleTree private (
     def append(key: ByteString): (FrontierMerkleTree, ByteString) = {
         require(size < capacity, s"Tree is full: size=$size, capacity=$capacity")
         val leafHash = blake2b_256(key)
+        require(
+          leafHash != EmptyLeafHash,
+          "The key of 32 zero bytes is reserved for unused slots"
+        )
         val slot = size
         val newFrontier = frontier.toArray.clone()
         val proofBuf = new java.io.ByteArrayOutputStream(depth * 32)

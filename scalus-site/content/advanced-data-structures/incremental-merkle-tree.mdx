@@ -104,6 +104,11 @@ The on-chain verifier is **identical** to the Incremental Merkle Tree — the va
 
 The off-chain build time is higher (12s vs 2s for 1M elements) because the frontier tree recomputes intermediate hashes rather than looking them up in a stored structure, but for an oracle that appends one data point per block this is negligible.
 
+## Security
+
+- **32 zero bytes are a reserved key.** An unused slot holds the hash of 32 zero bytes. On-chain `append` and `verifyMembership` refuse that key, and so do the off-chain builders. If your keys are 32-byte hashes, no real key has that value.
+- **Fix the depth.** Take `depth` from the datum or a script parameter, next to the root, never from the redeemer. With a depth from the redeemer, the 64-byte preimage of an internal node verifies as a key.
+
 ## Example: Oracle-Managed Set Validator
 
 The [SetBenchImtValidator](https://github.com/scalus3/scalus/tree/master/scalus-examples/jvm/src/main/scala/scalus/examples/setbench/SetBenchImtValidator.scala) demonstrates an oracle-managed append-only set. The oracle appends new elements, and users prove membership to deposit or withdraw.

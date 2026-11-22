@@ -29,8 +29,8 @@ class MembershipTokenTest extends AnyFunSuite with ScalusTest with BudgetPinsSui
     )
     private val tree = MerkleTree.fromElements(memberPkhs)
 
-    // Apply Merkle root to get the parameterized script
-    private val applied = contract(tree.rootHash)
+    // Apply the Merkle root and the tree depth to get the parameterized script
+    private val applied = contract(MembershipParams(tree.rootHash, tree.depth).toData)
     private val script = applied.script
     private val policyId = script.scriptHash
     private val scriptAddress = ShelleyAddress(
@@ -113,6 +113,27 @@ class MembershipTokenTest extends AnyFunSuite with ScalusTest with BudgetPinsSui
             .transaction
 
         emulator.submitOk(burnTx)
+    }
+
+    test("Fail: a proof of another depth cannot mint") {
+        // The script fixes the depth. Bob's key hash with a one-step proof is the claim that a
+        // verifier which reads the depth from the proof would check against an internal node.
+        val emulator = Emulator.withAddresses(Seq(Party.Bob.address))
+        val bobUtxos = emulator.findUtxos(Party.Bob.address).await().toOption.get
+        val bobPkh: ByteString = Party.Bob.addrKeyHash
+        val shortProof = tree.proveMembership(bobPkh).drop(33)
+        val redeemer = MembershipRedeemer.Mint(Data.B(shortProof)).toData
+        val tokenName = AssetName(bobPkh)
+
+        buildFails("MerkleTree: invalid proof length") {
+            TxBuilder(env)
+                .mint(applied, Map(tokenName -> 1L), _ => redeemer)
+                .requireSignatures(Set(Party.Bob.addrKeyHash))
+                .payTo(Party.Bob.address, Value.asset(policyId, tokenName, 1L))
+                .payTo(scriptAddress, Value.lovelace(2_000_000L), MembershipDatum(bobPkh))
+                .complete(bobUtxos, Party.Bob.address)
+                .transaction
+        }
     }
 
     test("non-member cannot mint membership token") {

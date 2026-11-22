@@ -52,6 +52,17 @@
   use-case scripts, 57 get new bytes, and so do 2 of the 23 example contracts (crowdfunding and
   the price bet oracle), all with the same size and execution budget. Update any script hash or
   address that a test pins.
+- On-chain `MerkleTree.verifyMembership` and `IncrementalMerkleTree.verifyMembership` and `append`
+  now refuse the value behind an unused leaf: the empty byte string in a static tree, 32 zero bytes
+  in an incremental tree. Roots and proofs do not change, but a tree that already holds one of
+  those values can no longer prove it. A validator that calls them gets new bytes, so a new script
+  hash and address, and one more byte-string comparison per call. The off-chain builders
+  (`MerkleTree.fromElements`, `IncrementalMerkleTree.append` and `fromKeys`,
+  `FrontierMerkleTree.append`) throw `IllegalArgumentException` for those values.
+- Static `MerkleTree`: move to `verifyMembershipAtDepth(root, element, depth, proof)` and fix the
+  depth in a script parameter or a datum. The deprecated `verifyMembership(root, element, proof)`
+  reads the depth from the proof, so it accepts the 64-byte preimage of an internal node as an
+  element.
 - `scalus-verification` (experimental): `p ==> q` is now `p ==>: q`, and `p implies q` is now
   `p implies_: q`. Both new operators are right-associative, and `implies_:` binds loosest, so
   `p && q implies_: r` needs no parentheses.
@@ -244,6 +255,8 @@
   of a program of a term compiled for a protocol version.
 - `Options.loweringProtocolVersion`: the protocol version `SIR.toUplc` lowers for. The testkit's
   `runScript` and `scriptV3` declare the program's version for it.
+- On-chain `MerkleTree.verifyMembershipAtDepth(root, element, depth, proof)`: static membership
+  with a depth that the validator fixes, and `MerkleTree.EmptyLeafHash`.
 - `scalus-plugin` is published for Scala 3.10.1. Scala 3.10.0 is not supported: its compiler
   crashes on some Scalus code (scala/scala3#27039).
 - `PositionalMerkleTree`: fixed-depth commitments by position with SSZ multiproofs, and on-chain
@@ -322,6 +335,7 @@
 
 ### Deprecated
 
+- On-chain `MerkleTree.verifyMembership(root, element, proof)`: use `verifyMembershipAtDepth`.
 - `scalus-testkit`: `EvalTestDsl`, `ResultAssertions`, `MultiResultAssertions` and `Expected`: use
   `EvalTestKit.assertEvalEq`, or `assertSuccess` and `assertFailure` for a `Result`.
   `BaseValidatorTest`: use `ScalusTest`. `assertScriptFail`: use `buildFails`.
@@ -464,6 +478,9 @@ stays deprecated.
 - `ExUnits.fee` and `MinTransactionFee` compute the fee exactly for units above the protocol limit,
   where they threw "Reduced fraction overflows Long". `FeesOkValidator` now rejects such a
   transaction with a fee error.
+- The Merkle tree verifiers accepted values that nobody inserted (GHSA-9fh7-hwcw-32h4): the value
+  behind an unused leaf in `MerkleTree`, `IncrementalMerkleTree` and `FrontierMerkleTree`, and the
+  preimage of an internal node in the static `MerkleTree`. See Upgrading.
 - `PlutusVM.evaluateScript` no longer throws `IndexOutOfBoundsException` when the result has a
   free variable inside `constr` or `case`. Like Plutus, PlutusV1 and PlutusV2 accept the result and
   PlutusV3 fails with `InvalidReturnValue`. `DeBruijn.fromDeBruijnTerm` now names such a variable

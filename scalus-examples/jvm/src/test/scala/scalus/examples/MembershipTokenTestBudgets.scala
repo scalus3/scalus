@@ -8,10 +8,10 @@ object MembershipTokenTestBudgets extends BudgetTable {
     override val generation: Generation = Generation.current
     pin(
       "Alice can mint membership token with valid Merkle proof",
-      Pin.Tx(memory = 60_660, steps = 24_150_769, size = 2_269, fee = 260_459)
+      Pin.Tx(memory = 60_860, steps = 24_079_483, size = 2_350, fee = 264_029)
     )
     pin(
       "Alice can burn membership token and reclaim deposit",
-      Pin.Tx(memory = 50_295, steps = 18_407_638, size = 2_107, fee = 252_319)
+      Pin.Tx(memory = 50_295, steps = 18_407_638, size = 2_188, fee = 255_883)
     )
 }

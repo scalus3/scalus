@@ -46,23 +46,34 @@ To verify membership, the on-chain validator receives the element and its proof 
 - **No mutations** — the tree is built once and cannot be modified on-chain
 - **Membership only** — cannot prove that an element is *not* in the set
 
+## Security
+
+Leaves and internal nodes use the same hash, without tags. Two rules keep a proof from showing a value that nobody inserted.
+
+- **Fix the depth.** Use `verifyMembershipAtDepth` and take the depth from the same trusted place as the root: a script parameter or a datum, never the redeemer. An internal node is the hash of 64 bytes, `H(left) ++ H(right)`. A verifier that reads the depth from the proof length accepts those 64 bytes as an element, with a shorter proof. It also accepts `x` when the tree holds an element equal to `H(x) ++ H(y)`.
+- **The empty byte string is reserved.** The builder pads unused leaves with `H("")`. `MerkleTree.fromElements` refuses the empty byte string, and the on-chain verifiers refuse it.
+
+`verifyMembership(root, element, proof)` is deprecated: it takes the depth from the proof. It is safe only when the validator checks that the element cannot be 64 bytes long and the tree holds no 64-byte element.
+
+The verifier authenticates membership against the root it receives. Who may build the tree, and what an element means, is for the validator to decide.
+
 ## Background
 
 Ralph Merkle described the idea in 1979 in "A Certified Digital Signature". The motivation was signing many messages at once: instead of signing each message individually, hash them into a root and sign only the root.
 
 ## Example: Membership Token Validator
 
-The [MembershipTokenValidator](https://github.com/scalus3/scalus/tree/master/scalus-examples/jvm/src/main/scala/scalus/examples/MembershipToken.scala) uses a Merkle Tree to gate token minting — only members in a pre-built allowlist can mint. The Merkle root is baked into the script at deployment time via `ParameterizedValidator[ByteString]`.
+The [MembershipTokenValidator](https://github.com/scalus3/scalus/tree/master/scalus-examples/jvm/src/main/scala/scalus/examples/MembershipToken.scala) uses a Merkle Tree to gate token minting — only members in a pre-built allowlist can mint. The Merkle root and the tree depth are baked into the script at deployment time, as a `MembershipParams(merkleRoot, depth)` parameter.
 
 **On-chain** — verify the signer is in the allowlist:
 
 ```scala
 import scalus.cardano.onchain.plutus.crypto.tree.MerkleTree
 
-// merkleRoot is the script parameter (baked in at deploy time)
+// params is the script parameter (baked in at deploy time): the root and the depth
 // signer.hash is the pubkeyhash of the transaction signer
 // proof is the sibling hashes along the path to the root
-MerkleTree.verifyMembership(merkleRoot, signer.hash, proof)
+MerkleTree.verifyMembershipAtDepth(params.merkleRoot, signer.hash, params.depth, proof)
 ```
 
 **Off-chain** — build the tree and generate a proof:
@@ -72,8 +83,9 @@ import scalus.crypto.tree.MerkleTree
 
 // Build the tree from a list of member pubkeyhashes
 val members: Seq[ByteString] = Seq(alice.hash, bob.hash, charlie.hash)
-val tree = MerkleTree.fromHashes(members)
-val root = tree.rootHash  // bake this into the script parameter
+val tree = MerkleTree.fromElements(members.toIndexedSeq)
+// bake the root and the depth into the script parameter
+val params = MembershipParams(tree.rootHash, tree.depth)
 
 // Generate a membership proof for alice
 val proof = tree.proveMembership(alice.hash)

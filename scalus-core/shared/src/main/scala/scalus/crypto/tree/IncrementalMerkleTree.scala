@@ -23,6 +23,9 @@ private[tree] object MerkleNode {
   *   - `rootHash` is O(1) — just the root node's hash.
   *   - `proveMembership` / `proveAppend` walk root→leaf collecting siblings — O(depth).
   *   - Empty subtrees are shared: an empty tree of depth 20 uses only 21 node objects.
+  *
+  * The key of 32 zero bytes is reserved: its hash is the hash of an unused slot. `append` and
+  * `fromKeys` refuse it, as the on-chain `append` and `verifyMembership` do.
   */
 class IncrementalMerkleTree private (
     val depth: Int,
@@ -41,6 +44,7 @@ class IncrementalMerkleTree private (
     def append(key: ByteString): IncrementalMerkleTree = {
         require(size < capacity, s"Tree is full: size=$size, capacity=$capacity")
         val hashedKey = blake2b_256(key)
+        IncrementalMerkleTree.requireNotReserved(hashedKey)
         require(!keyToSlot.contains(hashedKey), s"Key already exists in tree")
         val newRoot = updateLeaf(root, depth, size, hashedKey)
         new IncrementalMerkleTree(depth, size + 1, newRoot, keyToSlot + (hashedKey -> size))
@@ -127,6 +131,12 @@ object IncrementalMerkleTree {
       ByteString.fromArray(new Array[Byte](32))
     )
 
+    private def requireNotReserved(hashedKey: ByteString): Unit =
+        require(
+          hashedKey != EmptyLeafHash,
+          "The key of 32 zero bytes is reserved for unused slots"
+        )
+
     /** Pre-computed empty subtrees: emptySubtree(d) is a complete empty tree of depth d. Structural
       * sharing means an empty tree of depth 20 uses only 21 node objects.
       */
@@ -166,6 +176,7 @@ object IncrementalMerkleTree {
         var i = 0
         while i < keys.size do
             val hk = blake2b_256(keys(i))
+            requireNotReserved(hk)
             hashedKeys(i) = hk
             keyToSlot += (hk -> i)
             i += 1
