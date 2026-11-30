@@ -151,8 +151,9 @@ A statement of a walk over a list of any length holds at no budget. Without the 
 `verifyByHand(statement, module, theorem)` (`LeanManual.ofAnyRun`) writes the statement of runs of
 any number of steps, its tests read as `ScalusProofs.Runs.returns` and `succeeds`
 (`UplcBlaster.anyRunStatementModule`), and the header says "at any number of steps". Vesting's
-suite proves `Value.minus`'s contract so (`LinearVesting/Proofs/ValueMinus.lean`), with the
-big-step semantics of `ScalusProofs.BigStep`.
+suite proves the contracts of `Value.minus` and `TxInfo.findInputOrFail` so
+(`LinearVesting/Proofs/ValueMinus.lean`, `LinearVesting/Proofs/FindInput.lean`), with the big-step
+semantics of `ScalusProofs.BigStep`.
 
 - **The statement's module is written as the others are.** Where the proofs export, `leanExport`
   writes it; where they do not, the workspace's module is held to the code, as the text the

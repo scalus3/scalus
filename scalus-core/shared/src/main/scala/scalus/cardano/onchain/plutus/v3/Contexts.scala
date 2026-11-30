@@ -12,6 +12,7 @@ import scalus.uplc.builtin.ToData
 import scalus.cardano.onchain.plutus.v1.*
 import scalus.cardano.onchain.plutus.v2
 import scalus.cardano.onchain.plutus.prelude.*
+import scalus.cardano.onchain.plutus.prelude.Spec.ensuring
 import scalus.uplc.builtin.ByteString.*
 
 export scalus.cardano.onchain.plutus.v1.Hash
@@ -978,6 +979,13 @@ object TxInfo {
           * A direct scan with no intermediate `Option`. As a statement it is also the one-shot
           * check: `tx.findInputOrFail(seed, "seed must be spent")`.
           *
+          * Its contract, which a verifier reads and which is no part of the script
+          * ([[scalus.cardano.onchain.plutus.prelude.Spec]]): it returns where an input spends
+          * `outRef`, and the input it returns spends it. Inline, it is the contract of its loop
+          * where it is inlined. The reference is compared by its fields, the id's bytes and the
+          * index: `===` of two references is `equalsData` of the two, which a solver reads only of
+          * values it knows the shape of, and the fields are bytes and an integer.
+          *
           * @example
           *   {{{
           *   val ownInput = tx.findInputOrFail(ownRef, "own input not found")
@@ -987,6 +995,7 @@ object TxInfo {
             outRef: TxOutRef,
             inline message: String = "Tx input not found"
         ): TxInInfo = {
+            Spec.returnsWhen(self.inputs.exists(_.outRef === outRef))
             // Inlined on purpose: a non-inline scan taking the failure as a continuation (the
             // findUniqueOrElse shape) measured worse here on every example, including one with
             // four call sites, and grew the CAPE scripts by 22 B each.
@@ -996,7 +1005,9 @@ object TxInfo {
                 case List.Cons(input, tail) =>
                     if input.outRef === outRef then input else go(tail)
             go(self.inputs)
-        }
+        }.ensuring(input =>
+            input.outRef.id.hash === outRef.id.hash && input.outRef.idx === outRef.idx
+        )
 
         /** Finds a datum by its hash in this transaction's outputs or datum witness map. */
         def findDatum(datumHash: DatumHash): Option[Datum] =

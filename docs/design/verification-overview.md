@@ -1413,7 +1413,12 @@ a program returns needs only this direction. `big_step` applies its rules where 
 values decide them. A loop is then an induction over its list, with no state of the machine
 written by hand. The first such proof is of `Value.minus`'s contract
 (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/ValueMinus.lean`,
-2026-11-27): five loops, and a model of what `minus` returns.
+2026-11-27): five loops, and a model of what `minus` returns. A failing run has a semantics of its
+own, `ScalusProofs.BigStep.Fails`, proved sound as `Big` is: such a part errs over any stack, so
+the program does not succeed (`not_succeeds_of_fails`). With it, `findInputOrFail`'s contract
+(`LinearVesting/Proofs/FindInput.lean`, 2026-11-30) is proved of both its parts: where the lookup
+succeeds, an input spends the reference, as otherwise it fails; and where `exists` says one does,
+the lookup returns, as a run has one result (`returns_of_big_eq`).
 
 **What Blaster proved, as a lemma of a proof by hand.** "What Blaster proves holds" is no theorem
 of Lean: Blaster closes a goal with the axiom `blasterProven : ∀ {α}, α`, and rebuilds no proof. So

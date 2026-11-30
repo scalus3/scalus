@@ -309,6 +309,41 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     /** The steps of the run of `minus` on the sample of its control. */
     private val minusControlBudget = 2000
 
+    /** `TxInfo.findInputOrFail`, which is inline: a function of its own here, whose code is its
+      * contract and its loop. The validator finds its own input with it, and the fourth guarantee's
+      * proof assumes its contract of the loop's unknown: where an input spends the reference, the
+      * loop returns, and what it returns spends it.
+      */
+    private val findInput = FunctionDef.named(
+      "find_input_or_fail",
+      (tx: TxInfo, ref: TxOutRef) => tx.findInputOrFail(ref)
+    )
+
+    verifier.addFunction(findInput)
+
+    private val findInputContractHolds = FunctionContract
+        .inSource(findInput)
+        .map(stated =>
+            verifier.statement("tx_info.find_input_or_fail.stated_contract_holds", stated)
+        )
+
+    /** The proof by hand of `findInputOrFail`'s contract, of runs of any number of steps:
+      * `src/test/lean/LinearVesting/LinearVesting/Proofs/FindInput.lean`.
+      */
+    private def proveFindInput(stated: Statement): VerificationResult =
+        verifyByHand(
+          stated,
+          "LinearVesting.Proofs.FindInput",
+          "LinearVesting.Proofs.FindInput.find_input_contract"
+        )
+
+    /** A sample beside the contract: of a transaction with no inputs, the lookup does not return.
+      */
+    private val findInputReturnsOfAnyReference = verifier.refute(
+      "tx_info.find_input_or_fail.returns_of_any_reference",
+      succeeds(TxInfo.placeholder.findInputOrFail(vestingRef))
+    )
+
     test("Value.eq's contract, stated in its code, holds of every two values") {
         val stated = valueEqContractHolds.getOrElse(fail("Value.eq states no contract"))
         val result = verify(stated, valueEqBudget)
@@ -340,6 +375,21 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // negative control: of the sum, which two lovelace less one refutes
         val ofTheSum = verify(minusOfTheSum, minusControlBudget)
         assert(ofTheSum.meets(minusOfTheSum), explain(minusOfTheSum, ofTheSum))
+    }
+
+    test("TxInfo.findInputOrFail's contract, stated in its code, holds of every transaction") {
+        // Of transactions of any number of inputs, so of runs of any number of steps: proved by
+        // hand, on Lean's own axioms (`ProofKind.LeanKernel`).
+        val stated = findInputContractHolds.getOrElse(fail("findInputOrFail states no contract"))
+        val result = proveFindInput(stated)
+        assert(result.meets(stated), explain(stated, result))
+        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), explain(result))
+        // negative control: where no input spends the reference, it does not return
+        val ofAny = verify(findInputReturnsOfAnyReference, minusControlBudget)
+        assert(
+          ofAny.meets(findInputReturnsOfAnyReference),
+          explain(findInputReturnsOfAnyReference, ofAny)
+        )
     }
 
     // The validator, on every script context
@@ -594,7 +644,8 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           statedContractHolds -> (verify(_, scheduleBudget)),
           valueEqContractHolds -> (verify(_, valueEqBudget)),
           lovelaceContractHolds -> (verify(_, lovelaceBudget)),
-          valueMinusContractHolds -> proveValueMinus
+          valueMinusContractHolds -> proveValueMinus,
+          findInputContractHolds -> proveFindInput
         )
         lemmas.foreach { (statement, prove) =>
             val stated = statement.getOrElse(fail("a function states no contract"))

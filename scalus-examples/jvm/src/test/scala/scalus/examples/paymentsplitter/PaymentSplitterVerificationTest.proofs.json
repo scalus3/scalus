@@ -4,7 +4,7 @@
       "Blaster": "a06919767488",
       "CardanoLedgerApi": "3dd048e3eb86",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "cb3161c407c6fa81",
+      "ScalusProofs": "c0354cbd9523041d",
       "toolchain": "leanprover/lean4:v4.24.0"
     }
   },

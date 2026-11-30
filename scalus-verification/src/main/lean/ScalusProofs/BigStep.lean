@@ -14,7 +14,11 @@ import ScalusProofs.Runs
 
     The machine's step decides each rule: the environment's value at an index, a builtin's
     result, a `case`'s branch. A derivation is made by applying the rules to the program's terms,
-    where the values are any (`big_step` applies those that the term and the values decide). -/
+    where the values are any (`big_step` applies those that the term and the values decide).
+
+    A part that fails has rules of its own, `Fails`, sound in the same way (`Fails.run`): the
+    machine, from where it starts, comes to `Error`. So a proof that a program does not succeed
+    where a condition fails is a derivation too (`not_succeeds_of_fails`). -/
 
 namespace ScalusProofs.BigStep
 
@@ -324,6 +328,156 @@ theorem succeeds_of_big {ver : Version} {body : Term} {args : List Term} {v : Ce
 theorem Big.case_bool {sv : BuiltinSemanticsVariant} {ρ : Environment} {Ms : List Term} {b b' : Bool}
     {v : CekValue} (h : b = b') (hb : Big sv (.case ρ Ms (.VCon (.Bool b'))) v) :
     Big sv (.case ρ Ms (.VCon (.Bool b))) v := h ▸ hb
+
+/-! ## Failure
+
+    `Fails sv g`: the part `g` fails, as the machine does where a builtin has no result, a `case`
+    no branch, or the program reaches `error`. The rules follow the machine's frames: a part fails
+    where a part of it fails, the parts before it computing their values (`Big`). Where the
+    machine's step from a value goes on, or fails, the rule takes that step as a hypothesis of
+    every stack, which `rfl` proves of the values at hand. -/
+
+inductive Fails (sv : BuiltinSemanticsVariant) : Goal → Prop where
+  | error {ρ} : Fails sv (.eval ρ .Error)
+  | varNone {ρ i} : List.get?Internal ρ i = none → Fails sv (.eval ρ (.Var i))
+  | forceInner {ρ M} : Fails sv (.eval ρ M) → Fails sv (.eval ρ (.Force M))
+  | forceOuter {ρ M f} :
+      Big sv (.eval ρ M) f → Fails sv (.force f) → Fails sv (.eval ρ (.Force M))
+  | appLeft {ρ M N} : Fails sv (.eval ρ M) → Fails sv (.eval ρ (.Apply M N))
+  | appRight {ρ M N f} :
+      Big sv (.eval ρ M) f → Fails sv (.eval ρ N) → Fails sv (.eval ρ (.Apply M N))
+  | appApply {ρ M N f a} :
+      Big sv (.eval ρ M) f → Big sv (.eval ρ N) a → Fails sv (.apply f a) →
+        Fails sv (.eval ρ (.Apply M N))
+  | constr {ρ i M Ms} : Fails sv (.args i [] ρ M Ms) → Fails sv (.eval ρ (.Constr i (M :: Ms)))
+  | argsHere {i acc ρ M Ms} : Fails sv (.eval ρ M) → Fails sv (.args i acc ρ M Ms)
+  | argsNext {i acc ρ M M' Ms x} :
+      Big sv (.eval ρ M) x → Fails sv (.args i (x :: acc) ρ M' Ms) →
+        Fails sv (.args i acc ρ M (M' :: Ms))
+  | caseScrutinee {ρ N Ms} : Fails sv (.eval ρ N) → Fails sv (.eval ρ (.Case N Ms))
+  | caseBranch {ρ N Ms sc} :
+      Big sv (.eval ρ N) sc → Fails sv (.case ρ Ms sc) → Fails sv (.eval ρ (.Case N Ms))
+  /-- The `case` of `v` goes on to the branch `mi`, given `Vs`, whose evaluation fails. -/
+  | caseEval {ρ Ms v mi Vs} :
+      (∀ s, step sv (.Return (.CaseScrutinee Ms ρ :: s) v) = .Eval (step.folding Vs s) ρ mi) →
+        Fails sv (.eval ρ mi) → Fails sv (.case ρ Ms v)
+  /-- The `case` of `v` goes on to the branch `mi`, which computes `f`, and `f` given `Vs` fails. -/
+  | caseApply {ρ Ms v mi Vs f} :
+      (∀ s, step sv (.Return (.CaseScrutinee Ms ρ :: s) v) = .Eval (step.folding Vs s) ρ mi) →
+        Big sv (.eval ρ mi) f → Fails sv (.applyAll f Vs) → Fails sv (.case ρ Ms v)
+  | caseError {ρ Ms v} :
+      (∀ s, step sv (.Return (.CaseScrutinee Ms ρ :: s) v) = .Error) → Fails sv (.case ρ Ms v)
+  /-- `f` applied to `a` goes on to `M` in `ρ`, which fails. -/
+  | applyEval {f a ρ M} :
+      (∀ s, step sv (.Return (.LeftApplicationToValue a :: s) f) = .Eval s ρ M) →
+        Fails sv (.eval ρ M) → Fails sv (.apply f a)
+  | applyError {f a} :
+      (∀ s, step sv (.Return (.LeftApplicationToValue a :: s) f) = .Error) → Fails sv (.apply f a)
+  | applyHere {f a as} : Fails sv (.apply f a) → Fails sv (.applyAll f (a :: as))
+  | applyNext {f a as g} :
+      Big sv (.apply f a) g → Fails sv (.applyAll g as) → Fails sv (.applyAll f (a :: as))
+  | forceEval {f ρ M} :
+      (∀ s, step sv (.Return (.ForceFrame :: s) f) = .Eval s ρ M) → Fails sv (.eval ρ M) →
+        Fails sv (.force f)
+  | forceError {f} : (∀ s, step sv (.Return (.ForceFrame :: s) f) = .Error) → Fails sv (.force f)
+
+/-- What fails, the machine runs to `Error`, from where it starts over any stack. -/
+theorem Fails.run {sv : BuiltinSemanticsVariant} {g : Goal} (h : Fails sv g) :
+    ∀ s, Reaches sv (g.start s) .Error := by
+  induction h with
+  | error => intro s; exact Reaches.step (Reaches.refl _ _)
+  | varNone hv => intro s; exact Reaches.step ⟨0, by simp only [Goal.start, step, hv]; rfl⟩
+  | forceInner _ ih => intro s; exact Reaches.step (ih _)
+  | forceOuter hM _ ih => intro s; exact Reaches.step ((hM.run _).trans (ih s))
+  | @appLeft ρ M N _ ih => intro s; exact Reaches.step (ih _)
+  | @appRight ρ M N f hM _ ih =>
+    intro s
+    exact Reaches.step ((hM.run (.LeftApplicationToTerm N ρ :: s)).trans (Reaches.step (ih _)))
+  | @appApply ρ M N f a hM hN _ ih =>
+    intro s
+    refine Reaches.step ((hM.run (.LeftApplicationToTerm N ρ :: s)).trans ?_)
+    refine Reaches.step ((hN.run (.RightApplicationOfValue f :: s)).trans ?_)
+    obtain ⟨n, hn⟩ := ih s
+    cases n with
+    | zero => simp [Goal.start, stepN] at hn
+    | succ n =>
+      refine Reaches.step ⟨n, ?_⟩
+      rw [step_right_application]
+      exact hn
+  | constr _ ih => intro s; exact Reaches.step (ih s)
+  | argsHere _ ih => intro s; exact ih _
+  | @argsNext i acc ρ M M' Ms x hM _ ih =>
+    intro s
+    exact (hM.run (.ConstructorArgument i acc (M' :: Ms) ρ :: s)).trans (Reaches.step (ih s))
+  | caseScrutinee _ ih => intro s; exact Reaches.step (ih _)
+  | @caseBranch ρ N Ms sc hN _ ih =>
+    intro s
+    exact Reaches.step ((hN.run (.CaseScrutinee Ms ρ :: s)).trans (ih s))
+  | caseEval hstep _ ih =>
+    intro s
+    exact Reaches.step (by rw [Goal.start, hstep]; exact ih _)
+  | caseApply hstep hM _ ih =>
+    intro s
+    exact Reaches.step (by rw [Goal.start, hstep]; exact (hM.run _).trans (ih s))
+  | caseError hstep => intro s; exact Reaches.step (by rw [Goal.start, hstep]; exact ⟨0, rfl⟩)
+  | applyEval hstep _ ih => intro s; exact Reaches.step (by rw [Goal.start, hstep]; exact ih s)
+  | applyError hstep => intro s; exact Reaches.step (by rw [Goal.start, hstep]; exact ⟨0, rfl⟩)
+  | @applyHere f a as _ ih => intro s; exact ih (step.folding as s)
+  | @applyNext f a as g hA _ ih => intro s; exact (hA.run (step.folding as s)).trans (ih s)
+  | forceEval hstep _ ih => intro s; exact Reaches.step (by rw [Goal.start, hstep]; exact ih s)
+  | forceError hstep => intro s; exact Reaches.step (by rw [Goal.start, hstep]; exact ⟨0, rfl⟩)
+
+/-- From a state the machine runs to `Error` from, it halts at no step. -/
+theorem not_halted_of_error {sv : BuiltinSemanticsVariant} {S : State} (h : Reaches sv S .Error)
+    (n : Nat) : ∀ V, stepN sv S n ≠ .Halt V := by
+  intro V hn
+  obtain ⟨m, hm⟩ := h
+  have hE : terminal (stepN sv S m) := by rw [hm]; exact Or.inr (Or.inl rfl)
+  have hH : terminal (stepN sv S n) := by rw [hn]; exact Or.inl ⟨V, rfl⟩
+  have e1 := stepN_fix sv S m hE n
+  have e2 := stepN_fix sv S n hH m
+  rw [Nat.add_comm] at e2
+  rw [e2, hn, hm] at e1
+  cases e1
+
+/-- A program that fails on `args` does not halt on them. -/
+theorem not_succeeds_of_fails {ver : Version} {body : Term} {args : List Term}
+    (h : Fails default (.eval [] (applyParams body args))) :
+    ¬ succeeds (.Program ver body) args := by
+  rintro ⟨n, hn⟩
+  have hr := h.run []
+  simp only [runProgramFor, runFor_eq_stepN, initialState] at hn
+  have := not_halted_of_error (S := .Eval [] [] (applyParams body args)) hr n
+  revert hn
+  cases hs : stepN default (.Eval [] [] (applyParams body args)) n with
+  | Halt V => exact absurd hs (this V)
+  | _ => simp [halted]
+
+/-- A program that computes `v` on `args` returns no other Boolean than `v` is. -/
+theorem returns_of_big_eq {ver : Version} {body : Term} {args : List Term} {v : CekValue} {b : Bool}
+    (h : Big default (.eval [] (applyParams body args)) v)
+    (hr : returns (.Program ver body) args b) : v = .VCon (.Bool b) := by
+  obtain ⟨n, hn⟩ := h.run []
+  obtain ⟨m, hm⟩ := hr
+  simp only [runProgramFor, runFor_eq_stepN, initialState] at hm
+  -- The run halts with `v` one step after it returns it.
+  have hv : stepN default (.Eval [] [] (applyParams body args)) (n + 1) = .Halt v := by
+    rw [stepN_add, show stepN default (.Eval [] [] (applyParams body args)) n = _ from hn]; rfl
+  have hT : terminal (stepN default (.Eval [] [] (applyParams body args)) (n + 1)) := by
+    rw [hv]; exact Or.inl ⟨v, rfl⟩
+  cases hs : stepN default (.Eval [] [] (applyParams body args)) m with
+  | Halt V =>
+    rw [hs] at hm
+    have hT' : terminal (stepN default (.Eval [] [] (applyParams body args)) m) := by
+      rw [hs]; exact Or.inl ⟨V, rfl⟩
+    have e1 := stepN_fix default _ (n + 1) hT m
+    have e2 := stepN_fix default _ m hT' (n + 1)
+    rw [Nat.add_comm] at e2
+    rw [e2, hs, hv] at e1
+    cases e1
+    simp only [fromFrameToBool] at hm
+    split at hm <;> simp_all
+  | _ => simp [hs, fromFrameToBool] at hm
 
 /-- One rule that the term or the values decide: the environment's value, a builtin's result and a
     `case`'s branch are computed (`rfl`). An environment's value past the values it lists is read
