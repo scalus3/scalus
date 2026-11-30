@@ -65,8 +65,12 @@ Where the rule is sound:
   condition is an unknown of the key it has in the program or in a clause, with a premise of its
   own, up to four deep. A key takes a `let` whose value the body reads as an argument of a call
   as that value in its place, where the call's key keeps its arguments' (a walk's): the inline
-  `v - w` is `let other = w in minus(v, other)`, and its key is that of `minus(v, w)`.
-  `withoutContracts` assumes none, for a statement that needs none.
+  `v - w` is `let other = w in minus(v, other)`, and its key is that of `minus(v, w)`. A key is of
+  the code without its clauses, as the script runs it: an inline function inlined with its
+  `ensuring` and `returnsWhen`, as `findInputOrFail` in the validator, has the key that a
+  definition calling it has, whose code is read without them (`lockedBy` in vesting's clause), so
+  the walks of what the two return are one (2026-11-30). `withoutContracts` assumes none, for a
+  statement that needs none, and a clause's condition is then no unknown.
 - A contract stated in the code is partial: it says nothing where the call fails, and an unknown
   of the call may be `None`. A statement that reads what the call returns is stated where it
   returns, as the rejecting form `==>?:` does, or with `succeeds(...) ==>:`.
@@ -107,6 +111,12 @@ Where the rule is sound:
   (`scalus-verification/src/main/lean/ScalusProofs/BigStep.lean`). With it, each of `minus`'s five
   loops is a lemma by induction over its list, and `minus` computes a model of what it returns; at
   the model's head is the difference of the heads' lovelace.
+- A proof by hand of a total contract: `findInputOrFail`'s, of runs of any number of steps
+  (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/FindInput.lean`). Where no
+  input spends the reference, the lookup fails, a run the big-step semantics of failures follows
+  (`Fails` in `BigStep.lean`, proved sound: such a part errs over any stack, so the program does not
+  succeed). Where `exists` returns true, an input spends the reference, as a run has one result
+  (`returns_of_big_eq`), and the lookup returns.
 - Contracts: `Props.contract`, `Props.totalContract`
   (`scalus-verification/src/main/scala/scalus/verify/Prop.scala:514`, `:569`), and those a
   function states in its body with `Spec`, read by `FunctionContract.inSource` (`Prop.scala:197`).
@@ -135,10 +145,10 @@ library functions are in `scalus-core/shared/src/main/scala/scalus/cardano/oncha
 |---|---|---|---|---|
 | 1 | the tie: in a run, a part that ends in a value can be replaced by the value | Lean's CEK machine, once | every proof with unknowns, so that it rests on no trusted rewrite (`ProofKind.BlasterOfUnknowns`, `Verifier.scala:127`) | not started |
 | 2 | `getLovelace(v - lovelace(a)) = getLovelace(v) - a`, and with `===`: `x === v - lovelace(a) ⇒ x.getLovelace = v.getLovelace - a` | `Value.getLovelace` (`v1/Value.scala:720`, by `quantityOf` `:796`), `Value.minus` (`:480`), `Value.lovelace` (`:98`), `Value.eq` (`:359`) | vesting #4: the validator checks the value (`VestingValidator.scala:133`), the clause reads its lovelace (`:183`) | stated as a chain of three contracts, the `ensuring` of `eq`, `minus` and `lovelace`: `eq(x, y) ⇒ gl(x) = gl(y)`, `gl(minus(v, w)) = gl(v) - gl(w)`, `gl(lovelace(a)) = a`. Proved, in the vesting suite (2026-11-27): `eq`'s and `lovelace`'s by `blaster-uplc`, of values of any size (`value.eq.stated_contract_holds`, `value.lovelace.stated_contract_holds`), and `minus`'s by hand, by induction over the maps (`value.minus.stated_contract_holds`, `LinearVesting/Proofs/ValueMinus.lean`) |
-| 3 | it returns `txSignedBy pk tx`, of any number of signatories | `TxInfo.isSignedBy` (`v3/Contexts.scala:1075`) | a statement that reads the signature as the ledger does | proved: `IsSignedBy.lean:189` |
-| 4 | it returns the input whose `outRef` is the given one, or fails where there is none; it ends | `TxInfo.findInputOrFail` (`v3/Contexts.scala:986`, its loop `:994-998`) | #3, #4: `lockedBy` (`VestingValidator.scala:167-168`) | not started |
-| 5 | it returns the one element of which the predicate holds, or fails; it ends | `List.findUniqueOrFail`, `List.findUniqueOrElse` (`prelude/List.scala:1119`, `:1139`) | the validator's check of one vesting input (`VestingValidator.scala:82`), #4's continuing output (`v3/Contexts.scala:1046`) | not started |
-| 6 | each ends | `TxInfo.findInputsByCredential`, `findOutputsByCredential` (`v3/Contexts.scala:1019`, `:1029`), the folds over values (`VestingValidator.scala:110-111`) | the rejecting form of #4, which runs the validator past them | not started |
+| 3 | it returns `txSignedBy pk tx`, of any number of signatories | `TxInfo.isSignedBy` (`v3/Contexts.scala:1086`) | a statement that reads the signature as the ledger does | proved: `IsSignedBy.lean:189` |
+| 4 | it returns the input whose `outRef` is the given one, or fails where there is none; it ends | `TxInfo.findInputOrFail` (`v3/Contexts.scala:994`, its loop `:1003-1007`) | #3, #4: `lockedBy` (`VestingValidator.scala:167-168`) | stated in its code: `Spec.returnsWhen(self.inputs.exists(_.outRef === outRef))` and `.ensuring(input => input.outRef.id.hash === outRef.id.hash && input.outRef.idx === outRef.idx)`, the contract of its loop where it is inlined. The guarantee compares the reference by its fields: `===` of two references is `equalsData`, which Blaster does not translate of values whose shape it does not know (PlutusCore's `eqData` is mutually recursive), and a statement that assumes the guarantee, as #4 does, needs it translated. Proved by hand (2026-11-30), of transactions of any number of inputs (`tx_info.find_input_or_fail.stated_contract_holds`, `LinearVesting/Proofs/FindInput.lean`); #4 cites it |
+| 5 | it returns the one element of which the predicate holds, or fails; it ends | `List.findUniqueOrFail`, `List.findUniqueOrElse` (`prelude/List.scala:1119`, `:1139`) | the validator's check of one vesting input (`VestingValidator.scala:82`), #4's continuing output (`v3/Contexts.scala:1057`) | not started |
+| 6 | each ends | `TxInfo.findInputsByCredential`, `findOutputsByCredential` (`v3/Contexts.scala:1030`, `:1040`), the folds over values (`VestingValidator.scala:110-111`) | the rejecting form of #4, which runs the validator past them | not started |
 | 7 | vesting #4 of the validator itself, of every context, with the contract of 2 | `vesting.spend.state_is_carried` (`scalus-examples/jvm/src/test/scala/scalus/examples/vesting/VestingVerificationTest.scala:579`), clause `VestingValidator.scala:64-66`, `carriesTheRest` `:174-184` | the step of the vesting thread ([several transactions](multi-transaction.md#vesting)) | proved with `CallsAsUnknowns`, at 2400 steps in two minutes (2026-11-26), citing the proofs of the three contracts of 2 (2026-11-27) and of `linearVesting`'s, which the validator also calls: a theorem, of kind `BlasterOfUnknowns` |
 | 8 | #1 and #3 again under the rule, which they need no contract for: proved `withoutContracts`, assuming none | `VestingVerificationTest.scala:501`, `:543` | that the move of `CallsAsUnknowns` keeps them | proved with `CallsAsUnknowns` |
 
@@ -179,14 +189,18 @@ to be proved by hand as `minus`'s loops are, with `ScalusProofs.BigStep`.
    realizes them. The context that refutes it is a sample the copy accepts.
 2. The proof of 2. Done 2026-11-27: `eq`'s and `lovelace`'s by `blaster-uplc`, `minus`'s by hand,
    of runs of any number of steps. #4 cites the three, and is a theorem.
-3. The lemmas that loops end (4 to 6), where a statement in the rejecting form needs them.
+3. The lemmas that loops end (4 to 6), where a statement in the rejecting form needs them. 4's,
+   `findInputOrFail`'s, done 2026-11-30: stated in its code with `Spec.returnsWhen` and `ensuring`,
+   proved by hand, of runs of any number of steps; where no input spends the reference, the loop
+   fails, a run the big-step semantics of failures (`ScalusProofs.BigStep.Fails`) follows. #4
+   cites it.
 4. The tie (1).
 
 ## Open questions
 
 1. **A contract of an inline function.** Decided 2026-11-28: by the code around the loop.
    `findInputOrFail` and `findUniqueOrFail` are `inline`: in the caller's code there is no call
-   of them, only their loop (`v3/Contexts.scala:994-998`). A contract they state in their code is
+   of them, only their loop (`v3/Contexts.scala:1003-1007`). A contract they state in their code is
    inlined with the loop: the `ensuring` and the head clauses of an expression whose code is a
    loop are that loop's contract, which `CallsAsUnknowns` assumes of its unknown, with no
    parameters, as the inlining wrote the arguments into the conditions. The clause's place is

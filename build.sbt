@@ -938,7 +938,11 @@ lazy val scalusExamples = crossProject(JSPlatform, JVMPlatform)
           for (
             (workspace, targets) <- Seq(
               library -> Nil,
-              vesting -> Seq("LinearVesting", "LinearVesting.Proofs.ValueMinus"),
+              vesting -> Seq(
+                "LinearVesting",
+                "LinearVesting.Proofs.ValueMinus",
+                "LinearVesting.Proofs.FindInput"
+              ),
               amm -> Seq("Amm", "AmmProofs")
             )
           ) {

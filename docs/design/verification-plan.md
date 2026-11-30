@@ -143,7 +143,12 @@ statements that the first three still hold of the copy.
    the other walks of the call rule's table (items 4 to 6). A call whose value a claim needs must
    return, so its contract says that it ends (step 3): total correctness, where a premise needs
    only partial correctness. Until M4, these contracts are proved by hand, by induction, as
-   `Value.minus`'s loops are (`ScalusProofs.BigStep`).
+   `Value.minus`'s loops are (`ScalusProofs.BigStep`). `findInputOrFail`'s, done 2026-11-30: it
+   states in its code where it returns (`Spec.returnsWhen`) and what it returns (`ensuring`),
+   and the vesting suite proves the two by hand, of transactions of any number of inputs
+   (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/FindInput.lean`), with
+   a big-step semantics of failing runs beside that of returning ones (`BigStep.Fails`). The
+   fourth guarantee, whose proof assumes the contract of the lookup's loop, cites it.
 3. `findUniqueOrFail`'s contract speaks of its predicate: it returns the one element of which the
    predicate holds. It is stated and proved at each call, with the lambda written there in place
    of the predicate.
