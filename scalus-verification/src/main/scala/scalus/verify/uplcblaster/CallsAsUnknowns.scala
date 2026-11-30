@@ -600,6 +600,16 @@ object CallsAsUnknowns {
             (lambda :: more, body)
         case other => (Nil, other)
 
+    /** Whether `sir` is a clause written as a statement, `Spec.expects`, `Spec.ensures` or
+      * `Spec.returnsWhen` of a condition: no part of a program ([[EraseSpecifications]]).
+      */
+    private def isClauseStatement(sir: SIR): Boolean =
+        spine(unwrapped(sir))._1 match
+            case SIR.ExternalVar(_, name, _, _) =>
+                name == EraseSpecifications.Expects || name == EraseSpecifications.Ensures ||
+                name == EraseSpecifications.ReturnsWhen
+            case _ => false
+
     /** `sir` through a declaration or a cast around it. */
     private def unwrapped(sir: SIR): SIR = sir match
         case SIR.Decl(_, term)    => unwrapped(term)
@@ -1007,7 +1017,11 @@ object CallsAsUnknowns {
                 // their clauses' walks would be unknowns of no program. The body of an `ensuring`
                 // is the program's.
                 nameOf(head) match
-                    case Some(EraseSpecifications.Expects | EraseSpecifications.Ensures) => sir
+                    case Some(
+                          EraseSpecifications.Expects | EraseSpecifications.Ensures |
+                          EraseSpecifications.ReturnsWhen
+                        ) =>
+                        sir
                     case Some(EraseSpecifications.Ensuring) =>
                         stated(sir, scope, anns).getOrElse {
                             sir match
@@ -1072,13 +1086,8 @@ object CallsAsUnknowns {
 
         /** Whether `sir` starts with a clause written as a statement. */
         private def startsWithClause(sir: SIR): Boolean = sir match
-            case SIR.Let(binding :: _, _, _, _) =>
-                spine(unwrapped(binding.value))._1 match
-                    case SIR.ExternalVar(_, name, _, _) =>
-                        name == EraseSpecifications.Expects || name == EraseSpecifications.Ensures ||
-                        name == EraseSpecifications.ReturnsWhen
-                    case _ => false
-            case _ => false
+            case SIR.Let(binding :: _, _, _, _) => isClauseStatement(binding.value)
+            case _                              => false
 
         /** The unknown of the loop that `sir` states a contract around, with the premises of that
           * contract: an inline function's, where it is inlined. Its conditions are the code's,
@@ -1413,6 +1422,31 @@ object CallsAsUnknowns {
                 case SIR.ExternalVar(_, name, _, _) => Key.Global(name)
                 case SIR.Const(constant, _, _)      => Key.Literal(constant)
                 case SIR.Builtin(bn, _, _)          => Key.Builtin(bn.toString)
+                // A specification's clauses are no part of the program: the script runs its code
+                // without them ([[EraseSpecifications]]), and a definition is read without them
+                // ([[Definition.value]]). So code with its clauses, as an inline function's where
+                // it is inlined, has the key of its code without them: the key the code of a
+                // definition that calls the function has, whose walks of what it returns are then
+                // the same walks.
+                case SIR.Apply(
+                      SIR.Apply(SIR.ExternalVar(_, EraseSpecifications.Ensuring, _, _), body, _, _),
+                      _,
+                      _,
+                      _
+                    ) =>
+                    keyOf(body, values, bound, depth)
+                case SIR.Let(bindings, body, flags, anns)
+                    if !flags.isRec && bindings.exists(b => isClauseStatement(b.value)) =>
+                    // A clause's binding, which nothing after it reads, is dropped.
+                    val kept = bindings.zipWithIndex.collect {
+                        case (binding, index)
+                            if !isClauseStatement(binding.value) ||
+                                (body :: bindings.drop(index + 1).map(_.value))
+                                    .exists(after => freeNames(after).contains(binding.name)) =>
+                            binding
+                    }
+                    val code = if kept.isEmpty then body else SIR.Let(kept, body, flags, anns)
+                    keyOf(code, values, bound, depth)
                 case SIR.Apply(_, _, tp, _) =>
                     val (head, arguments) = spine(sir)
                     val function = keyOf(head, values, bound, depth)
