@@ -102,6 +102,12 @@ object CallsAsUnknownsContracts {
 
     /** A postcondition that is no function literal: no contract the rewrite reads. */
     def countedBy(xs: prelude.List[BigInt]): BigInt = xs.length.ensuring(notNegative)
+
+    /** A walk of what `firstPositive` returns, in a definition, whose code the rewrite reads
+      * without its clauses, as vesting's `lockedBy` reads its input's lovelace.
+      */
+    def droppedToFirstPositive(xs: prelude.List[BigInt]): prelude.List[BigInt] =
+        xs.drop(firstPositive(xs))
 }
 
 /** The tactic of calls as unknowns ([[CallsAsUnknowns]]): what it makes unknowns of, and that a
@@ -542,6 +548,32 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             .rewrite(firstPositiveReturns, CallsAsUnknowns.inLibrary, contracts = false)
             .fold(reason => fail(reason), identity)
         assert(bare.assumed.isEmpty, bare.assumed)
+    }
+
+    test("code inlined with its clauses has the key of the code without them") {
+        // The claim has `firstPositive` inlined with its clauses, a definition has it without
+        // them: what each walks of its result is one walk, as the validator's input and the one
+        // vesting's clause reads with `lockedBy` are.
+        val prop = forAll[prelude.List[BigInt]](xs =>
+            CallsAsUnknownsContracts.droppedToFirstPositive(xs).isEmpty ==>: {
+                val found = CallsAsUnknownsContracts.firstPositive(xs)
+                xs.drop(found).isEmpty
+            }
+        )
+        for contracts <- List(true, false) do
+            val unknowns = CallsAsUnknowns
+                .rewrite(prop, CallsAsUnknowns.inLibrary, contracts)
+                .fold(reason => fail(reason), _.unknowns.map(_.written))
+            assert(
+              unknowns.count(_ == "scalus.cardano.onchain.plutus.prelude.List$.drop") == 1,
+              unknowns
+            )
+            // Without contracts, the clause's `exists` is no unknown: no program reads it.
+            if !contracts then
+                assert(
+                  !unknowns.contains("scalus.cardano.onchain.plutus.prelude.List$.exists"),
+                  unknowns
+                )
     }
 
     private val firstPositiveReturnsStatement =
