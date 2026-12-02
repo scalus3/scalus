@@ -1,0 +1,56 @@
+{
+  "environment": {
+    "lean-manual": {
+      "Blaster": "a06919767488",
+      "CardanoLedgerApi": "3dd048e3eb86",
+      "PlutusCore": "71872c19a90b",
+      "ScalusProofs": "f8c0133ff0f7aa90",
+      "toolchain": "leanprover/lean4:v4.24.0"
+    },
+    "uplc-blaster": {
+      "Blaster": "a06919767488",
+      "CardanoLedgerApi": "3dd048e3eb86",
+      "PlutusCore": "71872c19a90b",
+      "ScalusProofs": "f8c0133ff0f7aa90",
+      "toolchain": "leanprover/lean4:v4.24.0"
+    }
+  },
+  "results": {
+    "ledger.spending.own_input_is_found": {
+      "tactic": "lean-manual",
+      "result": "proved",
+      "statement": "d1ced570076f08d1",
+      "programs": [
+        "ab75f6589a93f1bc"
+      ],
+      "notes": {
+        "axioms": "propext, Classical.choice, Quot.sound",
+        "cited": "",
+        "kind": "LeanKernel",
+        "theorem": "ScalusProofs.Proofs.OwnInput.own_input_is_found"
+      },
+      "tests": [
+        "on a valid spending context, the lookup of the own input returns it"
+      ]
+    },
+    "ledger.spending.own_input_is_found_of_any_context": {
+      "tactic": "uplc-blaster",
+      "result": "refuted",
+      "statement": "a4dd3ea16313c094",
+      "programs": [
+        "ab75f6589a93f1bc"
+      ],
+      "notes": {
+        "budget": "1000",
+        "kind": "Blaster",
+        "read": "with the parts of ctx_1676 that no value of the type has, which its Lean type has, replaced by values of them"
+      },
+      "counterexample": {
+        "ctx": {"constructor":0,"fields":[{"constructor":0,"fields":[{"list":[]},{"list":[]},{"list":[]},{"int":2},{"map":[]},{"list":[]},{"map":[]},{"constructor":0,"fields":[{"constructor":0,"fields":[{"constructor":0,"fields":[]},{"constructor":0,"fields":[]}]},{"constructor":0,"fields":[{"constructor":0,"fields":[]},{"constructor":0,"fields":[]}]}]},{"list":[]},{"map":[]},{"map":[]},{"bytes":"213021"},{"map":[]},{"list":[]},{"constructor":0,"fields":[{"int":0}]},{"constructor":0,"fields":[{"int":0}]}]},{"int":8},{"constructor":1,"fields":[{"constructor":0,"fields":[{"bytes":"213121"},{"int":3}]},{"constructor":1,"fields":[]}]}]}
+      },
+      "tests": [
+        "on a valid spending context, the lookup of the own input returns it"
+      ]
+    }
+  }
+}

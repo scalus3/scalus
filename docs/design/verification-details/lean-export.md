@@ -155,6 +155,14 @@ suite proves the contracts of `Value.minus` and `TxInfo.findInputOrFail` so
 (`LinearVesting/Proofs/ValueMinus.lean`, `LinearVesting/Proofs/FindInput.lean`), with the big-step
 semantics of `ScalusProofs.BigStep`.
 
+Scalus's Lean library is such a workspace too, for statements of the library's own functions that
+any contract can rest on: `LedgerProofsTest`, in `scalus-verification`, states them; their modules
+are under `ScalusProofs/Generated` and their proofs under `ScalusProofs/Proofs`, of the library's
+second library, `ScalusProofsProofs`, which no check imports. The first is
+`ledger.spending.own_input_is_found` (2026-12-02): on every valid context of spending, the lookup of
+the own input returns it (`ScalusProofs/Proofs/OwnInput.lean`), over CardanoLedgerApi's typed
+context, as the `isValid` premise maps the context.
+
 - **The statement's module is written as the others are.** Where the proofs export, `leanExport`
   writes it; where they do not, the workspace's module is held to the code, as the text the
   tactic would write now. A module that is missing, or of other programs, fails the test, and says
