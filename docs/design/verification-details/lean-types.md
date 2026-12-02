@@ -138,6 +138,12 @@ The vesting example writes its types from a test without Lean,
 the file is not what the Scala types give, the test writes it and fails once, and the file is
 committed with the change. There is no sbt task for it yet ("What comes next").
 
+Scalus's Lean library has the ledger's types too, `ScalusProofs.Generated.Types`, the script
+context of version 3 and what it is made of, written so by `LedgerTypesTest` (2026-12-02). Its
+root imports them, with what is proved of them (`ScalusProofs.Encoding`, below), so that every
+workspace that requires the library has them, and a proof by hand of a library function states
+its lemmas over them.
+
 ## The ledger's types: Scalus's own, or a library's
 
 IOG's CardanoLedgerApiBlaster has the ledger's types in Lean: a script context of each Plutus
@@ -184,7 +190,14 @@ What it costs, and why it is not the default:
   pinned here is not tried. A new package in the manifest makes every kept result of the
   workspace stale once.
 - **That the encodings agree is to be checked**, as `LeanTypesTest` checks the written types: for
-  the `Data` of sample contexts, and better as a lemma. `of` takes the codec as said.
+  the `Data` of sample contexts, and better as a lemma. `of` takes the codec as said. The lemma is
+  proved for the types of a transaction's inputs (`ScalusProofs.Encoding`, 2026-12-02): of each,
+  `toClab` maps Scalus's value to the library's, the two encode it alike
+  (`T.toData_toClab : IsData.toData x.toClab = T.toData x`), and Scalus reads exactly the
+  encodings of the values `toClab` gives
+  (`T.fromData_clab_iff : T.fromData (IsData.toData c) = some x ↔ c = x.toClab`). The library
+  keeps a `Value` as its `Data` pairs, so Scalus reads fewer of its values: those whose pairs are
+  a map of maps of bytes to integers.
 - **A selection in a statement needs the library's names.** A statement written in Scala selects
   `ctx.txInfo.inputs`; rendered over the library's type it has to select
   `ctx.scriptContextTxInfo.txInfoInputs`, by a table of names that someone keeps.
@@ -248,3 +261,8 @@ library.
 
    Validity bounds no list: the signatories are ascending, of any number. A statement that walks
    a list still needs its limits (`forAllDataLimited`).
+4. **The encodings agree, of the whole script context.** `ScalusProofs.Encoding` proves it of the
+   types of a transaction's inputs, the path of `findOwnInput`. The rest of `TxInfo`'s fields
+   (certificates, withdrawals, the validity range, redeemers, votes and proposals) and
+   `ScriptInfo` come next, and then the context itself: what CardanoLedgerApi proves of a valid
+   context holds of the `Data` Scalus's code reads. Proposed.
