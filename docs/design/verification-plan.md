@@ -153,7 +153,9 @@ statements that the first three still hold of the copy.
    among the inputs (CardanoLedgerApi's `validScriptInfo`). The bridge to it, in Scalus's Lean
    library so that every contract can cite it: Scalus's encoding of the ledger's values is
    CardanoLedgerApi's (`ScalusProofs.Proofs.Encoding`, of the types of the inputs, 2026-12-02); then the
-   statement of `findOwnInput`, proved by hand there; then proved statements as premises of a
+   statement that on a valid spending context the lookup of the own input returns it
+   (`ledger.spending.own_input_is_found`, `ScalusProofs/Proofs/OwnInput.lean`, 2026-12-02); then
+   proved statements as premises of a
    statement with unknowns, which the lookup's unknown needs to be a value.
 3. `findUniqueOrFail`'s contract speaks of its predicate: it returns the one element of which the
    predicate holds. It is stated and proved at each call, with the lambda written there in place
