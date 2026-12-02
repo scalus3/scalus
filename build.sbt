@@ -922,7 +922,8 @@ lazy val scalusExamples = crossProject(JSPlatform, JVMPlatform)
       // workspace of Scalus's Lean library (LeanProofs.libraryWorkspace), and
       // VestingVerificationTest runs in LinearVesting's, and AmmVerificationTest in Amm's, which
       // require that library by its path. So this builds those three, in that order, and the
-      // proofs by hand with their statements: Amm's (`AmmProofs`), as a statement's module takes
+      // proofs by hand with their statements: the library's own (`ScalusProofsProofs`, the
+      // ledger's Lean types and their encodings), Amm's (`AmmProofs`), as a statement's module takes
       // minutes to build, which is then not in the time limit of the check of a proof by hand, and
       // LinearVesting's of `Value.minus` and `TxInfo.findInputOrFail`, so a proof that does not
       // build fails here. A new pin of Blaster
@@ -938,7 +939,7 @@ lazy val scalusExamples = crossProject(JSPlatform, JVMPlatform)
           val amm = baseDirectory.value / "src" / "test" / "lean" / "Amm"
           for (
             (workspace, targets) <- Seq(
-              library -> Nil,
+              library -> Seq("ScalusProofs", "ScalusProofsProofs"),
               vesting -> Seq(
                 "LinearVesting",
                 "LinearVesting.Proofs.ValueMinus",

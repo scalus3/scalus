@@ -25,3 +25,12 @@ package «ScalusProofs» where
 
 @[default_target]
 lean_lib «ScalusProofs» where
+
+-- The modules Scalus writes under `ScalusProofs/Generated`, the ledger's Lean types among them,
+-- and the proofs written by hand under `ScalusProofs/Proofs`, as `ScalusProofs.Proofs.Encoding`:
+-- `lake build ScalusProofsProofs`. They are not of the default target, which every check builds,
+-- so a change of the ledger's Scala types breaks no check; and the hash of the library, which
+-- every kept result rests on, leaves them out (`LeanWorkspace.environment`).
+lean_lib «ScalusProofsProofs» where
+  roots := #[]
+  globs := #[.submodules `ScalusProofs.Generated, .submodules `ScalusProofs.Proofs]
