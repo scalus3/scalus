@@ -139,10 +139,13 @@ the file is not what the Scala types give, the test writes it and fails once, an
 committed with the change. There is no sbt task for it yet ("What comes next").
 
 Scalus's Lean library has the ledger's types too, `ScalusProofs.Generated.Types`, the script
-context of version 3 and what it is made of, written so by `LedgerTypesTest` (2026-12-02). Its
-root imports them, with what is proved of them (`ScalusProofs.Encoding`, below), so that every
-workspace that requires the library has them, and a proof by hand of a library function states
-its lemmas over them.
+context of version 3 and what it is made of, written so by `LedgerTypesTest` (2026-12-02). With
+what is proved of them (`ScalusProofs.Proofs.Encoding`, below) they are of the library's second
+library, `ScalusProofsProofs`, as a workspace's generated modules and proofs by hand are of
+`<Package>Proofs`: no check imports them, so the default target and the hash every kept result
+rests on leave them out, and a change of the ledger's Scala types breaks no check. A workspace that
+requires the library imports them by name, and `leanBuild` and the Lean-Proofs workflow build
+them.
 
 ## The ledger's types: Scalus's own, or a library's
 
@@ -191,13 +194,24 @@ What it costs, and why it is not the default:
   workspace stale once.
 - **That the encodings agree is to be checked**, as `LeanTypesTest` checks the written types: for
   the `Data` of sample contexts, and better as a lemma. `of` takes the codec as said. The lemma is
-  proved for the types of a transaction's inputs (`ScalusProofs.Encoding`, 2026-12-02): of each,
-  `toClab` maps Scalus's value to the library's, the two encode it alike
-  (`T.toData_toClab : IsData.toData x.toClab = T.toData x`), and Scalus reads exactly the
-  encodings of the values `toClab` gives
-  (`T.fromData_clab_iff : T.fromData (IsData.toData c) = some x ↔ c = x.toClab`). The library
-  keeps a `Value` as its `Data` pairs, so Scalus reads fewer of its values: those whose pairs are
-  a map of maps of bytes to integers.
+  proved for the types of a transaction's inputs (`ScalusProofs.Proofs.Encoding`, 2026-12-02).
+  Of each:
+  - `toClab` maps Scalus's value to the library's, and the two encode it alike
+    (`T.toData_toClab : IsData.toData x.toClab = T.toData x`);
+  - Scalus reads exactly the encodings of the values `toClab` gives
+    (`T.fromData_clab_iff : T.fromData (IsData.toData c) = some x ↔ c = x.toClab`);
+  - Scalus reads a `Data` only as the value it encodes
+    (`T.fromData_eq_some : T.fromData d = some x ↔ d = x.toData`), so a `Data` Scalus's code reads
+    as `x` is the library's encoding of `x.toClab`, with no premise of the ledger's.
+
+  The list of inputs has its own shapes, as Scalus encodes a list as the list of its items'
+  `Data`: `List_TxInInfo.toData_toClab : IsData.toData (xs.map TxInInfo.toClab) =
+  Data.List (List_TxInInfo.toData xs)`, and `List_TxInInfo.fromData_clab_iff` is of
+  `cs.map IsData.toData`, which the library's encoding of a list of inputs is
+  (`inputsToListData`). The library keeps a `Value` as its `Data` pairs, so Scalus reads fewer of
+  its values: those whose pairs are a map of maps of bytes to integers. The converse is narrower
+  than the lemma: a fact proved of Scalus's values, as of those that meet `wellFormed`, is of the
+  library's values that Scalus reads, and says nothing of the others.
 - **A selection in a statement needs the library's names.** A statement written in Scala selects
   `ctx.txInfo.inputs`; rendered over the library's type it has to select
   `ctx.scriptContextTxInfo.txInfoInputs`, by a table of names that someone keeps.
@@ -261,8 +275,12 @@ library.
 
    Validity bounds no list: the signatories are ascending, of any number. A statement that walks
    a list still needs its limits (`forAllDataLimited`).
-4. **The encodings agree, of the whole script context.** `ScalusProofs.Encoding` proves it of the
-   types of a transaction's inputs, the path of `findOwnInput`. The rest of `TxInfo`'s fields
-   (certificates, withdrawals, the validity range, redeemers, votes and proposals) and
+4. **The encodings agree, of the whole script context.** `ScalusProofs.Proofs.Encoding` proves it
+   of the types of a transaction's inputs, the path of `findOwnInput`. The rest of `TxInfo`'s
+   fields (certificates, withdrawals, the validity range, redeemers, votes and proposals) and
    `ScriptInfo` come next, and then the context itself: what CardanoLedgerApi proves of a valid
    context holds of the `Data` Scalus's code reads. Proposed.
+5. **A workspace's ledger types are the library's.** A workspace still writes its own copy of the
+   ledger's types (vesting's `Types.lean` has a `ScriptContext` of its own), over which the
+   library's lemmas do not apply. Bound to the library's (`LeanTypes.of(types, bound)`, with a
+   codec for each ledger type), it writes its contract's types alone. Proposed.

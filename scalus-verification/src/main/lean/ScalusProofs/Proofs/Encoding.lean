@@ -6,10 +6,20 @@ import CardanoLedgerApi.V3
 Scalus's Lean types of the ledger's Scala types (`ScalusProofs.Generated.Types`, written from the
 Scala sources) and IOG's CardanoLedgerApi each have a `Data` encoding of a script context and its
 parts: Scalus's is what its compiled code reads, CardanoLedgerApi's is what its ledger rules, as
-`validScriptContext`, are stated of. Of each type here, `toClab` maps Scalus's value to
-CardanoLedgerApi's, the two encode it alike (`toData_toClab`), and Scalus reads exactly the
-encodings of the values `toClab` gives (`fromData_clab_iff`). So what CardanoLedgerApi proves of a
-value holds of the `Data` Scalus's code reads, and the other way round.
+`validScriptContext`, are stated of. Of each type here:
+
+- `toClab` maps Scalus's value to CardanoLedgerApi's, and the two encode it alike
+  (`toData_toClab`);
+- Scalus reads exactly the encodings of the values `toClab` gives (`fromData_clab_iff`);
+- Scalus reads a `Data` only as the value it encodes (`fromData_eq_some`).
+
+So a `Data` that Scalus's code reads as `x` is CardanoLedgerApi's encoding of `x.toClab`, and what
+CardanoLedgerApi proves of that value holds of it. The converse is narrower: a fact proved of
+Scalus's values, as of those that meet `wellFormed`, is of CardanoLedgerApi's values that Scalus
+reads, and says nothing of the others.
+
+A proof by hand, under `ScalusProofs/Proofs`: it is no part of the library's default target, which
+every check builds, nor of the hash every kept result rests on (`lake build ScalusProofsProofs`).
 
 The types are those of a transaction's inputs, the path of `findOwnInput`: `TxOutRef`, `TxOut`
 and what it is made of, `TxInInfo` and the list of inputs. CardanoLedgerApi keeps a `Value` as its
@@ -62,6 +72,12 @@ theorem PubKeyHash.toData_toClab (x : PubKeyHash) : IsData.toData x.toClab = x.t
 
 theorem PubKeyHash.fromData_toData (x : PubKeyHash) : PubKeyHash.fromData x.toData = some x := by
   cases x; rfl
+
+theorem PubKeyHash.eq_of_fromData (c : CardanoLedgerApi.V1.Credential.PubKeyHash) (x : PubKeyHash)
+    (h : PubKeyHash.fromData (IsData.toData c) = some x) : c = x.toClab := by
+  change PubKeyHash.fromData (Data.B c) = some x at h
+  simp [PubKeyHash.fromData, scalusBytes?] at h
+  subst h; rfl
 
 /-! ## Credential -/
 
@@ -413,14 +429,17 @@ theorem inputsToListData (cs : List CardanoLedgerApi.V3.Contexts.TxInInfo) :
     show IsData.toData c :: CardanoLedgerApi.V3.Contexts.txInfoInputsToListData t = _
     rw [ih]; rfl
 
-theorem List_TxInInfo.toData_toClab (xs : List TxInInfo) :
-    IsData.toData (xs.map TxInInfo.toClab) = Data.List (List_TxInInfo.toData xs) := by
-  show Data.List (CardanoLedgerApi.V3.Contexts.txInfoInputsToListData _) = _
-  rw [inputsToListData]
-  congr 1
+/-- The encodings of the inputs' images are Scalus's encodings of the inputs. -/
+theorem List_TxInInfo.map_toData_toClab (xs : List TxInInfo) :
+    (xs.map TxInInfo.toClab).map IsData.toData = List_TxInInfo.toData xs := by
   induction xs with
   | nil => rfl
   | cons x t ih => simp [List_TxInInfo.toData, TxInInfo.toData_toClab, ← ih]
+
+theorem List_TxInInfo.toData_toClab (xs : List TxInInfo) :
+    IsData.toData (xs.map TxInInfo.toClab) = Data.List (List_TxInInfo.toData xs) := by
+  show Data.List (CardanoLedgerApi.V3.Contexts.txInfoInputsToListData _) = _
+  rw [inputsToListData, List_TxInInfo.map_toData_toClab]
 
 theorem List_TxInInfo.fromData_toData (xs : List TxInInfo) :
     List_TxInInfo.fromData (List_TxInInfo.toData xs) = some xs := by
@@ -454,59 +473,172 @@ Of each type: Scalus reads CardanoLedgerApi's encoding of a value `c` as `x` exa
 CardanoLedgerApi that Scalus can read are the images of Scalus's values, one each, and the two
 libraries give each the same `Data`. -/
 
+/-- The equivalence of a type, of its three parts: CardanoLedgerApi's values that Scalus reads are
+    images (`eq`), which are encoded as Scalus encodes (`enc`), and Scalus reads its own encodings
+    back (`round`). -/
+theorem clab_iff_of {C T : Type} [IsData C] {fromData : Data → Option T} {toData : T → Data}
+    {toClab : T → C} (eq : ∀ c x, fromData (IsData.toData c) = some x → c = toClab x)
+    (enc : ∀ x, IsData.toData (toClab x) = toData x) (round : ∀ x, fromData (toData x) = some x)
+    (c : C) (x : T) : fromData (IsData.toData c) = some x ↔ c = toClab x :=
+  ⟨eq c x, by rintro rfl; rw [enc, round]⟩
+
 theorem TxId.fromData_clab_iff (c : CardanoLedgerApi.V3.Tx.TxId) (x : TxId) :
     TxId.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨TxId.eq_of_fromData c x, by rintro rfl; rw [TxId.toData_toClab, TxId.fromData_toData]⟩
+  clab_iff_of TxId.eq_of_fromData TxId.toData_toClab TxId.fromData_toData c x
 
 theorem TxOutRef.fromData_clab_iff (c : CardanoLedgerApi.V3.Tx.TxOutRef) (x : TxOutRef) :
     TxOutRef.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨TxOutRef.eq_of_fromData c x, by rintro rfl; rw [TxOutRef.toData_toClab, TxOutRef.fromData_toData]⟩
+  clab_iff_of TxOutRef.eq_of_fromData TxOutRef.toData_toClab TxOutRef.fromData_toData c x
+
+theorem PubKeyHash.fromData_clab_iff (c : CardanoLedgerApi.V1.Credential.PubKeyHash) (x : PubKeyHash) :
+    PubKeyHash.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
+  clab_iff_of PubKeyHash.eq_of_fromData PubKeyHash.toData_toClab PubKeyHash.fromData_toData c x
 
 theorem Credential.fromData_clab_iff (c : CardanoLedgerApi.V1.Credential.Credential) (x : Credential) :
     Credential.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨Credential.eq_of_fromData c x, by rintro rfl; rw [Credential.toData_toClab, Credential.fromData_toData]⟩
+  clab_iff_of Credential.eq_of_fromData Credential.toData_toClab Credential.fromData_toData c x
 
 theorem StakingCredential.fromData_clab_iff (c : CardanoLedgerApi.V1.Credential.StakingCredential) (x : StakingCredential) :
     StakingCredential.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨StakingCredential.eq_of_fromData c x, by rintro rfl; rw [StakingCredential.toData_toClab, StakingCredential.fromData_toData]⟩
+  clab_iff_of StakingCredential.eq_of_fromData StakingCredential.toData_toClab StakingCredential.fromData_toData c x
 
 theorem Option_StakingCredential.fromData_clab_iff (c : Option CardanoLedgerApi.V1.Credential.StakingCredential) (x : Option_StakingCredential) :
     Option_StakingCredential.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨Option_StakingCredential.eq_of_fromData c x, by rintro rfl; rw [Option_StakingCredential.toData_toClab, Option_StakingCredential.fromData_toData]⟩
+  clab_iff_of Option_StakingCredential.eq_of_fromData Option_StakingCredential.toData_toClab Option_StakingCredential.fromData_toData c x
 
 theorem Address.fromData_clab_iff (c : CardanoLedgerApi.V1.Address.Address) (x : Address) :
     Address.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨Address.eq_of_fromData c x, by rintro rfl; rw [Address.toData_toClab, Address.fromData_toData]⟩
+  clab_iff_of Address.eq_of_fromData Address.toData_toClab Address.fromData_toData c x
 
 theorem Value.fromData_clab_iff (c : CardanoLedgerApi.V1.Value.Value) (x : Value) :
     Value.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨Value.eq_of_fromData c x, by rintro rfl; rw [Value.toData_toClab, Value.fromData_toData]⟩
+  clab_iff_of Value.eq_of_fromData Value.toData_toClab Value.fromData_toData c x
 
 theorem OutputDatum.fromData_clab_iff (c : CardanoLedgerApi.V2.Tx.OutputDatum) (x : OutputDatum) :
     OutputDatum.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨OutputDatum.eq_of_fromData c x, by rintro rfl; rw [OutputDatum.toData_toClab, OutputDatum.fromData_toData]⟩
+  clab_iff_of OutputDatum.eq_of_fromData OutputDatum.toData_toClab OutputDatum.fromData_toData c x
 
 theorem Option_ByteString.fromData_clab_iff (c : Option CardanoLedgerApi.V1.Scripts.ScriptHash) (x : Option_ByteString) :
     Option_ByteString.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨Option_ByteString.eq_of_fromData c x, by rintro rfl; rw [Option_ByteString.toData_toClab, Option_ByteString.fromData_toData]⟩
+  clab_iff_of Option_ByteString.eq_of_fromData Option_ByteString.toData_toClab Option_ByteString.fromData_toData c x
 
 theorem TxOut.fromData_clab_iff (c : CardanoLedgerApi.V2.Tx.TxOut) (x : TxOut) :
     TxOut.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨TxOut.eq_of_fromData c x, by rintro rfl; rw [TxOut.toData_toClab, TxOut.fromData_toData]⟩
+  clab_iff_of TxOut.eq_of_fromData TxOut.toData_toClab TxOut.fromData_toData c x
 
 theorem TxInInfo.fromData_clab_iff (c : CardanoLedgerApi.V3.Contexts.TxInInfo) (x : TxInInfo) :
     TxInInfo.fromData (IsData.toData c) = some x ↔ c = x.toClab :=
-  ⟨TxInInfo.eq_of_fromData c x, by rintro rfl; rw [TxInInfo.toData_toClab, TxInInfo.fromData_toData]⟩
+  clab_iff_of TxInInfo.eq_of_fromData TxInInfo.toData_toClab TxInInfo.fromData_toData c x
 
 theorem List_TxInInfo.fromData_clab_iff (cs : List CardanoLedgerApi.V3.Contexts.TxInInfo)
     (xs : List TxInInfo) :
     List_TxInInfo.fromData (cs.map IsData.toData) = some xs ↔ cs = xs.map TxInInfo.toClab := by
   refine ⟨List_TxInInfo.eq_of_fromData cs xs, ?_⟩
   rintro rfl
-  have h : (xs.map TxInInfo.toClab).map IsData.toData = List_TxInInfo.toData xs := by
-    induction xs with
-    | nil => rfl
-    | cons x t ih => simp [List_TxInInfo.toData, TxInInfo.toData_toClab, ← ih]
-  rw [h, List_TxInInfo.fromData_toData]
+  rw [List_TxInInfo.map_toData_toClab, List_TxInInfo.fromData_toData]
+
+/-! ## Scalus reads a `Data` only as the value it encodes
+
+Of each type, `T.fromData d = some x ↔ d = x.toData`: Scalus's decoders read exact shapes. So a
+`Data` Scalus reads as `x` is `x.toData`, which is CardanoLedgerApi's encoding of `x.toClab`
+(`toData_toClab`), with no premise of the ledger's. -/
+
+@[simp] theorem scalusBytes?_eq_some {d : Data} {b : ByteString} :
+    scalusBytes? d = some b ↔ d = Data.B b := by
+  cases d <;> simp [scalusBytes?, eq_comm]
+
+@[simp] theorem scalusInteger?_eq_some {d : Data} {i : Integer} :
+    scalusInteger? d = some i ↔ d = Data.I i := by
+  cases d <;> simp [scalusInteger?, eq_comm]
+
+/-- `T.fromData d = some x → d = x.toData`, of the decoder `T.fromData`: its cases are split, and
+    in each that decodes, a field's decoding is its encoding by the field's `fromData_eq_some`. -/
+macro "canonical " decoder:ident : tactic => `(tactic| (
+  intro h; unfold $decoder:ident at h; repeat' split at h
+  all_goals (first | (simp only [Option.some.injEq] at h; subst h; simp_all; try rfl) | simp_all)))
+
+@[simp] theorem TxId.fromData_eq_some {d : Data} {x : TxId} :
+    TxId.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical TxId.fromData, by rintro rfl; exact TxId.fromData_toData x⟩
+
+@[simp] theorem TxOutRef.fromData_eq_some {d : Data} {x : TxOutRef} :
+    TxOutRef.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical TxOutRef.fromData, by rintro rfl; exact TxOutRef.fromData_toData x⟩
+
+@[simp] theorem PubKeyHash.fromData_eq_some {d : Data} {x : PubKeyHash} :
+    PubKeyHash.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical PubKeyHash.fromData, by rintro rfl; exact PubKeyHash.fromData_toData x⟩
+
+@[simp] theorem Credential.fromData_eq_some {d : Data} {x : Credential} :
+    Credential.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical Credential.fromData, by rintro rfl; exact Credential.fromData_toData x⟩
+
+@[simp] theorem StakingCredential.fromData_eq_some {d : Data} {x : StakingCredential} :
+    StakingCredential.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical StakingCredential.fromData, by rintro rfl; exact StakingCredential.fromData_toData x⟩
+
+@[simp] theorem Option_StakingCredential.fromData_eq_some {d : Data} {x : Option_StakingCredential} :
+    Option_StakingCredential.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical Option_StakingCredential.fromData,
+    by rintro rfl; exact Option_StakingCredential.fromData_toData x⟩
+
+@[simp] theorem Address.fromData_eq_some {d : Data} {x : Address} :
+    Address.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical Address.fromData, by rintro rfl; exact Address.fromData_toData x⟩
+
+@[simp] theorem SortedMap_ByteString_Integer.fromData_eq_some {ps : List (Data × Data)}
+    {m : List (ByteString × Integer)} :
+    SortedMap_ByteString_Integer.fromData ps = some m ↔ ps = SortedMap_ByteString_Integer.toData m :=
+  ⟨fun h => (SortedMap_ByteString_Integer.toData_of_fromData ps m h).symm,
+    by rintro rfl; exact SortedMap_ByteString_Integer.fromData_toData m⟩
+
+@[simp] theorem SortedMap_ByteString_SortedMap_ByteString_Integer.fromData_eq_some
+    {ps : List (Data × Data)} {m : List (ByteString × List (ByteString × Integer))} :
+    SortedMap_ByteString_SortedMap_ByteString_Integer.fromData ps = some m ↔
+      ps = SortedMap_ByteString_SortedMap_ByteString_Integer.toData m :=
+  ⟨fun h => (SortedMap_ByteString_SortedMap_ByteString_Integer.toData_of_fromData ps m h).symm,
+    by rintro rfl; exact SortedMap_ByteString_SortedMap_ByteString_Integer.fromData_toData m⟩
+
+@[simp] theorem Value.fromData_eq_some {d : Data} {x : Value} :
+    Value.fromData d = some x ↔ d = x.toData := by
+  refine ⟨fun h => ?_, by rintro rfl; exact Value.fromData_toData x⟩
+  cases d with
+  | Map ps =>
+    simp only [Value.fromData] at h
+    cases hm : SortedMap_ByteString_SortedMap_ByteString_Integer.fromData ps with
+    | none => simp [hm] at h
+    | some m =>
+      simp only [hm, Option.some.injEq] at h
+      subst h
+      rw [← SortedMap_ByteString_SortedMap_ByteString_Integer.toData_of_fromData ps m hm]; rfl
+  | _ => simp [Value.fromData] at h
+
+@[simp] theorem OutputDatum.fromData_eq_some {d : Data} {x : OutputDatum} :
+    OutputDatum.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical OutputDatum.fromData, by rintro rfl; exact OutputDatum.fromData_toData x⟩
+
+@[simp] theorem Option_ByteString.fromData_eq_some {d : Data} {x : Option_ByteString} :
+    Option_ByteString.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical Option_ByteString.fromData, by rintro rfl; exact Option_ByteString.fromData_toData x⟩
+
+@[simp] theorem TxOut.fromData_eq_some {d : Data} {x : TxOut} :
+    TxOut.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical TxOut.fromData, by rintro rfl; exact TxOut.fromData_toData x⟩
+
+@[simp] theorem TxInInfo.fromData_eq_some {d : Data} {x : TxInInfo} :
+    TxInInfo.fromData d = some x ↔ d = x.toData :=
+  ⟨by canonical TxInInfo.fromData, by rintro rfl; exact TxInInfo.fromData_toData x⟩
+
+@[simp] theorem List_TxInInfo.fromData_eq_some {ds : List Data} {xs : List TxInInfo} :
+    List_TxInInfo.fromData ds = some xs ↔ ds = List_TxInInfo.toData xs := by
+  refine ⟨fun h => ?_, by rintro rfl; exact List_TxInInfo.fromData_toData xs⟩
+  induction ds generalizing xs with
+  | nil => simp [List_TxInInfo.fromData] at h; subst h; rfl
+  | cons d t ih =>
+    unfold List_TxInInfo.fromData at h; repeat' split at h
+    all_goals
+      first
+      | (simp only [Option.some.injEq] at h; subst h; simp_all [List_TxInInfo.toData])
+      | simp_all
 
 end ScalusProofs.Generated.Types

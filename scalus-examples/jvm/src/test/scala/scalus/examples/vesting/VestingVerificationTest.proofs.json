@@ -5,7 +5,7 @@
       "CardanoLedgerApi": "3dd048e3eb86",
       "LinearVesting": "cfdfdce352d08b72",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "63ba6a8ab4735d62",
+      "ScalusProofs": "f8c0133ff0f7aa90",
       "toolchain": "leanprover/lean4:v4.24.0"
     },
     "uplc-blaster": {
@@ -13,7 +13,7 @@
       "CardanoLedgerApi": "3dd048e3eb86",
       "LinearVesting": "cfdfdce352d08b72",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "63ba6a8ab4735d62",
+      "ScalusProofs": "f8c0133ff0f7aa90",
       "toolchain": "leanprover/lean4:v4.24.0"
     },
     "uplc-blaster-unknowns": {
@@ -21,7 +21,7 @@
       "CardanoLedgerApi": "3dd048e3eb86",
       "LinearVesting": "cfdfdce352d08b72",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "63ba6a8ab4735d62",
+      "ScalusProofs": "f8c0133ff0f7aa90",
       "toolchain": "leanprover/lean4:v4.24.0"
     }
   },
