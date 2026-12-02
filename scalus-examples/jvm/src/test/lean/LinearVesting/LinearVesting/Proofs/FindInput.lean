@@ -193,10 +193,6 @@ theorem loop_found (ρ : Environment) (rf : List Data)
     · simp only [found, outRefOf, fieldsOf, hm, ↓reduceIte]
       big_step [Big.case_bool hm]
 
-theorem fails_case_bool {sv : PlutusCore.Default.BuiltinSemanticsVariant} {ρ : Environment}
-    {Ms : List Term} {b b' : Bool} (h : b = b') (hb : Fails sv (.case ρ Ms (.VCon (.Bool b')))) :
-    Fails sv (.case ρ Ms (.VCon (.Bool b))) := h ▸ hb
-
 /-- Where no input spends the reference, the loop fails. -/
 theorem loop_fails (ρ : Environment) (rf : List Data)
     (hr : ρ.get?Internal 0 = some (.VCon (.ConstDataList rf)))
@@ -238,7 +234,7 @@ theorem loop_fails (ρ : Environment) (rf : List Data)
     · big_step
     apply Fails.caseBranch
     · big_step
-    apply fails_case_bool hm
+    apply Fails.case_bool hm
     apply Fails.caseEval (Vs := []) (fun s => rfl)
     apply Fails.appRight
     · big_step

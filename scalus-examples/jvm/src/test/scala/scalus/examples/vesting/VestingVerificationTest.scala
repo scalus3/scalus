@@ -337,6 +337,11 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           "LinearVesting.Proofs.FindInput.find_input_contract"
         )
 
+    /** The steps of the run of the lookup on the sample of its control, a transaction with no
+      * inputs.
+      */
+    private val findInputControlBudget = 2000
+
     /** A sample beside the contract: of a transaction with no inputs, the lookup does not return.
       */
     private val findInputReturnsOfAnyReference = verifier.refute(
@@ -385,7 +390,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         assert(result.meets(stated), explain(stated, result))
         assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), explain(result))
         // negative control: where no input spends the reference, it does not return
-        val ofAny = verify(findInputReturnsOfAnyReference, minusControlBudget)
+        val ofAny = verify(findInputReturnsOfAnyReference, findInputControlBudget)
         assert(
           ofAny.meets(findInputReturnsOfAnyReference),
           explain(findInputReturnsOfAnyReference, ofAny)

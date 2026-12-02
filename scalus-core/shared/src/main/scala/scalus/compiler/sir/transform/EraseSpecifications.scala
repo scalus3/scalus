@@ -42,6 +42,12 @@ object EraseSpecifications {
     def apply(sir: SIR): SIR =
         if refersTo(sir, functions) then reordered(new Pass().erased(sir)) else sir
 
+    /** `sir` without its clauses, as [[apply]] erases them, with the definitions around it in the
+      * order they have: the code that a part of a program runs, for a verifier that reads a part.
+      */
+    private[scalus] def withoutClauses(sir: SIR): SIR =
+        if refersTo(sir, functions) then new Pass().erased(sir) else sir
+
     /** The definitions around a program, nested again in the order linking gives them.
       *
       * Linking nests the definitions a program uses in the order it first meets them, and a clause
@@ -106,7 +112,7 @@ object EraseSpecifications {
     /** `Spec.expects(condition)`, `Spec.ensures(condition)` or `Spec.returnsWhen(condition)`: a
       * clause written as a statement, one application of its function.
       */
-    private def isStatement(sir: SIR): Boolean = sir match
+    private[scalus] def isStatement(sir: SIR): Boolean = sir match
         case SIR.Apply(SIR.ExternalVar(_, name, _, _), _, _, _) =>
             name == Expects || name == Ensures || name == ReturnsWhen
         case SIR.Cast(term, _, _) => isStatement(term)

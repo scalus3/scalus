@@ -5,8 +5,7 @@
       "Blaster": "a06919767488",
       "CardanoLedgerApi": "3dd048e3eb86",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "c0354cbd9523041d",
-      "proofs": "8097bcd9f8d7f0f7",
+      "ScalusProofs": "bd9c31928c58f31f",
       "toolchain": "leanprover/lean4:v4.24.0"
     },
     "uplc-blaster": {
@@ -14,7 +13,7 @@
       "Blaster": "a06919767488",
       "CardanoLedgerApi": "3dd048e3eb86",
       "PlutusCore": "71872c19a90b",
-      "ScalusProofs": "c0354cbd9523041d",
+      "ScalusProofs": "bd9c31928c58f31f",
       "toolchain": "leanprover/lean4:v4.24.0"
     }
   },
@@ -22,7 +21,7 @@
     "amm.deposit.dilutes_no_token": {
       "tactic": "lean-manual",
       "result": "proved",
-      "statement": "a89fc1090fad39e5",
+      "statement": "0d627b6b1fc3161f",
       "programs": [
         "d607d60fe905d494",
         "fcc56f8985150c26",

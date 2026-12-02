@@ -108,6 +108,14 @@ object CallsAsUnknownsContracts {
       */
     def droppedToFirstPositive(xs: prelude.List[BigInt]): prelude.List[BigInt] =
         xs.drop(firstPositive(xs))
+
+    /** What `firstPositive` returns, bound in a definition, whose code the rewrite reads without
+      * its clauses: the loop's unknown is made there.
+      */
+    def firstPositivePlusOne(xs: prelude.List[BigInt]): BigInt = {
+        val found = firstPositive(xs)
+        found + BigInt(1)
+    }
 }
 
 /** The tactic of calls as unknowns ([[CallsAsUnknowns]]): what it makes unknowns of, and that a
@@ -561,19 +569,43 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             }
         )
         for contracts <- List(true, false) do
-            val unknowns = CallsAsUnknowns
+            val rewritten = CallsAsUnknowns
                 .rewrite(prop, CallsAsUnknowns.inLibrary, contracts)
-                .fold(reason => fail(reason), _.unknowns.map(_.written))
+                .fold(reason => fail(reason), identity)
+            val unknowns = rewritten.unknowns.map(_.written)
             assert(
               unknowns.count(_ == "scalus.cardano.onchain.plutus.prelude.List$.drop") == 1,
               unknowns
             )
-            // Without contracts, the clause's `exists` is no unknown: no program reads it.
-            if !contracts then
+            if contracts then
+                assert(
+                  rewritten.assumed.map(_.kind).toSet ==
+                      Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
+                  rewritten.assumed
+                )
+            else
+                // Without contracts, the clause's `exists` is no unknown: no program reads it.
                 assert(
                   !unknowns.contains("scalus.cardano.onchain.plutus.prelude.List$.exists"),
                   unknowns
                 )
+    }
+
+    test("a contract stated around a loop is assumed where a site without it made the unknown") {
+        // The premise reads the loop without its clauses, from a definition, and makes its
+        // unknown; the claim, which states them, has that unknown, and its contract still.
+        val prop = forAll[prelude.List[BigInt]](xs =>
+            (CallsAsUnknownsContracts.firstPositivePlusOne(xs) > BigInt(1)) ==>:
+                (CallsAsUnknownsContracts.firstPositive(xs) > BigInt(0))
+        )
+        val rewritten = CallsAsUnknowns
+            .rewrite(prop, CallsAsUnknowns.inLibrary)
+            .fold(reason => fail(reason), identity)
+        assert(rewritten.unknowns.count(_.written.startsWith("a loop")) == 1, rewritten.unknowns)
+        assert(
+          rewritten.assumed.map(_.kind).toSet == Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
+          rewritten.assumed
+        )
     }
 
     private val firstPositiveReturnsStatement =

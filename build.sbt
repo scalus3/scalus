@@ -924,7 +924,8 @@ lazy val scalusExamples = crossProject(JSPlatform, JVMPlatform)
       // require that library by its path. So this builds those three, in that order, and the
       // proofs by hand with their statements: Amm's (`AmmProofs`), as a statement's module takes
       // minutes to build, which is then not in the time limit of the check of a proof by hand, and
-      // LinearVesting's of `Value.minus`, so a proof that does not build fails here. A new pin of Blaster
+      // LinearVesting's of `Value.minus` and `TxInfo.findInputOrFail`, so a proof that does not
+      // build fails here. A new pin of Blaster
       // or PlutusCore is then built before a check asks for it. UsdcxMintingPolicyVerificationTest is not a suite of
       // proofs and needs the Z3 of its own nix shell, so its workspace is not built here.
       leanBuild := Def.uncached {
