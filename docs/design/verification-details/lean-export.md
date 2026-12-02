@@ -185,8 +185,10 @@ semantics of `ScalusProofs.BigStep`.
   would.
 - **The result is kept** as a check's is. Its fingerprint has, beside the workspace's environment,
   a hash of the proof's sources, which the environment leaves out: a change of a proof by hand
-  makes the results of the proofs that import it stale, and no others. It keeps the hash of the
-  module of each statement it cites, and stands no longer where one changed.
+  makes the results of the proofs that import it stale, and no others. The hash is of the result's
+  statement, not of the environment, which a file keeps one of for the tactic: so a suite keeps
+  the results of several proofs by hand, as vesting's of `Value.minus` and `findInputOrFail`. It
+  keeps the hash of the module of each statement it cites, and stands no longer where one changed.
 - **The statement's module, and its programs, are held to the code**, by the tactic, and by the
   suite before a result kept of it is taken, as the module of a statement proved is: the whole
   text, which has the formula, the budget, the programs' hashes and, of a proved statement, its

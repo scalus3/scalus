@@ -15,7 +15,9 @@ import scalus.compiler.Compile
   * inline def findInputOrFail(outRef: TxOutRef): TxInInfo = {
   *     Spec.returnsWhen(self.inputs.exists(_.outRef === outRef))
   *     ...
-  * }.ensuring(input => input.outRef === outRef)
+  * }.ensuring(input =>
+  *     input.outRef.id.hash === outRef.id.hash && input.outRef.idx === outRef.idx
+  * )
   *
   * inline override def spend(datum: Option[Data], redeemer: Data, tx: TxInfo, ref: TxOutRef): Unit = {
   *     Spec.ensures(tx.isSignedBy(configOf(datum).beneficiary))

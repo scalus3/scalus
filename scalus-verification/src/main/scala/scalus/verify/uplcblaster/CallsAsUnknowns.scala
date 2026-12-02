@@ -600,16 +600,6 @@ object CallsAsUnknowns {
             (lambda :: more, body)
         case other => (Nil, other)
 
-    /** Whether `sir` is a clause written as a statement, `Spec.expects`, `Spec.ensures` or
-      * `Spec.returnsWhen` of a condition: no part of a program ([[EraseSpecifications]]).
-      */
-    private def isClauseStatement(sir: SIR): Boolean =
-        spine(unwrapped(sir))._1 match
-            case SIR.ExternalVar(_, name, _, _) =>
-                name == EraseSpecifications.Expects || name == EraseSpecifications.Ensures ||
-                name == EraseSpecifications.ReturnsWhen
-            case _ => false
-
     /** `sir` through a declaration or a cast around it. */
     private def unwrapped(sir: SIR): SIR = sir match
         case SIR.Decl(_, term)    => unwrapped(term)
@@ -770,6 +760,15 @@ object CallsAsUnknowns {
         def isUnknown(name: String): Boolean = byKey.valuesIterator.exists(_.ident.name == name)
 
         def assume(premise: Premise): Unit = assumed += premise
+
+        /** The keys whose unknown has the premises of a contract stated around its loop. */
+        private val stated = mutable.Set.empty[Key]
+
+        /** The unknown of `key`, where the premises of the contract stated around its loop are not
+          * made yet: from now on they are.
+          */
+        def withoutStated(key: Key): Option[Unknown] =
+            Option.when(stated.add(key))(byKey.get(key)).flatten
 
         /** A name of its own for the bindings of the next premise. */
         def premiseSuffix(): String = s"${assumed.size + 1}-$values"
@@ -1080,13 +1079,20 @@ object CallsAsUnknowns {
             Option.when(key.hoistable) {
                 val (read, made) = table.reference(key, sir.tp, written(sir), anns)
                 made.foreach(assume(sir, key, _, scope, stated))
+                // The loop of an inline function is one unknown with its clauses and without
+                // them, as a definition that calls the function has it, which may come first: the
+                // contract stated around it is assumed where the first site that states it is.
+                if stated.isDefined then
+                    table.withoutStated(key).filter(_ => made.isEmpty).foreach { unknown =>
+                        assume(sir, key, unknown, scope, stated)
+                    }
                 read
             }
         }
 
         /** Whether `sir` starts with a clause written as a statement. */
         private def startsWithClause(sir: SIR): Boolean = sir match
-            case SIR.Let(binding :: _, _, _, _) => isClauseStatement(binding.value)
+            case SIR.Let(binding :: _, _, _, _) => EraseSpecifications.isStatement(binding.value)
             case _                              => false
 
         /** The unknown of the loop that `sir` states a contract around, with the premises of that
@@ -1368,10 +1374,10 @@ object CallsAsUnknowns {
                             inner: Map[String, Int],
                             level: Int
                         ): Key = rest match
-                            case Nil => keyOf(body, scope, inner, level)
+                            case Nil => keyOfCode(body, scope, inner, level)
                             case (parameter, argument) :: more =>
                                 val p = parameter.param.name
-                                val of = keyOf(argument, values, bound, depth)
+                                val of = keyOfCode(argument, values, bound, depth)
                                 argument match
                                     case _: SIR.Var | _: SIR.ExternalVar | _: SIR.Const |
                                         _: SIR.LamAbs =>
@@ -1397,7 +1403,7 @@ object CallsAsUnknowns {
             bound: Map[String, Int],
             depth: Int
         ): Boolean =
-            keyOf(spine(unwrapped(body))._1, values, bound, depth) match
+            keyOfCode(spine(unwrapped(body))._1, values, bound, depth) match
                 case Key.Global(name) =>
                     name == toData || name == fromData || !definitions.contains(name) ||
                     loops(name) || contracted(name)
@@ -1405,10 +1411,24 @@ object CallsAsUnknowns {
 
         /** The key of `sir`: `values` has the keys of the variables the program binds, and `bound`
           * the depth of those the key binds itself.
+          *
+          * A key is of the code without its specification's clauses ([[EraseSpecifications]]): the
+          * program runs that code, and a definition is read without them ([[Definition.value]]). So
+          * code with its clauses, as an inline function's where it is inlined, has the key of a
+          * definition's code that calls the function, and the walks of what the two return are one.
           */
         def keyOf(sir: SIR, values: Map[String, Key], bound: Map[String, Int], depth: Int): Key =
+            keyOfCode(EraseSpecifications.withoutClauses(sir), values, bound, depth)
+
+        /** [[keyOf]] of code without clauses. */
+        private def keyOfCode(
+            sir: SIR,
+            values: Map[String, Key],
+            bound: Map[String, Int],
+            depth: Int
+        ): Key =
             sir match {
-                case SIR.Decl(_, term) => keyOf(term, values, bound, depth)
+                case SIR.Decl(_, term) => keyOfCode(term, values, bound, depth)
                 case SIR.Var(name, _, _) =>
                     bound.get(name) match
                         case Some(level) => Key.Bound(level)
@@ -1422,35 +1442,10 @@ object CallsAsUnknowns {
                 case SIR.ExternalVar(_, name, _, _) => Key.Global(name)
                 case SIR.Const(constant, _, _)      => Key.Literal(constant)
                 case SIR.Builtin(bn, _, _)          => Key.Builtin(bn.toString)
-                // A specification's clauses are no part of the program: the script runs its code
-                // without them ([[EraseSpecifications]]), and a definition is read without them
-                // ([[Definition.value]]). So code with its clauses, as an inline function's where
-                // it is inlined, has the key of its code without them: the key the code of a
-                // definition that calls the function has, whose walks of what it returns are then
-                // the same walks.
-                case SIR.Apply(
-                      SIR.Apply(SIR.ExternalVar(_, EraseSpecifications.Ensuring, _, _), body, _, _),
-                      _,
-                      _,
-                      _
-                    ) =>
-                    keyOf(body, values, bound, depth)
-                case SIR.Let(bindings, body, flags, anns)
-                    if !flags.isRec && bindings.exists(b => isClauseStatement(b.value)) =>
-                    // A clause's binding, which nothing after it reads, is dropped.
-                    val kept = bindings.zipWithIndex.collect {
-                        case (binding, index)
-                            if !isClauseStatement(binding.value) ||
-                                (body :: bindings.drop(index + 1).map(_.value))
-                                    .exists(after => freeNames(after).contains(binding.name)) =>
-                            binding
-                    }
-                    val code = if kept.isEmpty then body else SIR.Let(kept, body, flags, anns)
-                    keyOf(code, values, bound, depth)
                 case SIR.Apply(_, _, tp, _) =>
                     val (head, arguments) = spine(sir)
-                    val function = keyOf(head, values, bound, depth)
-                    val keys = arguments.map(keyOf(_, values, bound, depth))
+                    val function = keyOfCode(head, values, bound, depth)
+                    val keys = arguments.map(keyOfCode(_, values, bound, depth))
                     (function, arguments, keys) match
                         case (Key.Global(`toData`), List(argument), List(of)) =>
                             Key.Encoded(of, SirTypes.typeKey(argument.tp))
@@ -1469,13 +1464,18 @@ object CallsAsUnknowns {
                     val (parameters, body) = lambdas(sir)
                     val inner =
                         bound ++ parameters.zipWithIndex.map((p, i) => p.param.name -> (depth + i))
-                    Key.Lambda(parameters.size, keyOf(body, values, inner, depth + parameters.size))
+                    Key.Lambda(
+                      parameters.size,
+                      keyOfCode(body, values, inner, depth + parameters.size)
+                    )
                 case SIR.Let(bindings, body, flags, _) if flags.isRec =>
                     val inner = bound ++ bindings.zipWithIndex.map((b, i) => b.name -> (depth + i))
                     val next = depth + bindings.size
                     bindings
-                        .map(b => keyOf(b.value, values, inner, next))
-                        .foldRight(keyOf(body, values, inner, next))((f, b) => Key.Recursive(f, b))
+                        .map(b => keyOfCode(b.value, values, inner, next))
+                        .foldRight(keyOfCode(body, values, inner, next))((f, b) =>
+                            Key.Recursive(f, b)
+                        )
                 // A `let` inside a call is evaluated before its body, used or not: it is kept, so
                 // that a call whose `let` may fail has another key than one that has none. One
                 // whose value the body reads as an argument of a call, as an inline operator's
@@ -1492,9 +1492,9 @@ object CallsAsUnknowns {
                         level: Int
                     ): Key =
                         rest match
-                            case Nil => keyOf(body, named, scope, level)
+                            case Nil => keyOfCode(body, named, scope, level)
                             case binding :: more =>
-                                val value = keyOf(binding.value, named, scope, level)
+                                val value = keyOfCode(binding.value, named, scope, level)
                                 // The body as the key would have it, with the value in place.
                                 val placed = named + (binding.name -> value)
                                 if readsAsArgument(body, binding.name) &&
@@ -1507,11 +1507,11 @@ object CallsAsUnknowns {
                                     )
                     nest(bindings, values, bound, depth)
                 case SIR.Select(scrutinee, field, _, _) =>
-                    Key.Field(keyOf(scrutinee, values, bound, depth), field)
+                    Key.Field(keyOfCode(scrutinee, values, bound, depth), field)
                 case SIR.Constr(name, _, args, _, _) =>
-                    Key.Construct(name, args.map(keyOf(_, values, bound, depth)))
+                    Key.Construct(name, args.map(keyOfCode(_, values, bound, depth)))
                 case SIR.Match(scrutinee, cases, _, _) =>
-                    val matched = keyOf(scrutinee, values, bound, depth)
+                    val matched = keyOfCode(scrutinee, values, bound, depth)
                     Key.Cases(
                       matched,
                       cases.map { c =>
@@ -1522,7 +1522,7 @@ object CallsAsUnknowns {
                           val patternBindings = c.pattern match
                               case SIR.Pattern.Constr(_, names, _) => names
                               case _                               => Nil
-                          name -> keyOf(
+                          name -> keyOfCode(
                             c.body,
                             withPattern(values, c, matched),
                             bound -- patternBindings,
@@ -1532,17 +1532,23 @@ object CallsAsUnknowns {
                     )
                 case SIR.IfThenElse(c, t, f, _, _) =>
                     Key.Choice(
-                      keyOf(c, values, bound, depth),
-                      keyOf(t, values, bound, depth),
-                      keyOf(f, values, bound, depth)
+                      keyOfCode(c, values, bound, depth),
+                      keyOfCode(t, values, bound, depth),
+                      keyOfCode(f, values, bound, depth)
                     )
                 case SIR.And(a, b, _) =>
-                    Key.Conjunction(keyOf(a, values, bound, depth), keyOf(b, values, bound, depth))
+                    Key.Conjunction(
+                      keyOfCode(a, values, bound, depth),
+                      keyOfCode(b, values, bound, depth)
+                    )
                 case SIR.Or(a, b, _) =>
-                    Key.Disjunction(keyOf(a, values, bound, depth), keyOf(b, values, bound, depth))
-                case SIR.Not(a, _)        => Key.Negation(keyOf(a, values, bound, depth))
+                    Key.Disjunction(
+                      keyOfCode(a, values, bound, depth),
+                      keyOfCode(b, values, bound, depth)
+                    )
+                case SIR.Not(a, _)        => Key.Negation(keyOfCode(a, values, bound, depth))
                 case SIR.Error(_, _, _)   => Key.Failure
-                case SIR.Cast(term, _, _) => keyOf(term, values, bound, depth)
+                case SIR.Cast(term, _, _) => keyOfCode(term, values, bound, depth)
             }
     }
 }

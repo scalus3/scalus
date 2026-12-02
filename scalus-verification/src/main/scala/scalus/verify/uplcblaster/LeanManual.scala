@@ -279,10 +279,12 @@ final class LeanManual private (
                     budget.fold(s"any $checked ${UplcBlaster.anyRunText(prepared.asWritten)}")(
                       steps => s"$steps $checked"
                     )
+                // The proof's own sources are of this result, not of the environment: a file
+                // keeps one environment for the tactic, and its proofs are of several modules.
+                val proof = LeanManual.proofsHash(workspace, module)
                 Fingerprint(
-                  LeanWorkspace.environment(workspace) +
-                      (LeanManual.proofsPart -> LeanManual.proofsHash(workspace, module)),
-                  Fingerprint.hash(s"$name $module $theorem $statement"),
+                  LeanWorkspace.environment(workspace),
+                  Fingerprint.hash(s"$name $module $theorem $statement $proof"),
                   programs
                 )
             }
@@ -461,8 +463,6 @@ object LeanManual {
     private[uplcblaster] val citedNote = "cited"
 
     /** The part of a fingerprint that has the proofs written by hand. */
-    private[uplcblaster] val proofsPart = "proofs"
-
     /** What is left of the time until `deadline`, for a check: at least a second. */
     private def left(deadline: Deadline): Option[FiniteDuration] =
         Some(deadline.timeLeft.max(1.second))

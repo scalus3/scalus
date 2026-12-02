@@ -381,6 +381,12 @@ inductive Fails (sv : BuiltinSemanticsVariant) : Goal → Prop where
         Fails sv (.force f)
   | forceError {f} : (∀ s, step sv (.Return (.ForceFrame :: s) f) = .Error) → Fails sv (.force f)
 
+/-- A `case` of a Boolean that a hypothesis says, as `Big.case_bool` is of what computes: the
+    failure goes on with the branch. -/
+theorem Fails.case_bool {sv : BuiltinSemanticsVariant} {ρ : Environment} {Ms : List Term}
+    {b b' : Bool} (h : b = b') (hb : Fails sv (.case ρ Ms (.VCon (.Bool b')))) :
+    Fails sv (.case ρ Ms (.VCon (.Bool b))) := h ▸ hb
+
 /-- What fails, the machine runs to `Error`, from where it starts over any stack. -/
 theorem Fails.run {sv : BuiltinSemanticsVariant} {g : Goal} (h : Fails sv g) :
     ∀ s, Reaches sv (g.start s) .Error := by

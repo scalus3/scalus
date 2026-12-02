@@ -206,7 +206,9 @@ to be proved by hand as `minus`'s loops are, with `ScalusProofs.BigStep`.
    parameters, as the inlining wrote the arguments into the conditions. The clause's place is
    where the inline function states it, so a theorem of the function's own contract, declared
    with a wrapper (`FunctionDef.named(…, (tx, ref) => tx.findInputOrFail(ref))`), states the
-   same clause, and a proof cites it.
+   same clause, and a proof cites it. The loop is one unknown with its clauses and without them,
+   as a definition that calls the function reads it: its contract is assumed where the first site
+   that states it is, whichever site made the unknown (2026-12-02).
 2. **The rewrite on SIR or on UPLC.** The tie is a lemma about two programs. Made on UPLC, the
    program with unknowns is the program with a part replaced; made on SIR, as now, the two are
    compiled each on its own, and are related only through the source.
