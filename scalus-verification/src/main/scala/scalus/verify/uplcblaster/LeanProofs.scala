@@ -255,19 +255,37 @@ final class LeanProofs private (
         override def workspace: Option[Path] = Some(LeanProofs.this.workspace)
     }
 
-    /** Whether Lean can run here: `lake` on the `PATH`, and Scalus's Lean library built where the
-      * workspace has it. Build the workspace with `lake build` to run the checks.
+    /** Why Lean cannot run here, or nothing where it can: it needs `lake` on the `PATH`, Scalus's
+      * Lean library built where the workspace has it, and the packages that the workspace's
+      * manifest pins cloned at their revisions. Build the workspace with `lake build` to run the
+      * checks.
+      *
+      * A library built before the manifest pinned another package, or another revision of one, is
+      * built still. Lake clones the package when a check starts, so the check would fail where the
+      * network cannot be reached, or take the clone's time.
       */
-    lazy val leanAvailable: Boolean =
-        sys.env
+    lazy val leanMissing: Option[String] = {
+        val lake = sys.env
             .getOrElse("PATH", "")
             .split(File.pathSeparator)
             .exists(directory =>
                 // `lake.exe` is its name on Windows.
                 List("lake", "lake.exe")
                     .exists(lake => Files.isExecutable(Path.of(directory, lake)))
-            ) &&
-            LeanProofs.isBuilt(workspace)
+            )
+        val build = "run `lake build` there, the sbt task leanBuild"
+        if !lake || !LeanProofs.isBuilt(workspace) then
+            Some(s"requires lake and a built Lean workspace in $workspace: $build")
+        else
+            val notAtPins = LeanWorkspace.notAtPins(workspace)
+            Option.when(notAtPins.nonEmpty)(
+              s"requires the packages of the Lean workspace $workspace at the revisions of its " +
+                  s"manifest, but ${notAtPins.mkString(", ")}: $build"
+            )
+    }
+
+    /** Whether Lean can run here ([[leanMissing]]). */
+    lazy val leanAvailable: Boolean = leanMissing.isEmpty
 
     /** Whether the build requires Lean of this run ([[LeanProofs.requireLeanResource]]), as the
       * plugin's `verify` does.
@@ -280,11 +298,10 @@ final class LeanProofs private (
       * proofs cannot pass by not running.
       */
     def requireLean(): Unit =
-        if !leanAvailable then
-            val missing = s"requires lake and a built Lean workspace in $workspace: " +
-                "run `lake build` there, the sbt task leanBuild"
+        leanMissing.foreach { missing =>
             if sys.env.contains("SCALUS_REQUIRE_LEAN") || requiredByBuild then failed(missing)
             else notChecked(missing)
+        }
 
     /** How the kept results are used: as the environment variable `SCALUS_KEPT_RESULTS` says,
       * `use`, `recalculate`, `frozen`, or `off` for not at all. Without it, a run that requires

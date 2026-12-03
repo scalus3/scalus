@@ -16,7 +16,11 @@ object LeanWorkspace {
       */
     final case class Package(name: String, rev: Option[String], dir: Option[String])
 
-    private final case class Manifest(name: String, packages: List[Package])
+    private final case class Manifest(
+        name: String,
+        packagesDir: Option[String],
+        packages: List[Package]
+    )
     private given JsonValueCodec[Manifest] = JsonCodecMaker.make
 
     private def manifest(workspace: Path): Option[Manifest] = {
@@ -80,6 +84,34 @@ object LeanWorkspace {
         packages(workspace).collect { case Package(name, Some(revision), _) =>
             name -> revision
         }.toMap
+
+    /** The directory Lake clones the packages of `workspace` into: the `packagesDir` of its
+      * manifest, which a workspace that shares the packages of Scalus's library names as that
+      * library's, or `.lake/packages`.
+      */
+    def packagesDirectory(workspace: Path): Path =
+        workspace
+            .resolve(manifest(workspace).flatMap(_.packagesDir).getOrElse(".lake/packages"))
+            .normalize
+
+    /** What is there instead of each package that the manifest of `workspace` pins and that is not
+      * cloned at its revision, in the order of the packages' names: none where all of them are.
+      * Lake clones such a package when the workspace is built next, which needs the network, so a
+      * check that starts before that fails in Lake, not in Lean.
+      *
+      * Lake checks a package out at its revision with a detached `HEAD`, so the revision is the
+      * text of the package's `.git/HEAD`. No `git` runs for it.
+      */
+    def notAtPins(workspace: Path): List[String] = {
+        val directory = packagesDirectory(workspace)
+        pinned(workspace).toList.sorted.flatMap { (name, revision) =>
+            val head = directory.resolve(name).resolve(".git").resolve("HEAD")
+            if !Files.isRegularFile(head) then Some(s"$name is not cloned in $directory")
+            else
+                val at = Files.readString(head, StandardCharsets.UTF_8).trim
+                Option.when(at != revision)(s"$name is at $at, not at $revision")
+        }
+    }
 
     /** The workspaces that `workspace` requires by their paths, by the names of their packages. */
     def required(workspace: Path): Map[String, Path] =

@@ -301,6 +301,45 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
         }
     }
 
+    test("the packages that are not cloned at the revisions the manifest pins are said") {
+        inDirectory { root =>
+            val workspace = root.resolve("Htlc")
+            LeanWorkspaceTool.init(workspace)
+            // The created workspace shares the packages of the library beside it.
+            val packages = library(root).resolve(".lake/packages").toAbsolutePath.normalize
+            assert(LeanWorkspace.packagesDirectory(workspace).toAbsolutePath == packages)
+            val pinned = LeanWorkspace.pinned(workspace)
+            assert(pinned.keySet == LeanWorkspace.pinned(sources).keySet && pinned.nonEmpty)
+            // Nothing is cloned yet, as in a checkout whose library was built before the manifest
+            // pinned a package.
+            assert(
+              LeanWorkspace.notAtPins(workspace) ==
+                  pinned.keys.toList.sorted.map(name => s"$name is not cloned in $packages")
+            )
+
+            // As Lake leaves a package: checked out at its revision, with a detached `HEAD`.
+            def checkOut(name: String, revision: String): Unit = {
+                val git = packages.resolve(name).resolve(".git")
+                Files.createDirectories(git)
+                Files.writeString(git.resolve("HEAD"), revision + "\n")
+            }
+            pinned.foreach(checkOut)
+            assert(LeanWorkspace.notAtPins(workspace).isEmpty)
+
+            val (name, revision) = pinned.head
+            val other = "0" * revision.length
+            checkOut(name, other)
+            assert(
+              LeanWorkspace.notAtPins(workspace) == List(s"$name is at $other, not at $revision")
+            )
+            checkOut(name, "ref: refs/heads/main")
+            assert(
+              LeanWorkspace.notAtPins(workspace) ==
+                  List(s"$name is at ref: refs/heads/main, not at $revision")
+            )
+        }
+    }
+
     test("a suite's workspace is made ready, and one that disagrees fails the test") {
         inDirectory { root =>
             val workspace = readyWorkspace(root.resolve("Htlc"))
