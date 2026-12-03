@@ -145,7 +145,7 @@ These are not guard features, but the `v4` on-chain types must have them.
   | 8 | `txInfoDirectDeposits` | `Map Credential Lovelace` |
   | 9 | `txInfoAccountBalanceIntervals` | `Map AccountId AccountBalanceInterval` |
   | 10 | `txInfoValidRange` | `POSIXTimeRange` |
-  | 11 | `txInfoGuards` | `[Credential]` |
+  | 11 | `txInfoGuards` | `[Credential]`, in the order of key 14 |
   | 12 | `txInfoRequiredTopLevelGuards` | `Map Credential (Maybe Datum)` |
   | 13 | `txInfoRedeemers` | `Map ScriptPurpose Redeemer` |
   | 14 | `txInfoData` | `Map DatumHash Datum` |
@@ -241,13 +241,17 @@ Milestone 1, in the existing V1–V3 translation:
 
 - The Dijkstra checks on V1–V3 contexts from the failure table above. Without them the emulator
   would accept a V3 script in a transaction with a native-script guard, which the ledger rejects.
-- In a Dijkstra transaction a V3 `txInfoSignatories` comes from the key-hash guards.
+- In a Dijkstra transaction a V3 `txInfoSignatories` comes from the key-hash guards, sorted
+  (`keyHashGuards`, [01, Key 14](01-ledger-model.md#key-14-guards)). `txInfoGuards` is not
+  sorted.
 
 Milestone 2:
 
 - `LedgerToPlutusTranslation`: `getTxInfoV4`, `getScriptPurposeV4`, `getScriptInfoV4`,
-  `getScriptContextV4`. The redeemer index of a guard maps to a script hash through the full
-  `guards` set.
+  `getScriptContextV4`. The redeemer index of a guard maps to a script hash through
+  `guards`, the full key-14 set in wire order. `txInfoGuards` lists `guards` in the same order.
+- `PointerPresentInOutput` when an input, reference input or output has a stake pointer
+  address: V4 addresses have no pointer form. This check belongs to the V4 translation only.
 - The `TopTxInfo` merge from the table above. Without sub-transactions it is built from the
   top-level transaction alone: `topTxInfoSubTransactions` is empty and the merge runs over one
   transaction.
@@ -267,6 +271,13 @@ Milestone 1:
 - Native-script evaluation with `RequireGuard`, against the transaction's `guards`.
 - New validators for `MissingRequiredGuards` and `MalformedGuardDatums`. The second one tells
   native from Plutus scripts by the scripts the transaction provides.
+- From protocol version 12, the scripts provided also include the reference scripts of the
+  outputs the transaction creates, the collateral return output included (CIP-0172;
+  `getDijkstraScriptsProvided` and `getRefScriptsFromCreatedTxOuts` in `Dijkstra/UTxO.hs`). This
+  applies to every script kind, so a native guard script can come from an output of the same
+  transaction. In Scalus it changes `AllProvidedReferenceScripts` and the validators that use it.
+- Keys 25–27: the emulator rejects them with an explicit failure until their rules land
+  ([01, Keys 23–27](01-ledger-model.md#keys-2327)).
 
 Milestone 2:
 
@@ -277,11 +288,13 @@ Milestone 2:
 
 Milestone 1:
 
-- A step that adds a key-hash guard. When the target protocol version is 12 or later, the existing
-  required-signer steps produce key-hash guards.
+- Key-hash guards need no new step. The existing required-signer steps add them to `guards` at
+  every protocol version, and they encode as required signers do today
+  ([01, Key 14](01-ledger-model.md#key-14-guards)).
 - A step that adds a native-script guard, with the script attached or by reference.
 - A step that adds a required top-level guard without a datum.
-- When the protocol version is below 12, these steps fail with a clear error.
+- When the protocol version is below 12, the native-script and top-level guard steps fail with a
+  clear error.
 
 Milestone 2:
 
