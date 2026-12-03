@@ -56,15 +56,19 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
   - a `plutusV4Scripts` field in `TransactionWitnessSet`, appended, with the old-arity
     overloads and `fromProduct`;
   - key 8 decoded from protocol version 12 and rejected below it;
-  - unknown witness-set keys fail instead of being skipped;
-  - from version 12, duplicates fail in every witness-set field;
+  - unknown witness-set keys fail instead of being skipped; a repeated key fails; an
+    indefinite-length map decodes;
+  - from version 9, an empty Plutus-script map and an empty redeemers map fail;
+  - from version 12, duplicates fail in the fields that are lenient today: vkey and bootstrap
+    witnesses, native scripts, Plutus data and redeemers;
   - V4 in every place that lists the script versions: the `apply(scripts, …)` factory, the
     encoder, `isEmpty`, `AllWitnessesScripts`, both `Pretty` instances, the TxBuilder's script
-    attachment and `BlockfrostProvider.buildPlutusScript`;
+    attachment, `BlockfrostProvider.buildPlutusScript` and the JS emulator's debug scripts;
   - one accessor for all scripts by hash, used by the lookup;
-  - auxiliary data key 5: a `plutusV4Scripts` field, appended, with the same overloads; a
-    decoder that takes the protocol version, accepts key 5 from 12 and fails on unknown keys; V4
-    in the auxiliary data getters and in `MetadataValidator`.
+  - auxiliary data key 5: a `plutusV4Scripts` field appended to `AlonzoFormat`, a recorded MiMa
+    break; a decoder that takes the protocol version, accepts key 5 from 12, fails on unknown
+    and repeated keys and accepts an indefinite-length map; key 5 in the encoder; V4 in the
+    auxiliary data getters and in `MetadataValidator`.
 - **Design:** [01, Witness set and redeemers](01-ledger-model.md#witness-set-and-redeemers) and
   [Auxiliary data](01-ledger-model.md#auxiliary-data).
 - **Depends on:** nothing.
@@ -74,12 +78,21 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
     through `AllWitnessesScripts`.
   - Key 8 fails at version 11.
   - An unknown key fails.
-  - The upstream `goldenDuplicate*Disallowed` fixtures fail at version 12, and the same
-    witness sets decode at version 11.
+  - Of the upstream duplicate fixtures in `Binary/Golden.hs`, `goldenDuplicateVKeyWitsDisallowed`,
+    `goldenBootstrapDuplicateWitsDisallowed`, `goldenDuplicateNativeScriptsDisallowed`,
+    `goldenDuplicatePlutusDataDisallowed` and `goldenDuplicateRedeemersDisallowed` fail at
+    version 12, and the same witness sets decode at version 11.
+    `goldenDuplicatePlutusScriptsDisallowed` fails at both versions for V1–V3; its V4 case fails
+    at 12, and at 11 key 8 itself fails.
+  - A witness set with a repeated key fails, and one encoded as an indefinite-length map decodes.
+    An empty Plutus-script map and an empty redeemers map fail at version 9.
   - Auxiliary data with a V4 script round-trips at version 12 with the same bytes, key 5 fails
     at version 11, and a malformed V4 script in it fails `MetadataValidator`.
-  - Blockfrost's `plutusV4` script type builds a `Script.PlutusV4`.
-  - MiMa reports no problem for `TransactionWitnessSet` and `AuxiliaryData`.
+  - Blockfrost's `plutusV4` script type builds a `Script.PlutusV4`, and the JS emulator keeps a
+    V4 debug script as `Script.PlutusV4`.
+  - MiMa reports no problem for `TransactionWitnessSet`. Its only problems for `AuxiliaryData`
+    are those of `AlonzoFormat`, which are filtered and listed under Upgrading in the changelog
+    ([01, MiMa in the Dijkstra release](01-ledger-model.md#mima-in-the-dijkstra-release)).
 
 ### 2. Redeemer tag, native script, envelope and certificates
 
@@ -87,15 +100,18 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
   - `Timelock.RequireGuard(credential)` (tag 6) and `RedeemerTag.Guarding` (ordinal 6), both
     rejected below protocol version 12; reject `Redeemers.Array` from version 12.
     `RedeemerTag.Guarding` is not used until milestone 2, but it belongs with the other CBOR
-    changes;
+    changes. The `Timelock`, `RedeemerTag`, `Redeemers` and `Script` decoders take the protocol
+    version for these gates; they do not today;
   - the transaction envelope: from version 12, `false` in the flag position fails decoding; an
-    entry point for the block form `[body, wits, aux, bool]`;
+    entry point for the block form `[body, wits, aux, bool]`, whose transactions encode in the
+    mempool form;
   - certificates: a `Certificate` decoder that takes the protocol version; tags 0 and 1 fail
-    from version 12; the TxBuilder writes the deposit forms from version 12; an appended
-    `blsKey` field in `PoolRegistration`, decoded from version 12.
+    from version 12; the TxBuilder writes the deposit forms from version 12; a `blsKey` field
+    appended to `PoolRegistration`, a recorded MiMa break, decoded from version 12.
 - **Design:** [01, Native scripts and redeemer tags](01-ledger-model.md#native-scripts-and-redeemer-tags),
-  [Transaction envelope](01-ledger-model.md#transaction-envelope-and-the-isvalid-flag) and
-  [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys).
+  [Transaction envelope](01-ledger-model.md#transaction-envelope-and-the-isvalid-flag),
+  [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys) and
+  [MiMa in the Dijkstra release](01-ledger-model.md#mima-in-the-dijkstra-release).
 - **Depends on:** nothing; placed after 1 to keep the ledger PRs stacked.
 - **Done when:**
   - Golden CBOR from cardano-ledger decodes and re-encodes, and the version gates reject
@@ -103,9 +119,12 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
   - The upstream envelope fixtures behave as in `Binary/Golden.hs`: a mempool transaction
     without the flag and with `true` decodes, one with `false` fails, and a block transaction
     decodes through the block-form entry point.
+  - A transaction decoded from the block form encodes in the mempool form, and that encoding
+    decodes again with `Transaction.fromCbor`.
   - Tags 0 and 1 decode at version 11 and fail at 12. A pool registration with a BLS key
     round-trips at 12 with the same bytes and fails at 11.
-  - MiMa reports no problem for `Certificate`.
+  - MiMa reports no problem except the recorded `PoolRegistration` break. For each decoder that
+    gains the protocol version, MiMa passes, with the old given kept if needed.
 
 ### 3. Dijkstra body fields
 
@@ -118,18 +137,22 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     constructor checks the mirror and is `private[ledger]`. A hand-written `apply`, `copy` and
     `fromProduct` keep the mirror, and `fromProduct` takes both arities. When both fields are
     given they must agree; no path takes their union;
-  - an empty `guards` built without the non-empty check of `TaggedOrderedStrictSet.from`;
+  - an empty `guards` built without the non-empty check of `TaggedOrderedStrictSet.from`, and
+    an append that skips a credential already in `guards`;
+  - `withGuards(guards)` for Java and Kotlin callers;
   - a derived `keyHashGuards`;
   - a decoder that keeps wire order in both forms and accepts the credential form from version 12;
   - an encoder that writes `guards` in order, in the key-hash form when every guard is a key hash.
 
   Scalus's own readers of `requiredSigners` move to `keyHashGuards`, and the reads that must stay
   carry `@nowarn`. `txRequiredSignersL` is deprecated in favour of a new `txGuardsL`. The
-  TxBuilder's required-signer steps write to `guards`, sorted below version 12.
+  TxBuilder's required-signer steps write to `guards`, sorted below version 12; the
+  `refocus(_.requiredSigners)` step in `TransactionStepsProcessor` is rewritten to do so.
 - **Scope, key 0:** an empty input set decodes, as in the ledger. `EmptyInputsValidator` still
   rejects it, and duplicates are still rejected when decoding.
-- **Scope, required keys:** a body without key 0, 1 or 2 fails decoding with a decoding error.
-  Today a missing fee throws `NoSuchElementException` from `fee.get`.
+- **Scope, the body map:** a body without key 0, 1 or 2 fails decoding with a decoding error;
+  today a missing fee throws `NoSuchElementException` from `fee.get`. A repeated key fails, and an
+  indefinite-length map decodes. From version 9 an empty key 20 fails.
 - **Scope, keys 24–27:** optional fields, appended after `guards` and rejected below version 12;
   an explicit "sub-transactions are not supported" failure for key 23.
 - **Design:** [01, Key 14](01-ledger-model.md#key-14-guards) and
@@ -137,8 +160,10 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
 - **Depends on:** 2.
 - **Done when:**
   - Golden tests follow [01, Golden tests](01-ledger-model.md#golden-tests):
-    - raw replay of the upstream top-level (`TopTx`) fixtures and of every accepted form of key
-      14, exact bytes; the `SubTx` fixtures wait for step 13;
+    - raw replay of the upstream top-level (`TopTx`) fixtures that upstream expects to decode,
+      and of every accepted form of key 14, exact bytes; the `SubTx` fixtures wait for step 13;
+    - the `TopTx` fixtures that upstream expects to fail, empty guards and duplicate guards,
+      fail;
     - canonical re-encoding, exact bytes;
     - order and kinds of `guards` for the non-canonical forms.
   - A Dijkstra body with the key-hash guards `[B, A]` re-encodes as `[B, A]`.
@@ -150,7 +175,10 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     bytecode constructor, which fails the check.
   - Every row of the table in [01, The mirror invariant](01-ledger-model.md#the-mirror-invariant)
     is a test, the failing rows included. A body without guards builds through `apply` and
-    through `copy(requiredSigners = Set.empty)`.
+    through `copy(requiredSigners = Set.empty)`. Two steps that require the same key build a
+    transaction with that key once. `withGuards` is called from a Java test.
+  - A body with a repeated key fails, a body encoded as an indefinite-length map decodes, and an
+    empty key 20 fails at version 9.
   - MiMa reports no problem for `TransactionBody`.
   - `sbt "clean; Test/compile"` reports no warning from the deprecation.
   - A compatibility test plays an old caller on a decoded Conway body that requires `A`:
@@ -190,11 +218,13 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
 - **Done when:** the emulator gives the same results as the key-hash and native-script cases in
   cardano-ledger `Imp/UtxowSpec.hs` ("RequireGuard native scripts", `MissingRequiredGuards`,
   `MalformedGuardDatums`), and a V3 script in a transaction with a native-script guard fails.
-  Two more cases pass:
+  These cases pass too:
   - a native guard script whose only copy is the reference script of an output of the same
     transaction, once in a regular output and once in the collateral return;
-  - a transaction with a Plutus-script guard and one with a direct deposit, which both fail with
-    the explicit "not supported" failure.
+  - a transaction with a Plutus-script guard, one with a direct deposit and one with a pool
+    registration that has a BLS key, which all fail with the explicit "not supported" failure;
+  - at version 12, a transaction with `isValid = false` and one with a `RegCert` without a
+    deposit, which both fail.
 
 ### 5. TxBuilder for key-hash and native guards
 
@@ -284,10 +314,11 @@ native-script guards on a Dijkstra emulator.
   - `"v4"` in the blueprint's `JsonValueCodec[Language]`: it writes `"v4"` today but reads only
     `v1` to `v3`, and fails with "Expected one of [v1, v2, v3]";
   - overloads of the blueprint factories that take `PlutusV4` compiled programs; today they take
-    only `PlutusV3`.
+    only `PlutusV3`;
+  - V4 in `Deployer` (JVM), which fails with "Unsupported language" for a V4 blueprint.
 - **Depends on:** 8, and on choosing a name: CIP-57 has none yet.
 - **Done when:** a guard validator's blueprint, built from a V4 compiled program, is written and
-  read back with `plutusVersion` `"v4"`.
+  read back with `plutusVersion` `"v4"`, and `Deployer` deploys it.
 
 **Milestone 2 result:** contract authors can write a guard script in Scala, and build, evaluate and
 submit transactions that use it.
