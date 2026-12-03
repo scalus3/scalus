@@ -2,6 +2,26 @@ package scalus.verify
 
 import scalus.compiler.sir.{AnnotatedSIR, SIR, SIRPosition}
 
+/** What a proof assumes, and no lemma of it proves ([[Proof.premises]]): a clause of a contract,
+  * read from the code ([[Clause]]), or a statement the proof was given as a premise
+  * ([[Assumption.Stated]]). The statement holds where they hold.
+  */
+sealed trait Assumption {
+
+    /** The assumption as a person finds it. */
+    def where: String
+}
+
+object Assumption {
+
+    /** `statement`, a premise the proof was given ([[VerificationRequest.premises]]), said of the
+      * values the proof is of. A theorem of the verifier of that statement is cited in its place.
+      */
+    final case class Stated(statement: Statement) extends Assumption {
+        def where: String = statement.name
+    }
+}
+
 /** A clause of a function's specification, where its code states it: `Spec.ensures(c)`,
   * `ensuring(r => c)` or `Spec.expects(c)` ([[scalus.cardano.onchain.plutus.prelude.Spec]]), at
   * `line` and `column` of `file`.
@@ -12,7 +32,8 @@ import scalus.compiler.sir.{AnnotatedSIR, SIR, SIRPosition}
   * `occurrence` in the order of the code. A clause without a position in the source is placed in
   * the function whose code has it, `file` being `<function>`.
   */
-final case class Clause(file: String, line: Int, column: Int, kind: Clause.Kind, occurrence: Int) {
+final case class Clause(file: String, line: Int, column: Int, kind: Clause.Kind, occurrence: Int)
+    extends Assumption {
 
     /** The clause as a person finds it: its kind, its file's name, and its line. */
     def where: String = {
@@ -71,12 +92,17 @@ object Clause {
         else Clause(position.file, position.startLine + 1, position.startColumn, kind, occurrence)
     }
 
-    /** What a result says it rests on, of the clauses of the contracts `assumed`: nothing for none,
-      * and ", assuming the contracts of …" for some.
+    /** What a result says it rests on, of `assumed`: nothing for none, and ", assuming the
+      * contracts of …" of clauses, ", assuming the statements …" of statements, or both.
       */
-    def assuming(assumed: List[Clause]): String =
-        if assumed.isEmpty then ""
-        else assumed.map(_.where).mkString(", assuming the contracts of ", ", ", "")
+    def assuming(assumed: List[Assumption]): String = {
+        val clauses = assumed.collect { case clause: Clause => clause.where }
+        val stated = assumed.collect { case Assumption.Stated(statement) => statement.name }
+        val parts =
+            Option.when(clauses.nonEmpty)(clauses.mkString("the contracts of ", ", ", "")).toList ++
+                Option.when(stated.nonEmpty)(stated.mkString("the statements ", ", ", "")).toList
+        if parts.isEmpty then "" else parts.mkString(", assuming ", ", and ", "")
+    }
 
     /** Whether `place` is inside `code`, of the same file. */
     private def inside(place: SIRPosition, code: SIRPosition): Boolean = {

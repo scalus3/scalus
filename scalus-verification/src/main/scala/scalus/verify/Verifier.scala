@@ -139,21 +139,22 @@ trait ProofArtifact {
 /** Evidence supplied by a proof tactic, including its artifact and the lemmas it used.
   *
   * @param premises
-  *   the clauses of the contracts that the proof assumes of the functions its programs call, as the
-  *   call rule assumes them (docs/design/verification-details/call-rule.md), and that no lemma of
-  *   it proves: the statement holds where they hold
+  *   what the proof assumes and no lemma of it proves: the clauses of the contracts of the
+  *   functions its programs call, as the call rule assumes them
+  *   (docs/design/verification-details/call-rule.md), and the statements it was given as premises
+  *   ([[Assumption.Stated]]). The statement holds where they hold
   */
 final class Proof private[verify] (
     val artifact: ProofArtifact,
     val usedLemmas: List[Theorem],
-    val premises: List[Clause]
+    val premises: List[Assumption]
 ) {
     def kinds: Set[ProofKind] = Set(artifact.kind) ++ usedLemmas.flatMap(_.proof.kinds)
 
-    /** The clauses of the contracts the proof rests on: its premises, and those of its lemmas. A
-      * proof that cites a lemma resting on a contract rests on it too.
+    /** What the proof rests on: its premises, and those of its lemmas. A proof that cites a lemma
+      * resting on a contract rests on it too.
       */
-    def assumed: List[Clause] = (premises ++ usedLemmas.flatMap(_.proof.assumed)).distinct
+    def assumed: List[Assumption] = (premises ++ usedLemmas.flatMap(_.proof.assumed)).distinct
 }
 
 object Proof {
@@ -167,7 +168,7 @@ object Proof {
     private[verify] def apply(
         artifact: ProofArtifact,
         usedLemmas: List[Theorem],
-        premises: List[Clause]
+        premises: List[Assumption]
     ): Proof = new Proof(artifact, usedLemmas, premises)
 }
 
@@ -252,11 +253,13 @@ enum VerificationResult {
       */
     case ProvenWithin(proof: Proof, bound: String)
 
-    /** The statement holds where the contracts `proof.premises` hold, of the functions its programs
-      * call: a proof of a weaker statement, as a proof with calls as unknowns that assumed them
-      * (docs/design/verification-details/call-rule.md). It is no theorem, and no lemma of another,
-      * until a theorem of the verifier proves each of them, when the proof cites it and is a proof
-      * of the statement. The verifier gives it, of a proof whose premises it proves none of.
+    /** The statement holds where `proof.premises` hold: the contracts of the functions its programs
+      * call, as a proof with calls as unknowns assumes them
+      * (docs/design/verification-details/call-rule.md), and the statements the request gave it
+      * ([[VerificationRequest.premises]]). A proof of a weaker statement: it is no theorem, and no
+      * lemma of another, until a theorem of the verifier proves each of them, when the proof cites
+      * it and is a proof of the statement. The verifier gives it, of a proof whose premises it
+      * proves none of.
       */
     case ProvenAssuming(proof: Proof)
     case Refuted(proof: Proof)
@@ -274,7 +277,7 @@ enum VerificationResult {
         case ProvenWithin(_, _) => true
         case _                  => false
 
-    /** Whether the statement is proved where contracts that are not proved hold
+    /** Whether the statement is proved where contracts or statements that are not proved hold
       * ([[ProvenAssuming]]), which is no theorem.
       */
     def isProvenAssuming: Boolean = this match
@@ -333,7 +336,9 @@ final class PreparedRun private[verify] (
     /** What the tactic says the statement is ([[StatementIdentity]]), where it says. */
     private[verify] val identity: () => Option[StatementIdentity],
     /** The tactic, which tells of another statement whether it is the same as this one. */
-    private[verify] val tactic: Tactic
+    private[verify] val tactic: Tactic,
+    /** The statements the run assumes ([[VerificationRequest.premises]]). */
+    private[verify] val premises: List[Statement] = Nil
 )
 
 /** A runtime context for functions, named statements, and proved lemmas.
@@ -355,7 +360,7 @@ final class Verifier private (results: Option[KeptResults]) {
     /** The statements proved only where contracts that no theorem proves hold
       * ([[VerificationResult.ProvenAssuming]]), with the clauses of those contracts.
       */
-    private var assuming: Map[String, List[Clause]] = Map.empty
+    private var assuming: Map[String, List[Assumption]] = Map.empty
 
     /** The tactic that proved each theorem, by the statement's name: what says whether another
       * statement is the same as it.
@@ -866,25 +871,53 @@ final class Verifier private (results: Option[KeptResults]) {
         Goal(statement, functionTable, lemmas.toList.sortBy(_.statement.name))
     }
 
+    /** The goal of `statement` with `premises` ([[VerificationRequest.premises]]): its statement is
+      * `statement` with them as its premises ([[Verifier.premised]]). Left where one is no premise
+      * of it.
+      */
+    private[verify] def goalOf(
+        statement: Statement,
+        premises: List[Statement]
+    ): Either[String, Goal] =
+        Verifier
+            .premised(statement, premises)
+            .map(premised => goalOf(statement).copy(statement = premised))
+
     /** Checks that `tactic` supports the complete goal and, if so, returns opaque evidence that can
       * be passed to [[prove]]. Function representations and available lemmas are captured now.
       */
-    def prepare(statement: Statement, tactic: Tactic): Either[CompatibilityReport, PreparedRun] = {
+    def prepare(statement: Statement, tactic: Tactic): Either[CompatibilityReport, PreparedRun] =
+        prepare(statement, tactic, Nil)
+
+    /** [[prepare]], with `premises` the run assumes ([[VerificationRequest.premises]]). */
+    def prepare(
+        statement: Statement,
+        tactic: Tactic,
+        premises: List[Statement]
+    ): Either[CompatibilityReport, PreparedRun] = {
         require(
           declarations.get(statement.name).exists(_ eq statement),
           s"statement ${statement.name} is not registered in this verifier"
         )
-        val goal = goalOf(statement)
-        tactic.prepare(goal).map { prepared =>
-            new PreparedRun(
-              this,
-              statement,
-              tactic.name,
-              () => run(tactic)(statement, prepared),
-              () => identityOf(tactic)(prepared),
-              tactic
-            )
-        }
+        goalOf(statement, premises) match
+            case Left(reason) =>
+                Left(
+                  CompatibilityReport(
+                    List(CompatibilityIssue.UnsupportedFeature(List(statement.name), reason))
+                  )
+                )
+            case Right(goal) =>
+                tactic.prepare(goal).map { prepared =>
+                    new PreparedRun(
+                      this,
+                      statement,
+                      tactic.name,
+                      () => run(tactic)(statement, prepared),
+                      () => identityOf(tactic)(prepared),
+                      tactic,
+                      premises
+                    )
+                }
     }
 
     /** Runs `tactic` on a prepared statement, with the results that are kept
@@ -978,9 +1011,18 @@ final class Verifier private (results: Option[KeptResults]) {
             )
         }
         val name = prepared.statement.name
+        // The statements the run assumed are premises of its proof, as the contracts are.
+        def premised(proof: Proof): Proof =
+            if prepared.premises.isEmpty then proof
+            else
+                Proof(
+                  proof.artifact,
+                  proof.usedLemmas,
+                  (proof.premises ++ prepared.premises.map(Assumption.Stated(_))).distinct
+                )
         prepared.execute() match
             case VerificationResult.Proven(found) =>
-                val proof = cited(found, name)
+                val proof = cited(premised(found), name)
                 checked(proof)
                 // A proof that rests on contracts no theorem here proves is of a weaker statement:
                 // no theorem is registered, so that no later proof rests on them unawares.
@@ -998,7 +1040,7 @@ final class Verifier private (results: Option[KeptResults]) {
                     VerificationResult.Proven(proof)
             // A proof within a bound is of a weaker statement: no theorem is registered.
             case VerificationResult.ProvenWithin(found, bound) =>
-                val proof = cited(found, prepared.statement.name)
+                val proof = cited(premised(found), prepared.statement.name)
                 checked(proof)
                 VerificationResult.ProvenWithin(proof, bound)
             case assumed @ VerificationResult.ProvenAssuming(_) => assumed
@@ -1008,11 +1050,12 @@ final class Verifier private (results: Option[KeptResults]) {
     }
 
     /** `proof`, with each of its premises that a theorem of this verifier proves cited as that
-      * lemma: the theorem of a statement that states the clause ([[statement]] of a contract read
-      * from the code), of every value, as the premise is assumed of every call. Of several, the one
-      * that rests on the fewest contracts, and then the first by name; none of `proving`, the
-      * statement the proof is of. The others stay its premises; what a lemma rests on, the proof
-      * rests on ([[Proof.assumed]]).
+      * lemma. Of a clause: the theorem of a statement that states it ([[statement]] of a contract
+      * read from the code), of every value, as the premise is assumed of every call; of several,
+      * the one that rests on the fewest contracts, and then the first by name. Of a statement the
+      * request gave ([[Assumption.Stated]]): its own theorem, of the same name and the same
+      * proposition, of every value. None of `proving`, the statement the proof is of. The others
+      * stay its premises; what a lemma rests on, the proof rests on ([[Proof.assumed]]).
       */
     private def cited(proof: Proof, proving: String): Proof = {
         if proof.premises.isEmpty then proof
@@ -1032,9 +1075,23 @@ final class Verifier private (results: Option[KeptResults]) {
                         .map(_._2)
                         .minBy(theorem => (theorem.proof.assumed.size, theorem.statement.name))
                 )
-            val (proved, open) = proof.premises.partition(byClause.contains)
+            // A statement given as a premise is cited by a theorem of it: of the same name and the
+            // same proposition, of every value.
+            val byStatement: Map[Assumption, Theorem] = proof.premises.collect {
+                case stated @ Assumption.Stated(premise)
+                    if premise.name != proving && proven
+                        .get(premise.name)
+                        .exists(theorem =>
+                            ((theorem.statement eq premise) || theorem.statement.prop == premise.prop) &&
+                                limitsOf(theorem.statement.prop).isEmpty
+                        ) =>
+                    stated -> proven(premise.name)
+            }.toMap
+            val byPremise: Map[Assumption, Theorem] =
+                byStatement ++ byClause.map((clause, theorem) => (clause: Assumption) -> theorem)
+            val (proved, open) = proof.premises.partition(byPremise.contains)
             val lemmas =
-                proved.map(byClause).filterNot(lemma => proof.usedLemmas.exists(_ eq lemma))
+                proved.map(byPremise).filterNot(lemma => proof.usedLemmas.exists(_ eq lemma))
             Proof(proof.artifact, proof.usedLemmas ++ lemmas.distinct, open)
     }
 
@@ -1394,7 +1451,11 @@ final class Verifier private (results: Option[KeptResults]) {
       * execution call site.
       */
     def prove(statement: Statement, tactic: Tactic): VerificationResult =
-        prepare(statement, tactic) match
+        prove(statement, tactic, Nil)
+
+    /** [[prove]], with `premises` the run assumes ([[VerificationRequest.premises]]). */
+    def prove(statement: Statement, tactic: Tactic, premises: List[Statement]): VerificationResult =
+        prepare(statement, tactic, premises) match
             case Left(report)    => VerificationResult.Unsupported(report)
             case Right(prepared) => prove(prepared)
 
@@ -1406,6 +1467,57 @@ final class Verifier private (results: Option[KeptResults]) {
 object Verifier {
     def empty: Verifier = new Verifier(None)
 
+    /** `statement` with `premises` as its premises ([[VerificationRequest.premises]]): each is said
+      * of the variables `statement` begins with, by their places, and is put before what it says.
+      * Left where one is the statement itself, is of other variables (as many, whose values are of
+      * the same types), or is of some values of them only ([[Props.forAllDataLimited]]), which is
+      * no premise of every value. A statement of limited values may have a premise of every value.
+      */
+    private[verify] def premised(
+        statement: Statement,
+        premises: List[Statement]
+    ): Either[String, Statement] =
+        if premises.isEmpty then Right(statement)
+        else
+            val (variables, body) = leading(statement.prop)
+            def types(of: List[PropExpr.Ident[?]]): List[String] =
+                of.map(v => SirTypes.typeKey(DataEncoding.valueType(v.tp)))
+            val said = premises.map { premise =>
+                val (own, of) = leading(premise.prop)
+                if (premise eq statement) || premise.name == statement.name then
+                    Left(s"the statement ${statement.name} is no premise of its own")
+                else if own.exists(v => DataEncoding.limits(v.tp).all.nonEmpty) then
+                    Left(s"the premise ${premise.name} is of some values only: it has limits")
+                else if types(own) != types(variables) then
+                    Left(
+                      s"the premise ${premise.name} is of variables of the types " +
+                          s"${types(own).mkString(", ")}, and ${statement.name} of " +
+                          s"${types(variables).mkString(", ")}"
+                    )
+                else
+                    Right(
+                      Props.renameVariables(of, own.map(_.name).zip(variables.map(_.name)).toMap)
+                    )
+            }
+            said.collect { case Left(reason) => reason } match
+                case Nil =>
+                    val assuming =
+                        said.collect { case Right(p) => p }.foldRight(body)(Prop.Implies(_, _))
+                    val prop = variables.foldRight(assuming)((ident, inner) =>
+                        Prop.Forall(ident.asInstanceOf[PropExpr.Ident[Any]], inner)
+                    )
+                    Right(new Statement(statement.name, prop, statement.origin, statement.expected))
+                case reasons => Left(reasons.mkString("; "))
+
+    /** The variables `prop` begins with, and what it says of them. */
+    private def leading(prop: Prop): (List[PropExpr.Ident[?]], Prop) = {
+        def go(p: Prop, variables: List[PropExpr.Ident[?]]): (List[PropExpr.Ident[?]], Prop) =
+            p match
+                case Prop.Forall(ident, body) => go(body, ident :: variables)
+                case other                    => (variables.reverse, other)
+        go(prop, Nil)
+    }
+
     /** A verifier that keeps the results of its tactics in `results`, and uses those that are kept
       * in the way `results` says (docs/design/verification-overview.md §5.6).
       */
@@ -1413,8 +1525,9 @@ object Verifier {
 
     /** A result in a few words, for a reason. */
     private def outcome(result: ExecutionResult): String = result match
-        case VerificationResult.Proven(_)              => "a proof"
-        case VerificationResult.ProvenWithin(_, bound) => s"a proof within $bound"
+        case VerificationResult.Proven(_) => "a proof"
+        case VerificationResult.ProvenWithin(proof, bound) =>
+            s"a proof within $bound${Clause.assuming(proof.premises)}"
         case VerificationResult.ProvenAssuming(proof) =>
             s"a proof${Clause.assuming(proof.premises)}"
         case VerificationResult.Refuted(_)           => "a refutation"

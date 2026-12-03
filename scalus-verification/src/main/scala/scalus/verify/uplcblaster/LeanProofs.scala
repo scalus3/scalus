@@ -408,7 +408,7 @@ final class LeanProofs private (
         val name = statement.name
         def isTheorem = verifier.theorems.exists(_.statement eq statement)
         val wasTheorem = isTheorem
-        val result = run(verifier, statement, request.tactic)
+        val result = run(verifier, statement, request.tactic, request.premises)
         // The budget a check within one is asked for at.
         val within = request.tactic match
             case blaster: UplcBlaster      => withinOf(blaster)
@@ -488,7 +488,8 @@ final class LeanProofs private (
     private def run(
         verifier: Verifier,
         statement: Statement,
-        tactic: Tactic
+        tactic: Tactic,
+        premises: List[Statement] = Nil
     ): VerificationResult = {
         val writing = tactic match
             case blaster: UplcBlaster =>
@@ -499,10 +500,10 @@ final class LeanProofs private (
                 )
             case manual: LeanManual =>
                 val mapped = manual.withMappingUnlessSet(mapping)
-                writtenForHand(verifier, statement, mapped)
+                writtenForHand(verifier, statement, mapped, premises)
                 mapped
             case other => other
-        verifier.synchronized { verifier.verify(statement, writing) } match
+        verifier.synchronized { verifier.prove(statement, writing, premises) } match
             case VerificationResult.Inconclusive(reason) if reason.startsWith(KeptResults.stale) =>
                 notChecked(s"${statement.name}: $reason")
             case result => result
@@ -564,13 +565,19 @@ final class LeanProofs private (
       * tactic holds it to the code as well, where it runs. A statement the tactic cannot lower is
       * left to the tactic to report.
       */
-    private def writtenForHand(verifier: Verifier, statement: Statement, tactic: LeanManual): Unit =
-        tactic.prepare(verifier.goalOf(statement)).foreach { prepared =>
-            val written = tactic.statementModule(prepared, workspace)
-            if leanExport then
-                claimed(statement, written.module, written.file)
-                writeModule(written.file, written.directory, written.written)
-            else heldToTheCode(statement, written.module, written.file, written.written)
+    private def writtenForHand(
+        verifier: Verifier,
+        statement: Statement,
+        tactic: LeanManual,
+        premises: List[Statement]
+    ): Unit =
+        verifier.goalOf(statement, premises).toOption.flatMap(tactic.prepare(_).toOption).foreach {
+            prepared =>
+                val written = tactic.statementModule(prepared, workspace)
+                if leanExport then
+                    claimed(statement, written.module, written.file)
+                    writeModule(written.file, written.directory, written.written)
+                else heldToTheCode(statement, written.module, written.file, written.written)
         }
 
     /** Fails where the module `module`, in `file`, may not be `statement`'s: it is the module of
@@ -1059,8 +1066,9 @@ object LeanProofs {
     private[uplcblaster] def describe(result: VerificationResult): String = {
         // A proof names the contracts it rests on, which no theorem proves.
         result match
-            case VerificationResult.Proven(_)              => "a proof"
-            case VerificationResult.ProvenWithin(_, bound) => s"a proof within $bound"
+            case VerificationResult.Proven(_) => "a proof"
+            case VerificationResult.ProvenWithin(proof, bound) =>
+                s"a proof within $bound${Clause.assuming(proof.premises)}"
             case VerificationResult.ProvenAssuming(proof) =>
                 s"a proof${Clause.assuming(proof.premises)}, which are not proved"
             case VerificationResult.Refuted(proof) =>

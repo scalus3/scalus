@@ -71,6 +71,16 @@ Where the rule is sound:
   definition calling it has, whose code is read without them (`lockedBy` in vesting's clause), so
   the walks of what the two return are one (2026-11-30). `withoutContracts` assumes none, for a
   statement that needs none, and a clause's condition is then no unknown.
+- Proved statements as premises (2026-12-03): `VerificationRequest(statement, tactic)
+  .assuming(premises*)`. A fact no contract states, as a ledger's rule of a valid context, is a
+  statement of its own. Given as a premise, it is said of the statement's variables (as many,
+  whose values are of the same types, in their order; one with limits, or the statement itself,
+  is refused), and put before what the statement says, in the goal the verifier gives any tactic.
+  With calls as unknowns, a walk of the premise is then the statement's unknown of its key: a rule
+  that a valid spending context has its own input among its inputs makes the unknown of the
+  validator's lookup of it a value. The proof rests on the premise (`Assumption.Stated`, beside a
+  contract's `Clause`), and `Verifier.prove` cites a theorem of the same statement, of the same
+  name and proposition, in its place.
 - A contract stated in the code is partial: it says nothing where the call fails, and an unknown
   of the call may be `None`. A statement that reads what the call returns is stated where it
   returns, as the rejecting form `==>?:` does, or with `succeeds(...) ==>:`.
