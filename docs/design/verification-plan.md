@@ -156,7 +156,8 @@ statements that the first three still hold of the copy.
    statement that on a valid spending context the lookup of the own input returns it
    (`ledger.spending.own_input_is_found`, `ScalusProofs/Proofs/OwnInput.lean`, 2026-12-02); then
    proved statements as premises of a
-   statement with unknowns, which the lookup's unknown needs to be a value.
+   statement with unknowns, which the lookup's unknown needs to be a value
+   (`VerificationRequest.assuming`, 2026-12-03).
 3. `findUniqueOrFail`'s contract speaks of its predicate: it returns the one element of which the
    predicate holds. It is stated and proved at each call, with the lambda written there in place
    of the predicate.
