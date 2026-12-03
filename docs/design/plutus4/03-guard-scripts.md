@@ -185,6 +185,8 @@ These are not guard features, but the `v4` on-chain types must have them.
 | V4 reference scripts from Blockfrost | rejected: "Unsupported Blockfrost script type" | `BlockfrostProvider.buildPlutusScript` |
 | Missing datum for a V4 spending script | rejected: only V3 may omit it | `rules/MissingRequiredDatumsValidator.scala` |
 | `"v4"` in blueprints | written, but not read back | `cardano/blueprint/Blueprint.scala`, `JsonValueCodec[Language]` |
+| Deploying a V4 blueprint | rejected: "Unsupported language" | `cardano/deploy/Deployer.scala` (JVM) |
+| V4 debug scripts in the JS emulator | built as `Script.PlutusV3` | `JEmulator.scala` (JS) |
 | `RedeemerTag.Guarding` | missing | `cardano/ledger/Redeemer.scala` |
 | `Timelock.RequireGuard` | missing | `cardano/ledger/Timelock.scala` |
 | List-encoded case classes | missing | [02-list-encoded-case-classes.md](02-list-encoded-case-classes.md) |
@@ -303,7 +305,8 @@ Milestone 1:
 
 - Key-hash guards need no new step. The existing required-signer steps add them to `guards` at
   every protocol version, and they encode as required signers do today
-  ([01, Key 14](01-ledger-model.md#key-14-guards)).
+  ([01, Key 14](01-ledger-model.md#key-14-guards)). Requiring a key that is already a guard
+  changes nothing, as today.
 - A step that adds a native-script guard, with the script attached or by reference.
 - A step that adds a required top-level guard without a datum.
 - When the protocol version is below 12, the native-script and top-level guard steps fail with a

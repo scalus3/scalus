@@ -14,11 +14,25 @@ Baseline: cardano-ledger `1d78754a70` (2026-11-13), `eras/dijkstra/impl/cddl/dat
   (protocol update) and the Dijkstra keys 23–27 are both rejected.
 - **The protocol version doesn't change the fields.** The decoders take a `ProtocolVersion` and
   use it for value checks, never to choose the keys:
-  - From version 9 the collection decoders reject empty sets where the CDDL says non-empty.
-  - Duplicates are not handled the same way everywhere. The given decoders of `TaggedSortedSet`
-    and `TaggedSortedMap` drop repeated elements. `TaggedSortedSet.readDistinct`,
-    `TaggedOrderedStrictSet` and `TaggedSortedStrictMap` reject them from version 9. Choose the
-    decoder by the CDDL, not by the type name.
+  - From version 9 most collection decoders reject empty sets where the CDDL says non-empty. Three
+    do not, and the ledger rejects all three when empty:
+    - the `TaggedSortedStrictMap` given decoder, used for the Plutus V1–V3 witness scripts,
+      checks only duplicates ("Empty list of scripts is not allowed");
+    - `TaggedOrderedSet`, used for the proposal procedures of key 20, checks nothing
+      ("ProposalProcedures must be non-empty");
+    - the `Redeemers` decoder checks nothing ("Expected redeemers map to be non-empty").
+
+    Steps 1 and 3 of the plan add these checks.
+  - Duplicates are not handled the same way everywhere:
+    - The given decoders of `TaggedSortedSet` and `TaggedSortedMap` drop repeated elements.
+    - `TaggedSortedSet.readDistinct`, `TaggedOrderedStrictSet` and `TaggedSortedStrictMap`
+      reject them from version 9.
+    - Among plain maps, `LedgerMap.read` (withdrawals) rejects a repeated key from version 9,
+      and `LedgerMap.readDistinct` (votes and the governance maps) always rejects one. borer's
+      own `Map` decoder keeps the last value.
+
+    Choose the decoder by the CDDL, not by the type name. A new Dijkstra map, such as key 25,
+    uses `LedgerMap`.
   - Outputs and the collateral return are read with `TransactionOutput.read` at the decoder's
     version, which decides how a pointer address is read.
 
@@ -32,8 +46,17 @@ Baseline: cardano-ledger `1d78754a70` (2026-11-13), `eras/dijkstra/impl/cddl/dat
   keys 0–7 and calls `skipDataItem()` for any other key. A Dijkstra witness set with V4 scripts
   under key 8 decodes without error and loses those scripts. The `AuxiliaryData` decoder does the
   same with key 5, which holds V4 scripts in Dijkstra.
-- **Some decoders take no protocol version.** `Certificate` and `AuxiliaryData` have plain
-  given decoders, so they cannot reject what an era removes or accept what it adds.
+- **Field maps accept only definite length, and a repeated key wins.** The `TransactionBody`,
+  `TransactionWitnessSet` and `AuxiliaryData` decoders read the map with `readMapHeader`, so an
+  indefinite-length map fails. When a key repeats, the later value overwrites the earlier one.
+  The ledger does the opposite on both counts: its keyed decoder accepts both lengths
+  (`decodeMapLenOrIndef`) and fails on a repeated key (`duplicateKey` in `Coders.hs`). A witness
+  set `{0: [w1], 0: [w2]}` decodes in Scalus with `w1` lost, and the ledger rejects it. Steps 1
+  and 3 fix both.
+- **Some decoders take no protocol version.** `Certificate`, `AuxiliaryData`, `Timelock`,
+  `RedeemerTag` and `Redeemers` have plain given decoders, and the `Script` decoder takes only the
+  original bytes. So they cannot reject what an era removes or accept what it adds. Step 2 needs
+  the version in all of them.
 - **The Plutus version only matters at translation.** `LedgerToPlutusTranslation` builds
   `getTxInfoV1/V2/V3` from the same `Transaction`, and rejects Conway-only features for V1/V2 with
   `guardConwayFeaturesForPlutusV1V2`. The Dijkstra ledger works the same way, with
@@ -108,7 +131,7 @@ The Dijkstra POOL rule checks the BLS key: `BlsKeyInvalidProofOfPossession` and
 | Item | Change |
 |---|---|
 | witness set key 8 | `nonempty_set<plutus_v4_script>` |
-| witness set duplicates | rejected in every field: vkey witnesses, bootstrap witnesses, native scripts, Plutus scripts, Plutus data, redeemers (`goldenDuplicate*Disallowed` in `Binary/Golden.hs`) |
+| witness set duplicates | rejected in the fields that Conway leaves lenient: vkey witnesses, bootstrap witnesses, native scripts, Plutus data, redeemers (`Binary/Golden.hs`). Duplicate Plutus scripts already fail from version 9. |
 | auxiliary data key 5 | `[* plutus_v4_script]` |
 | `redeemers` | map format only; the array format is removed |
 | `redeemer_tag` | new value 6, `guarding` |
@@ -142,11 +165,17 @@ Change it in two releases. The Dijkstra release adds a new field, `guards`, and 
   `reqSignerHashesTxBodyG`. It gives the vkey witnesses needed, V1–V3 `txInfoSignatories` and the
   balancer's signature count. Readers in Scalus move to it.
 
-`guards` is empty in a body without key 14, so code that builds it uses
-`TaggedOrderedStrictSet.empty` for the empty case, or a constructor that does not check.
-`TaggedOrderedStrictSet.from` and `apply` check at their default protocol version, Conway, and
-fail on an empty collection. The decoder still checks a key 14 that is present: non-empty, no
-duplicates.
+`TaggedOrderedStrictSet.from` and `apply` check at their default protocol version, Conway: they
+fail on an empty collection and on a repeated element. Both cases occur in code that builds
+`guards`:
+
+- `guards` is empty in a body without key 14. Code that builds it uses
+  `TaggedOrderedStrictSet.empty` for the empty case, or a constructor that does not check.
+- Adding a credential that is already in `guards` changes nothing; it is not appended again.
+  Today a required signer is added idempotently (`TaggedSortedSet(s.toSet + hash)`), so two
+  steps that require the same key build a transaction, and they must go on doing so.
+
+The decoder still checks a key 14 that is present: non-empty, no duplicates.
 
 #### The mirror invariant
 
@@ -181,8 +210,8 @@ takes the union of the two.
   does not bring back the signer that was removed.
 - One call cannot be told apart from the legacy call: the old, non-empty `requiredSigners` with an
   empty `guards`. Its result requires the old signers. Java and Kotlin code, which must pass every
-  argument of `apply`, clears all guards by passing an empty `requiredSigners` as well, or uses
-  `copy`, which has no such case.
+  argument of `apply`, changes guards with `withGuards` instead ([Binary and source
+  compatibility](#binary-and-source-compatibility)), which has no such case.
 
 `copy` compares each of the two arguments with the current value:
 
@@ -247,7 +276,10 @@ Rejected alternatives:
 - The TxBuilder's required-signer steps add key-hash credentials to `guards`. Below protocol
   version 12 they keep the key hashes sorted, so built Conway bodies keep today's bytes. From
   version 12 they append, so the order is the one the user gives; see the TxBuilder question in
-  [plan.md](plan.md#open-questions).
+  [plan.md](plan.md#open-questions). A key hash that is already a guard is not added again.
+- The required-signer step in `TransactionStepsProcessor` is a read-modify-write today:
+  `.refocus(_.requiredSigners).modify(…)`. It is rewritten to append to `guards`. It cannot
+  focus on `keyHashGuards`, which is derived, not a field.
 
 #### Decoding and encoding
 
@@ -291,11 +323,14 @@ not its bytes.
 
 #### Golden tests
 
-Each test states which of three things it checks:
+Each test states which of four things it checks:
 
-- **Raw replay, exact bytes.** Every upstream top-level fixture and every accepted form decodes
-  at version 12 and replays its bytes through `KeepRaw`. The accepted forms are tagged or
-  untagged, definite or indefinite length, and key hashes or credentials.
+- **Raw replay, exact bytes.** Every upstream top-level fixture that upstream expects to decode,
+  and every accepted form, decodes at version 12 and replays its bytes through `KeepRaw`. The
+  accepted forms are tagged or untagged, definite or indefinite length, and key hashes or
+  credentials.
+- **Rejections.** The fixtures that upstream expects to fail, "Explicitly empty guards are
+  rejected" and "Duplicate guards are rejected", fail in Scalus too.
 - **Canonical output, exact bytes.** A body that Scalus builds or re-encodes matches the canonical
   form above byte for byte.
 - **Other accepted forms, meaning only.** For each non-canonical form, the decoded `guards` have
@@ -328,6 +363,11 @@ deprecated overloads, and they keep the invariant:
 - `fromProduct` accepts the old 20-element product as well as the new one, as described above.
 - Only one overload may have default arguments. The full `apply` and `copy` have them; the
   20-parameter ones do not.
+- The defaults are an exception to the AGENTS.md interop rule "no default parameters on public
+  APIs". `apply` and `copy` replace synthesized members that already have defaults, and removing
+  them would break every Scala caller. Java and Kotlin get `withGuards(guards)`, like
+  `Transaction.withBody` and `withWitness`. It is `copy(guards = …)`, so a Java caller changes
+  guards without passing `requiredSigners`.
 - A hand-written `apply` stops the companion from getting its synthesized `toString`. Add it back
   by hand.
 - The primary constructor is `private[ledger]`, not `private`. With `private`, its default getters
@@ -357,8 +397,8 @@ Inside Scalus the build stays at 0 warnings (AGENTS.md):
 - The code that must read the deprecated field carries `@nowarn("msg=…requiredSigners…")` at the
   use site, with a comment: the `copy` default `= this.requiredSigners`, the constructor check,
   the deprecated overloads, `fromProduct` and the encoder's comparison.
-- Every other reader moves to `keyHashGuards` or `guards`. That includes
-  `Focus(_.requiredSigners)` in `TransactionStepsProcessor`.
+- Every other reader moves to `keyHashGuards`, and every writer to `guards`. The required-signer
+  step in `TransactionStepsProcessor` is a writer ([Who writes `guards`](#who-writes-guards)).
 - The public lens `txRequiredSignersL` (`TransactionBuilder.scala`) is deprecated in favour of a
   new `txGuardsL`. It keeps working: its getter reads `keyHashGuards`, and its setter writes
   through `copy(requiredSigners = …)`, so it follows the legacy-write rule.
@@ -402,11 +442,16 @@ In a later release that may break MiMa:
   The decoder already takes the protocol version.
 - Stop skipping unknown witness-set keys. A key that a later era adds must fail decoding, not
   disappear, because the scripts it holds are needed for validation.
-- From protocol version 12, reject duplicates in every witness-set field. Today the given decoders
-  drop repeated vkey and bootstrap witnesses (`TaggedSortedSet`) and repeated native scripts and
-  Plutus data (`TaggedSortedMap`). Plutus scripts already fail (`TaggedSortedStrictMap`). Below
-  12 the fields stay lenient, as in the ledger: the `TaggedSortedSet` comment already says so.
-  Check the redeemers decoder too.
+- Fail on a repeated witness-set key, and accept an indefinite-length map, as the ledger does
+  ([Today](#today-one-model-conway-shape)). This applies at every version.
+- From protocol version 9, reject an empty Plutus-script map and an empty redeemers map, as the
+  ledger does. Today both decode.
+- From protocol version 12, reject duplicates in the fields that are lenient today: vkey and
+  bootstrap witnesses, which the `TaggedSortedSet` given decoder drops, native scripts and Plutus
+  data, which the `TaggedSortedMap` one drops, and redeemers. Below 12 these fields stay
+  lenient, as in the ledger; the `TaggedSortedSet` comment already says so. Plutus scripts are
+  different: duplicates already fail from version 9, in the ledger (`scriptDecoderV9`) and in
+  Scalus (`TaggedSortedStrictMap`).
 - From protocol version 12, reject `Redeemers.Array`. The TxBuilder already builds the map format.
 
 Decoding is not enough, because each of these places lists the script versions separately, and a
@@ -423,27 +468,35 @@ missing V4 case drops the script without an error:
 - the TxBuilder's script attachment in `TransactionStepsProcessor`;
 - `BlockfrostProvider.buildPlutusScript`, which accepts only `plutusV1` to `plutusV3` and fails
   with "Unsupported Blockfrost script type" for a V4 reference script;
+- the JS emulator's debug scripts (`JEmulator.scala`), which build a V4 debug script as
+  `Script.PlutusV3`, so its hash differs and it is never matched;
 - the auxiliary data ([below](#auxiliary-data)).
 
+Two more places belong to later steps: `Deployer` (JVM) fails with "Unsupported language" for a
+V4 blueprint (step 12), and `PlutusScriptEvaluator` evaluates by version (steps 9 and 10).
+
 The list comes from a search for `PlutusV3`, `plutusV3Scripts` and `"plutusV3"` in the main
-sources at the baseline. Run the search again when step 1 starts. It also finds places that are
-not lists of versions, such as `PlutusScriptEvaluator`, which steps 9 and 10 change.
+sources of every platform at the baseline. Run the search again when step 1 starts.
 
 Add one accessor on the witness set that returns every script by hash, and use it in the lookup
 and in both `Pretty` instances. Then a later script version has fewer places to miss.
 
 ### Auxiliary data
 
-- Add `plutusV4Scripts` to the `AlonzoFormat` auxiliary data, appended, with the same overloads
-  and `fromProduct` as the witness set.
-- Decode key 5 from protocol version 12 and reject it below 12. Stop skipping unknown keys, as
-  in the witness set. The decoder needs the protocol version, which it does not take today.
+- Add `plutusV4Scripts` to `AuxiliaryData.AlonzoFormat`, appended, with the default empty.
+  `AlonzoFormat` is a case of the `AuxiliaryData` enum, and an enum case has no body, so it
+  cannot keep an old-arity constructor, `apply` or `copy`. This is a MiMa break; see
+  [MiMa in the Dijkstra release](#mima-in-the-dijkstra-release).
+- Decode key 5 from protocol version 12 and reject it below 12. Stop skipping unknown keys, fail
+  on a repeated key and accept an indefinite-length map, as in the witness set. The decoder needs
+  the protocol version, which it does not take today.
+- The encoder writes key 5 and counts it in the map size.
 - Add V4 to the getters that list the scripts of the auxiliary data, and to
   `MetadataValidator.isValidAuxiliaryPlutusScripts`, which checks each script is well formed for
   its language.
 - A decoded transaction keeps its auxiliary data bytes through `KeepRaw`, so its auxiliary data
-  hash does not change. A value that Scalus rebuilds must keep the V4 scripts, or the hash it
-  writes differs.
+  hash does not change. A value that Scalus builds or rebuilds must write the V4 scripts, or the
+  hash differs from the one the user meant.
 
 ### Transaction envelope and the `isValid` flag
 
@@ -456,24 +509,60 @@ and in both `Pretty` instances. Then a later script version has fewer places to 
   form with `true`. When the era after Dijkstra forbids the flag, the encoder writes three
   elements. The fee does not change, because `toCborForFeeCalculation` already omits the flag.
 - The block form, `[body, wits, aux, bool]`, needs its own decoding entry point, for a transaction
-  taken from a Dijkstra block. The Dijkstra block body (`Block.scala` reads the Conway one) is not
-  needed to build or validate transactions and is out of scope here.
+  taken from a Dijkstra block. Such a transaction encodes in the mempool form, never in the block
+  form. Today `toCbor` replays the bytes of a decoded transaction, so the block entry point must
+  not keep the block bytes as the transaction's bytes: it keeps the body, the witness set and the
+  auxiliary data as `KeepRaw`, and the envelope is written again. A transaction taken from a
+  block can then be submitted, or decoded again with `Transaction.fromCbor`.
+- The Dijkstra block body (`Block.scala` reads the Conway one) is not needed to build or validate
+  transactions and is out of scope here.
 
 ### Certificates and pool BLS keys
 
-- The `Certificate` decoder takes the protocol version. It does not today; check the MiMa effect
-  of the changed given, and keep the old one under its name if MiMa needs it.
+- The `Certificate` decoder takes the protocol version, which it does not take today.
 - From version 12, tags 0 and 1 fail decoding. Scalus reads them as `RegCert(cred, None)` and
   `UnregCert(cred, None)`. The TxBuilder at version 12 writes the deposit forms, tags 7 and 8,
   and the emulator rejects a `RegCert` or `UnregCert` without a deposit. So every registration in
   a Dijkstra transaction has a deposit, which the V4 `TxCertRegAccount` and
   `TxCertUnRegAccount` need.
-- `Certificate.PoolRegistration` gets an appended `blsKey: Option[BlsKey]` field, with the same
-  overloads and `fromProduct` as the body. It is decoded from version 12 and rejected below.
-  Absent and `nil` both decode as `None`; the encoder writes nothing for `None`.
+- `Certificate.PoolRegistration` gets an appended `blsKey: Option[BlsKey]` field, with the default
+  `None`. Like `AlonzoFormat` it is an enum case, so this is a MiMa break; see
+  [MiMa in the Dijkstra release](#mima-in-the-dijkstra-release). The key is decoded from version
+  12 and rejected below. Absent and `nil` both decode as `None`, and the encoder writes nothing
+  for `None`, as the ledger does (`withStakePoolParamsFlatEncoding`).
 - Until the emulator implements `BlsKeyInvalidProofOfPossession` and `BlsKeyAlreadyRegistered`
   (plan step 15), it rejects a pool registration with a BLS key with an explicit "not supported
   by the emulator" failure.
+
+### MiMa in the Dijkstra release
+
+| Type | Change | MiMa |
+|---|---|---|
+| `TransactionBody` | fields appended; old constructor, `apply` and `copy` kept as deprecated overloads | no break |
+| `TransactionWitnessSet` | `plutusV4Scripts` appended, the same way | no break |
+| `Certificate.PoolRegistration` | `blsKey` appended | break |
+| `AuxiliaryData.AlonzoFormat` | `plutusV4Scripts` appended | break |
+| the decoders of `Certificate`, `AuxiliaryData`, `Timelock`, `RedeemerTag`, `Redeemers` and `Script` | take the protocol version | check each |
+
+The two enum cases cannot avoid the break: an enum case has no body, so it cannot carry the
+old-arity overloads. A new case beside each old one was rejected: every match in Scalus and in
+user code would need two cases for one certificate or one auxiliary data format.
+
+What the break affects:
+
+- Compiled code that builds or copies `PoolRegistration` or `AlonzoFormat` fails with
+  `NoSuchMethodError` until it is recompiled.
+- Reading the fields and matching on the case keep working, because in Scala 3 `unapply` returns
+  the case itself.
+- At the source level, calls compile unchanged thanks to the default, but a pattern that binds
+  every field needs the new binder.
+
+The changelog lists both under Upgrading. The new defaults are the same exception to the
+AGENTS.md interop rule as the defaults of `TransactionBody` ([Binary and source
+compatibility](#binary-and-source-compatibility)).
+
+For each decoder that gains the protocol version, run MiMa. If changing its given breaks MiMa,
+keep the old given under its name, as a deprecated entry that reads at the Conway version.
 
 ### Native scripts and redeemer tags
 
