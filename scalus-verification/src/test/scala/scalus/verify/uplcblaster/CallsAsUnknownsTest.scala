@@ -29,6 +29,11 @@ object CallsAsUnknownsHelpers {
     /** A helper that does not loop and does not read its parameter. */
     def one(p: BigInt): BigInt = BigInt(1)
 
+    /** Whether a list's head is positive: no walk. */
+    def headIsPositive(xs: prelude.List[BigInt]): Boolean = xs match
+        case prelude.List.Cons(head, _) => head > BigInt(0)
+        case prelude.List.Nil           => false
+
     /** A function value that does not read its parameter, which a program can bind to a name. */
     val constantOne: BigInt => BigInt = p => BigInt(1)
 
@@ -503,7 +508,10 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         assert(assuming.isProvenAssuming, explain(guarantee, assuming))
         val ofThrice = proofOf(assuming).premises
         assert(
-          ofThrice.size == 1 && ofThrice.head.file.endsWith("CallsAsUnknownsTest.scala"),
+          ofThrice.size == 1 &&
+              ofThrice
+                  .collect { case c: Clause => c.file }
+                  .exists(_.endsWith("CallsAsUnknownsTest.scala")),
           ofThrice
         )
         val before = verify(VerificationRequest(ninefoldMinusOne, unknowns))
@@ -529,6 +537,82 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val after = verify(VerificationRequest(ninefoldMinusOne, unknowns))
         assert(after.meets(ninefoldMinusOne), explain(ninefoldMinusOne, after))
         assert(proofOf(after).usedLemmas.map(_.statement.name) == List(guarantee.name))
+    }
+
+    // A statement given as a premise: a fact that no contract states, as a ledger's rule of a valid
+    // context, of which a lookup's contract says it returns.
+
+    /** A list whose head is positive has a positive element: no contract of `exists` says it. */
+    private val headPositiveHasPositive = verifier.statement(
+      "calls_as_unknowns.head_positive_has_positive",
+      forAll[prelude.List[BigInt]](xs =>
+          CallsAsUnknownsHelpers.headIsPositive(xs) ==>: xs.exists(_ > BigInt(0))
+      )
+    )
+
+    /** Of such a list, `firstPositive` returns: where `exists` holds, its contract says. */
+    private val firstPositiveOfPositiveHead = verifier.statement(
+      "calls_as_unknowns.first_positive_of_positive_head",
+      forAll[prelude.List[BigInt]](xs =>
+          CallsAsUnknownsHelpers.headIsPositive(xs) ==>:
+              succeeds(CallsAsUnknownsContracts.firstPositive(xs))
+      )
+    )
+
+    test("a statement given as a premise is said of the statement's variables and unknowns") {
+        // The premise's `exists` is the walk of the lookup's contract, of one key: one unknown.
+        val prop = Verifier
+            .premised(firstPositiveOfPositiveHead, List(headPositiveHasPositive))
+            .fold(reason => fail(reason), _.prop)
+        val unknowns = CallsAsUnknowns
+            .rewrite(prop, CallsAsUnknowns.inLibrary)
+            .fold(reason => fail(reason), _.unknowns.map(_.written))
+        assert(
+          unknowns.count(_ == "scalus.cardano.onchain.plutus.prelude.List$.exists") == 1,
+          unknowns
+        )
+        // A premise of other variables is none.
+        val ofOthers = verifier.statement(
+          "calls_as_unknowns.of_other_variables",
+          forAll[BigInt](x => x + BigInt(0) == x)
+        )
+        assert(Verifier.premised(firstPositiveOfPositiveHead, List(ofOthers)).isLeft)
+        // Nor is a statement a premise of its own.
+        assert(
+          Verifier
+              .premised(firstPositiveOfPositiveHead, List(firstPositiveOfPositiveHead))
+              .isLeft
+        )
+    }
+
+    test(
+      "a statement given as a premise makes a lookup's unknown a value, and is cited once proved"
+    ) {
+        // Without it, `exists` is any value: the lookup's unknown may be none.
+        val without = verify(VerificationRequest(firstPositiveOfPositiveHead, unknowns))
+        assert(
+          !without.meets(firstPositiveOfPositiveHead) && !without.isProvenAssuming,
+          explain(firstPositiveOfPositiveHead, without)
+        )
+        // With it, not proved yet: the proof rests on it, and says so.
+        val premised =
+            VerificationRequest(firstPositiveOfPositiveHead, unknowns).assuming(
+              headPositiveHasPositive
+            )
+        val assuming = verify(premised)
+        assert(assuming.isProvenAssuming, explain(firstPositiveOfPositiveHead, assuming))
+        val stated = Assumption.Stated(headPositiveHasPositive)
+        assert(proofOf(assuming).premises.contains(stated), proofOf(assuming).premises)
+        assert(explain(assuming).contains("the statements " + headPositiveHasPositive.name))
+        // Proved, it is cited as a lemma, and the proof rests on the lookup's contract only.
+        val premise = verify(headPositiveHasPositive, 100)
+        assert(premise.meets(headPositiveHasPositive), explain(headPositiveHasPositive, premise))
+        val cited = verify(premised)
+        assert(!proofOf(cited).premises.contains(stated), proofOf(cited).premises)
+        assert(
+          proofOf(cited).usedLemmas.exists(_.statement.name == headPositiveHasPositive.name),
+          explain(cited)
+        )
     }
 
     private def proofOf(result: VerificationResult): Proof = result match
@@ -617,7 +701,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(VerificationRequest(firstPositiveReturnsStatement, unknowns))
         assert(result.isProvenAssuming, explain(firstPositiveReturnsStatement, result))
         assert(
-          proofOf(result).premises.map(_.kind).contains(Clause.Kind.ReturnsWhen),
+          proofOf(result).premises
+              .collect { case c: Clause => c.kind }
+              .contains(Clause.Kind.ReturnsWhen),
           proofOf(result).premises
         )
     }
@@ -643,7 +729,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val assuming = verify(VerificationRequest(headOfReturns, unknowns))
         assert(assuming.isProvenAssuming, explain(headOfReturns, assuming))
         assert(
-          proofOf(assuming).premises.map(_.kind) == List(Clause.Kind.ReturnsWhen),
+          proofOf(assuming).premises.size == 1 &&
+              proofOf(assuming).premises.collect { case c: Clause => c.kind } ==
+              List(Clause.Kind.ReturnsWhen),
           proofOf(assuming).premises
         )
         val contract = verify(headOfContract)
