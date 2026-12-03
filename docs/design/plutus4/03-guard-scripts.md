@@ -181,6 +181,10 @@ These are not guard features, but the `v4` on-chain types must have them.
 | Text envelope type for V4 | wrong: writes `"PlutusScriptV3"` | `utils/Utils.scala`, `programToPlutusFileContent` |
 | Dijkstra body (key 14 as credentials, keys 23–27) | missing | [01-ledger-model.md](01-ledger-model.md) |
 | Witness set key 8 (V4 scripts) | missing, and silently skipped | [01-ledger-model.md](01-ledger-model.md) |
+| Auxiliary data key 5 (V4 scripts) | missing, and silently skipped | `cardano/ledger/AuxiliaryData.scala` |
+| V4 reference scripts from Blockfrost | rejected: "Unsupported Blockfrost script type" | `BlockfrostProvider.buildPlutusScript` |
+| Missing datum for a V4 spending script | rejected: only V3 may omit it | `rules/MissingRequiredDatumsValidator.scala` |
+| `"v4"` in blueprints | written, but not read back | `cardano/blueprint/Blueprint.scala`, `JsonValueCodec[Language]` |
 | `RedeemerTag.Guarding` | missing | `cardano/ledger/Redeemer.scala` |
 | `Timelock.RequireGuard` | missing | `cardano/ledger/Timelock.scala` |
 | List-encoded case classes | missing | [02-list-encoded-case-classes.md](02-list-encoded-case-classes.md) |
@@ -198,8 +202,9 @@ serve milestone 2 (Plutus guards).
 
 ### 1. Ledger model (milestone 1)
 
-Key 14 as an ordered set of credentials, keys 24–27, witness set key 8, `RedeemerTag.Guarding`,
-`Timelock.RequireGuard`. Details in [01-ledger-model.md](01-ledger-model.md).
+Key 14 as an ordered set of credentials, keys 24–27, witness set key 8, auxiliary data key 5,
+`RedeemerTag.Guarding`, `Timelock.RequireGuard`, the Dijkstra transaction envelope and
+certificates. Details in [01-ledger-model.md](01-ledger-model.md).
 
 ### 2. Compiler: list-encoded case classes (milestone 2)
 
@@ -256,6 +261,9 @@ Milestone 2:
   top-level transaction alone: `topTxInfoSubTransactions` is empty and the merge runs over one
   transaction.
 - `PlutusScriptEvaluator`: evaluate V4 scripts instead of failing with `unsupportedV4`.
+- The rules that test the language accept V4 where they accept V3. `MissingRequiredDatumsValidator`
+  allows a spending input without a datum only for `Language.PlutusV3`, so a V4-locked UTxO
+  without a datum would fail before its script runs.
 - `PlutusV4Params`: the real parameter list from plutus `V4/ParamName.hs`. The script data hash
   needs it too, in the V4 language view.
 
@@ -276,13 +284,18 @@ Milestone 1:
   `getDijkstraScriptsProvided` and `getRefScriptsFromCreatedTxOuts` in `Dijkstra/UTxO.hs`). This
   applies to every script kind, so a native guard script can come from an output of the same
   transaction. In Scalus it changes `AllProvidedReferenceScripts` and the validators that use it.
-- Keys 25–27: the emulator rejects them with an explicit failure until their rules land
-  ([01, Keys 23–27](01-ledger-model.md#keys-2327)).
+- A Plutus-script guard fails with an explicit "not supported by the emulator" failure until
+  milestone 2. Without it the emulator would accept the transaction and never run the script:
+  `ExactSetOfRedeemersValidator` lists the needed redeemers by purpose, so it needs no `Guarding`
+  redeemer, and nothing is evaluated. The ledger rejects such a transaction.
+- Keys 25–27, and a pool registration with a BLS key: the emulator rejects them with an explicit
+  failure until their rules land ([01, Keys 23–27](01-ledger-model.md#keys-2327),
+  [01, Certificates](01-ledger-model.md#certificates-and-pool-bls-keys)).
 
 Milestone 2:
 
 - `Guarding` redeemers in `ExactSetOfRedeemersValidator`, and the evaluation of Plutus guard
-  scripts.
+  scripts. This replaces the milestone 1 failure for Plutus-script guards.
 
 ### 6. TxBuilder
 
@@ -307,6 +320,10 @@ Milestone 2:
 
 Milestone 2. `Purpose` (`Blueprint.scala`) has no value for guards. CIP-57 does not define one
 yet; check the CIP and Aiken before choosing a name.
+
+A V4 blueprint also needs two changes that are not about guards. `JsonValueCodec[Language]`
+writes `"v4"` but reads only `v1` to `v3`, so a V4 blueprint cannot be read back. The blueprint
+factories take only `PlutusV3` compiled programs; they need `PlutusV4` overloads.
 
 ## Order of work
 
