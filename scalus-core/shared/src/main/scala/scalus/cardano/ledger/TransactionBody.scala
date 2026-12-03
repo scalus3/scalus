@@ -104,7 +104,8 @@ object TransactionBody:
             if value.votingProcedures.isDefined then mapSize += 1
             if value.proposalProcedures.toSeq.nonEmpty then mapSize += 1
             if value.currentTreasuryValue.isDefined then mapSize += 1
-            if value.donation.isDefined then mapSize += 1
+            // A zero donation is not written (the ledger omits it, and key 22 is a positive coin)
+            if value.donation.exists(_.nonZero) then mapSize += 1
 
             w.writeMapHeader(mapSize)
 

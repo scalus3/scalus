@@ -212,6 +212,14 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
     test(s"TransactionBody should serialize and deserialize correctly"):
         testSerializationRoundTrip[TransactionBody]
 
+    test("TransactionBody with a zero donation encodes as the body without a donation"):
+        forAll: (body: TransactionBody) =>
+            val withoutDonation = body.copy(donation = None)
+            val encoded = Cbor.encode(body.copy(donation = Some(Coin.zero)))
+            assert(encoded.sameElements(Cbor.encode(withoutDonation)))
+            given OriginalCborByteArray = OriginalCborByteArray(encoded)
+            assert(Cbor.decode[TransactionBody](encoded) == withoutDonation)
+
     test(s"Block should serialize and deserialize correctly"):
         testSerializationRoundTrip[Block]
 
