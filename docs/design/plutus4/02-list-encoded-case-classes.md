@@ -40,7 +40,8 @@ List [                                   -- TxInInfo        (list-encoded)
 
 Plutus declares it in two ways:
 
-- `makeIsDataAsList` / `makeIsDataSchemaAsList` derive it for a type (`PlutusTx/IsData/TH.hs`).
+- `makeIsDataAsList` (`PlutusTx/IsData/TH.hs`) and `makeIsDataSchemaAsList`
+  (`PlutusTx/Blueprint/TH.hs`) derive it for a type.
   `mkListCreateExpr` conses `toBuiltinData` of each field onto `mkNilData` and wraps the list with
   `mkList`. The `Constr` form builds the same list and wraps it with `mkConstr`.
 - `ListEncoded`, a newtype wrapper (`PlutusLedgerApi/V4/Internal.hs`), reuses a type that is already

@@ -24,7 +24,8 @@ work splits into two milestones:
   only the compiler and on-chain code, so they can run in parallel with milestone 1.
 
 Sub-transactions (step 13) come after both. The removal of `requiredSigners` (step 14) and the
-rules for direct deposits and balance intervals (step 15) are separate later steps.
+rules for direct deposits, balance intervals and pool BLS keys (step 15) are separate later
+steps.
 
 ```
 0   (independent)
@@ -37,7 +38,7 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
                  └───► 12  (blueprint)
 
 14  (after 3, in a release that may break MiMa)
-15  (after 4: direct deposits and balance intervals)
+15  (after 4: direct deposits, balance intervals, BLS keys)
 ```
 
 ## Step 0. V4 text envelope type
@@ -56,10 +57,16 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
     overloads and `fromProduct`;
   - key 8 decoded from protocol version 12 and rejected below it;
   - unknown witness-set keys fail instead of being skipped;
+  - from version 12, duplicates fail in every witness-set field;
   - V4 in every place that lists the script versions: the `apply(scripts, …)` factory, the
-    encoder, `isEmpty`, `AllWitnessesScripts`, `Pretty` and the TxBuilder's script attachment;
-  - one accessor for all scripts by hash, used by the lookup.
-- **Design:** [01, Witness set and redeemers](01-ledger-model.md#witness-set-and-redeemers).
+    encoder, `isEmpty`, `AllWitnessesScripts`, both `Pretty` instances, the TxBuilder's script
+    attachment and `BlockfrostProvider.buildPlutusScript`;
+  - one accessor for all scripts by hash, used by the lookup;
+  - auxiliary data key 5: a `plutusV4Scripts` field, appended, with the same overloads; a
+    decoder that takes the protocol version, accepts key 5 from 12 and fails on unknown keys; V4
+    in the auxiliary data getters and in `MetadataValidator`.
+- **Design:** [01, Witness set and redeemers](01-ledger-model.md#witness-set-and-redeemers) and
+  [Auxiliary data](01-ledger-model.md#auxiliary-data).
 - **Depends on:** nothing.
 - **Done when:**
   - A V4-only witness set passes a full round trip. It is built with the factory, encoded,
@@ -67,17 +74,38 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
     through `AllWitnessesScripts`.
   - Key 8 fails at version 11.
   - An unknown key fails.
-  - MiMa reports no problem for `TransactionWitnessSet`.
+  - The upstream `goldenDuplicate*Disallowed` fixtures fail at version 12, and the same
+    witness sets decode at version 11.
+  - Auxiliary data with a V4 script round-trips at version 12 with the same bytes, key 5 fails
+    at version 11, and a malformed V4 script in it fails `MetadataValidator`.
+  - Blockfrost's `plutusV4` script type builds a `Script.PlutusV4`.
+  - MiMa reports no problem for `TransactionWitnessSet` and `AuxiliaryData`.
 
-### 2. Redeemer tag and native script
+### 2. Redeemer tag, native script, envelope and certificates
 
-- **Scope:** `Timelock.RequireGuard(credential)` (tag 6) and `RedeemerTag.Guarding` (ordinal 6),
-  both rejected below protocol version 12; reject `Redeemers.Array` from version 12.
-  `RedeemerTag.Guarding` is not used until milestone 2, but it belongs with the other CBOR changes.
-- **Design:** [01, Native scripts and redeemer tags](01-ledger-model.md#native-scripts-and-redeemer-tags).
+- **Scope:**
+  - `Timelock.RequireGuard(credential)` (tag 6) and `RedeemerTag.Guarding` (ordinal 6), both
+    rejected below protocol version 12; reject `Redeemers.Array` from version 12.
+    `RedeemerTag.Guarding` is not used until milestone 2, but it belongs with the other CBOR
+    changes;
+  - the transaction envelope: from version 12, `false` in the flag position fails decoding; an
+    entry point for the block form `[body, wits, aux, bool]`;
+  - certificates: a `Certificate` decoder that takes the protocol version; tags 0 and 1 fail
+    from version 12; the TxBuilder writes the deposit forms from version 12; an appended
+    `blsKey` field in `PoolRegistration`, decoded from version 12.
+- **Design:** [01, Native scripts and redeemer tags](01-ledger-model.md#native-scripts-and-redeemer-tags),
+  [Transaction envelope](01-ledger-model.md#transaction-envelope-and-the-isvalid-flag) and
+  [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys).
 - **Depends on:** nothing; placed after 1 to keep the ledger PRs stacked.
-- **Done when:** golden CBOR from cardano-ledger decodes and re-encodes, and the version gates
-  reject Dijkstra-only values at version 11.
+- **Done when:**
+  - Golden CBOR from cardano-ledger decodes and re-encodes, and the version gates reject
+    Dijkstra-only values at version 11.
+  - The upstream envelope fixtures behave as in `Binary/Golden.hs`: a mempool transaction
+    without the flag and with `true` decodes, one with `false` fails, and a block transaction
+    decodes through the block-form entry point.
+  - Tags 0 and 1 decode at version 11 and fail at 12. A pool registration with a BLS key
+    round-trips at 12 with the same bytes and fails at 11.
+  - MiMa reports no problem for `Certificate`.
 
 ### 3. Dijkstra body fields
 
@@ -88,15 +116,20 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - a new `guards: TaggedOrderedStrictSet[Credential]` field;
   - `requiredSigners` deprecated and kept as a sorted mirror of the key-hash guards. The primary
     constructor checks the mirror and is `private[ledger]`. A hand-written `apply`, `copy` and
-    `fromProduct` keep the mirror, and `fromProduct` takes both arities;
+    `fromProduct` keep the mirror, and `fromProduct` takes both arities. When both fields are
+    given they must agree; no path takes their union;
+  - an empty `guards` built without the non-empty check of `TaggedOrderedStrictSet.from`;
   - a derived `keyHashGuards`;
   - a decoder that keeps wire order in both forms and accepts the credential form from version 12;
   - an encoder that writes `guards` in order, in the key-hash form when every guard is a key hash.
 
-  Scalus's own readers of `requiredSigners` move to `keyHashGuards`. The TxBuilder's
-  required-signer steps write to `guards`, sorted below version 12.
+  Scalus's own readers of `requiredSigners` move to `keyHashGuards`, and the reads that must stay
+  carry `@nowarn`. `txRequiredSignersL` is deprecated in favour of a new `txGuardsL`. The
+  TxBuilder's required-signer steps write to `guards`, sorted below version 12.
 - **Scope, key 0:** an empty input set decodes, as in the ledger. `EmptyInputsValidator` still
   rejects it, and duplicates are still rejected when decoding.
+- **Scope, required keys:** a body without key 0, 1 or 2 fails decoding with a decoding error.
+  Today a missing fee throws `NoSuchElementException` from `fee.get`.
 - **Scope, keys 24–27:** optional fields, appended after `guards` and rejected below version 12;
   an explicit "sub-transactions are not supported" failure for key 23.
 - **Design:** [01, Key 14](01-ledger-model.md#key-14-guards) and
@@ -104,7 +137,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
 - **Depends on:** 2.
 - **Done when:**
   - Golden tests follow [01, Golden tests](01-ledger-model.md#golden-tests):
-    - raw replay of the upstream fixtures and of every accepted form of key 14, exact bytes;
+    - raw replay of the upstream top-level (`TopTx`) fixtures and of every accepted form of key
+      14, exact bytes; the `SubTx` fixtures wait for step 13;
     - canonical re-encoding, exact bytes;
     - order and kinds of `guards` for the non-canonical forms.
   - A Dijkstra body with the key-hash guards `[B, A]` re-encodes as `[B, A]`.
@@ -114,7 +148,11 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     today.
   - The mirror holds on every path: `apply`, `copy`, `fromProduct`, and a direct call of the
     bytecode constructor, which fails the check.
+  - Every row of the table in [01, The mirror invariant](01-ledger-model.md#the-mirror-invariant)
+    is a test, the failing rows included. A body without guards builds through `apply` and
+    through `copy(requiredSigners = Set.empty)`.
   - MiMa reports no problem for `TransactionBody`.
+  - `sbt "clean; Test/compile"` reports no warning from the deprecation.
   - A compatibility test plays an old caller on a decoded Conway body that requires `A`:
     - `requiredSigners` reads `{A}`;
     - `copy(requiredSigners = Set(B))` requires only `B`;
@@ -137,7 +175,14 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     V3 `txInfoSignatories` from `keyHashGuards`, sorted;
   - from version 12, the reference scripts of the outputs the transaction creates, the
     collateral return included, among the scripts provided (CIP-0172);
-  - an explicit emulator failure for keys 25–27 until step 15.
+  - explicit "not supported by the emulator" failures, so the emulator never accepts what the
+    ledger rejects:
+    - a Plutus-script guard, until step 10. Without it the emulator would accept the
+      transaction without running the script: `ExactSetOfRedeemersValidator` lists the needed
+      redeemers by purpose, and no `Guarding` redeemer would be needed;
+    - keys 25–27 and a pool registration with a BLS key, until step 15;
+  - from version 12, a transaction with `isValid = false` and a `RegCert` or `UnregCert` without
+    a deposit are rejected, as the ledger fails to decode them.
 - **Design:** [03, Translation and evaluation](03-guard-scripts.md#4-translation-and-evaluation)
   and [Ledger rules and emulator](03-guard-scripts.md#5-ledger-rules-and-emulator), milestone 1
   parts.
@@ -148,7 +193,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   Two more cases pass:
   - a native guard script whose only copy is the reference script of an output of the same
     transaction, once in a regular output and once in the collateral return;
-  - a transaction with a direct deposit, which fails with the explicit "not supported" failure.
+  - a transaction with a Plutus-script guard and one with a direct deposit, which both fail with
+    the explicit "not supported" failure.
 
 ### 5. TxBuilder for key-hash and native guards
 
@@ -201,18 +247,21 @@ native-script guards on a Dijkstra emulator.
 - **Scope:** `getTxInfoV4`, `getScriptPurposeV4`, `getScriptInfoV4`, `getScriptContextV4`, with
   `PointerPresentInOutput` for a stake pointer address in an input, reference input or output;
   `TopTxInfo` built from the top-level transaction alone; V4 evaluation in
-  `PlutusScriptEvaluator`; the real `PlutusV4Params` and the V4 language view.
+  `PlutusScriptEvaluator`; the real `PlutusV4Params` and the V4 language view. V4 in the rules
+  that test the language: `MissingRequiredDatumsValidator` allows a missing datum for V3 and later
+  (today `== Language.PlutusV3`); search `rules/` and `ledger/utils/` for other comparisons with
+  `PlutusV3`.
 - **Design:** [03, Translation and evaluation](03-guard-scripts.md#4-translation-and-evaluation),
   milestone 2 part.
 - **Depends on:** 3, 8.
 - **Done when:** contexts match the cardano-ledger `TxInfoSpec` cases that have no
   sub-transactions, `txInfoGuards` keeps the order of `guards` (`[B, A]` stays `[B, A]`), and a V4
-  script evaluates on a Dijkstra transaction.
+  script evaluates on a Dijkstra transaction. A V4 script spends a UTxO that has no datum.
 
 ### 10. Plutus guards in rules and emulator
 
 - **Scope:** `Guarding` redeemers in `ExactSetOfRedeemersValidator`; evaluation of Plutus guard
-  scripts with the V4 context.
+  scripts with the V4 context; removal of the step 4 failure for Plutus-script guards.
 - **Design:** [03, Ledger rules and emulator](03-guard-scripts.md#5-ledger-rules-and-emulator),
   milestone 2 part.
 - **Depends on:** 4, 9.
@@ -230,9 +279,15 @@ native-script guards on a Dijkstra emulator.
 
 ### 12. Blueprint purpose
 
-- **Scope:** a guard value in `Purpose`.
+- **Scope:**
+  - a guard value in `Purpose`;
+  - `"v4"` in the blueprint's `JsonValueCodec[Language]`: it writes `"v4"` today but reads only
+    `v1` to `v3`, and fails with "Expected one of [v1, v2, v3]";
+  - overloads of the blueprint factories that take `PlutusV4` compiled programs; today they take
+    only `PlutusV3`.
 - **Depends on:** 8, and on choosing a name: CIP-57 has none yet.
-- **Done when:** a guard validator's blueprint round-trips.
+- **Done when:** a guard validator's blueprint, built from a V4 compiled program, is written and
+  read back with `plutusVersion` `"v4"`.
 
 **Milestone 2 result:** contract authors can write a guard script in Scala, and build, evaluate and
 submit transactions that use it.
@@ -261,16 +316,19 @@ submit transactions that use it.
 
 ## Later: direct deposits and balance intervals
 
-### 15. Rules for keys 25–27
+### 15. Rules for keys 25–27 and pool BLS keys
 
 - **Scope:**
   - direct deposits as produced value, credited to their accounts;
   - `DirectDepositAccountsMissing` and `DirectDepositAddressesWithWrongNetwork`;
   - the account-balance and starting-account-balance interval checks, with their missing-account
     and wrong-network failures (`Rules/Entities.hs`);
-  - removal of the step 4 "not supported" failure.
-- **Design:** [01, Keys 23–27](01-ledger-model.md#keys-2327); needs its own short design note on
-  how the emulator keeps account balances.
+  - the BLS key of a pool registration: `BlsKeyInvalidProofOfPossession` and
+    `BlsKeyAlreadyRegistered` (`Rules/Pool.hs`), with the key kept in the emulator's pool state;
+  - removal of the step 4 "not supported" failures for these items.
+- **Design:** [01, Keys 23–27](01-ledger-model.md#keys-2327) and
+  [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys); needs its own short design
+  note on how the emulator keeps account balances and BLS keys.
 - **Depends on:** 4.
 - **Done when:** the emulator gives the same results as the cardano-ledger cases for these
   failures, and a transaction with a direct deposit balances only when the deposit is counted as
