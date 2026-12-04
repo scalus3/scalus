@@ -174,11 +174,13 @@ These are not guard features, but the `v4` on-chain types must have them.
 |---|---|---|
 | `Language.PlutusV4`, introduced at PV 12 | done | `cardano/ledger/Types.scala` |
 | `Script.PlutusV4` (script CBOR tag 4) | done | `cardano/ledger/Script.scala` |
-| V4 builtins, case on builtins, case on Data at PV 12 | done | `uplc/`, `compiler/sir/lowering/`, JIT |
+| V4 builtins to batch 6, case on builtins | done | `uplc/`, `compiler/sir/lowering/`, JIT |
+| Plutus 1.71–1.73 at PV 12: scope check, semantics variants F and G, batch 7 builtins | missing ([plan, step 0c](plan.md#0c-plutus-evaluator-at-protocol-version-12)) | `uplc/`, `cardano/ledger/Builtins.scala` |
+| Case on Data at PV 12 | wrong: gated on the protocol version only; Plutus also needs a Plutus Core 1.2.0 program ([plan, step 0b](plan.md#0b-plutus-core-120)) | `uplc/eval/PlutusVM.scala`, `compiler/sir/lowering/`, JIT |
 | Lowering for a PlutusV4 target | done | `SirToUplcV3Lowering`, `BaseSimpleLowering` |
 | V4 result check (unit, as in V3) | done | `PlutusVM.scala` |
 | V4 cost model | placeholder: `type PlutusV4Params = PlutusV3Params` | `uplc/PlutusParams.scala` |
-| Text envelope type for V4 | wrong: writes `"PlutusScriptV3"` | `utils/Utils.scala`, `programToPlutusFileContent` |
+| Text envelope type for V4 | done: `"PlutusScriptV4"`, as in cardano-api | `utils/Utils.scala`, `programToPlutusFileContent` |
 | Dijkstra body (key 14 as credentials, keys 23–27) | missing | [01-ledger-model.md](01-ledger-model.md) |
 | Witness set key 8 (V4 scripts) | missing, and silently skipped | [01-ledger-model.md](01-ledger-model.md) |
 | Auxiliary data key 5 (V4 scripts) | missing, and silently skipped | `cardano/ledger/AuxiliaryData.scala` |

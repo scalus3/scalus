@@ -28,7 +28,7 @@ rules for direct deposits, balance intervals and pool BLS keys (step 15) are sep
 steps.
 
 ```
-0   (independent)
+0, 0b, 0c  (independent; 0b and 0c before 9)
 
 M1         1 ──► 2 ──► 3 ──────► 4 ──────► 5
                        │         │         │
@@ -41,12 +41,74 @@ M2   6 ──► 7 ──► 8 ──► 9 ──────► 10 ────
 15  (after 4: direct deposits, balance intervals, BLS keys)
 ```
 
-## Step 0. V4 text envelope type
+## Independent steps
+
+### 0. V4 text envelope type
 
 - **Scope:** `programToPlutusFileContent` (`utils/Utils.scala`) writes V4 scripts as
   `"PlutusScriptV3"`. Use the V4 envelope type name from cardano-api, and accept it when reading.
 - **Depends on:** nothing.
 - **Done when:** a V4 script round-trips through a text envelope with the V4 type name.
+
+### 0b. Plutus Core 1.2.0
+
+Plutus added Plutus Core 1.2.0 in `82db897376` (2026-09-29, released in 1.71.0.0; the cardano-node
+11.2 pre-releases use it). From protocol version 12 it is available in V1 to V4, and casing on a
+`Data.Constr` needs both protocol version 12 and a 1.2.0 program (`defaultCaserBuiltinFor` in
+`PlutusLedgerApi/Common/Eval.hs`). Scalus checks only the protocol version, so at version 12 it
+runs a 1.1.0 program that cases on Data, which the node rejects. It also declares 1.1.0 on the
+programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
+
+- **Scope:**
+  - 1.2.0 as a known version: the flat codec, the UPLC parser and `readPlutusFileContent`;
+  - the Plutus Core versions available for each language and protocol version
+    (`plcVersionsIntroducedIn` in `PlutusLedgerApi/Common/Versions.hs`), checked before
+    evaluation, as in `mkTermToEvaluate`, a phase 2 failure. Scalus does not check them today, so
+    it also runs a 1.1.0 V1 script below protocol version 11;
+  - case on Data gated on the protocol version and the program version, in `PlutusVM`
+    (`caseOnDataEnabled`) and the JIT;
+  - the compiler declares 1.2.0 when the lowering emits a case on Data, and only then:
+    `Program.minVersionFor`, whose scaladoc says the version "gates exactly one thing",
+    `Program.plutusV3`, and the V4 programs of step 8;
+  - tests: the conformance corpus is pinned to plutus 1.70.0.0, the version of the production
+    node, and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect
+    success. Plutus 1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark
+    the pinned ones as superseded; the pin itself follows the production node.
+- **Depends on:** nothing. It changes what the evaluator accepts at protocol version 12, so do it
+  before V4 scripts are evaluated (step 9).
+- **Done when:**
+  - at protocol version 12, a 1.2.0 program cases on Data, and a 1.1.0 program that does fails,
+    in the CEK machine and the JIT;
+  - a 1.2.0 program fails below protocol version 12, as do a 1.1.0 V1 or V2 program below 11;
+  - a program that Scalus compiles for protocol version 12 with a case on Data declares 1.2.0,
+    and round-trips through flat and a text envelope.
+
+### 0c. Plutus evaluator at protocol version 12
+
+Besides 0b, plutus 1.71 to 1.73 change evaluation at protocol version 12 in ways Scalus does not
+follow yet.
+
+- **Scope:**
+  - the scope check before evaluation looks inside `constr` and `case` from protocol version 12
+    (plutus #7968, 1.72). `DeBruijn.checkScope` skips them at every version, after plutus issue
+    #7965;
+  - builtin semantics variants F (V1, V2) and G (V3, V4) from protocol version 12 (plutus
+    `cd50b6dff1`, 1.71), where Scalus uses D and E. F and G drop the integer bounds that D and E
+    enforce (`ensurableInteger`); plutus master after 1.73 also drops the bytestring bounds
+    (`b0393e61e0`, #8059);
+  - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`,
+    `policies`, `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model
+    parameters. The plutus source still calls batch 7 "not yet approved for release";
+  - the cost models of the Value builtins that 1.71 to 1.73 changed (`insertCoin`, `unionValue`,
+    `scaleValue`, `unValueData`): find which protocol versions they apply to;
+  - the bounds on the size of a constant's type (32) and on the fields of a `constr` (1024), which
+    plutus checks at deserialisation at every protocol version since 1.72.
+    `PlutusScript.isWellFormed` does not check them yet.
+- **Depends on:** nothing; it shares the newer test corpus with 0b. Do it before V4 scripts are
+  evaluated (step 9).
+- **Done when:** the conformance cases for these items, from plutus 1.73 or the version the
+  Dijkstra node uses, pass at protocol version 12, and the pinned corpus still passes at protocol
+  version 11.
 
 ## Milestone 1: key-hash and native-script guards
 
@@ -283,7 +345,7 @@ native-script guards on a Dijkstra emulator.
   `PlutusV3`.
 - **Design:** [03, Translation and evaluation](03-guard-scripts.md#4-translation-and-evaluation),
   milestone 2 part.
-- **Depends on:** 3, 8.
+- **Depends on:** 3, 8, 0b, 0c.
 - **Done when:** contexts match the cardano-ledger `TxInfoSpec` cases that have no
   sub-transactions, `txInfoGuards` keeps the order of `guards` (`[B, A]` stays `[B, A]`), and a V4
   script evaluates on a Dijkstra transaction. A V4 script spends a UTxO that has no datum.
@@ -369,6 +431,9 @@ submit transactions that use it.
 
 Collected from the notes; each blocks the step in brackets.
 
+- Which Plutus Core version the term-level evaluation APIs assume, such as
+  `PlutusVM.evaluateDeBruijnedTerm`: they get no program version [0b].
+- Whether batch 7 is approved for protocol version 12 [0c].
 - Which release removes `requiredSigners` [14].
 - Annotation name and form for list encoding [6].
 - The final V4 cost model parameters [9].
