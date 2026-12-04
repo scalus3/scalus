@@ -60,9 +60,10 @@ case class Options(
     def withScalusTag(enable: Boolean = true): Options =
         copy(addScalusTag = enable)
 
-    /** The protocol version the lowering compiles for: the one that introduces PlutusV4 for a V4
-      * target, else [[targetProtocolVersion]]. The program of a term compiled with these options
-      * declares its Plutus Core version for it (`Program.minVersionFor(term, protocolVersion)`).
+    /** The protocol version `SIR.toUplc` lowers for with these options: the one that introduces
+      * PlutusV4 for a V4 [[targetLanguage]], else [[targetProtocolVersion]]. Wrap its term in a
+      * program for it (`Program.plutusV3(term, protocolVersion)`). A `CompiledPlutus` lowers for
+      * its own language and [[targetProtocolVersion]].
       */
     def loweringProtocolVersion: MajorProtocolVersion =
         if targetLanguage == Language.PlutusV4 then Language.PlutusV4.introducedInVersion

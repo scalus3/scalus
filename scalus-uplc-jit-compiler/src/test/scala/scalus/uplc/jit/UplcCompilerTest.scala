@@ -355,10 +355,28 @@ class UplcCompilerTest extends AnyFunSuite {
         assertThrows[CaseDataNotSupportedError](
           as110.evaluateScript(NoBudgetSpender, NoLogger)(using dijkstra)
         )
-        // 1.2.0 is not available at PV11: the check fails before the code runs
-        val atPV11 = UplcCompiler.compile(program("(program 1.2.0 (con unit ()))"))
-        val run = Try(atPV11.withFallback().evaluateScript(NoBudgetSpender, NoLogger)(using vm))
+        // a program of 1.2.0 compiles for PV12 by default, where it is available
+        val unit120 = program("(program 1.2.0 (con unit ()))")
+        assert(UplcCompiler.compile(unit120).protocolVersion == MajorProtocolVersion.dijkstraPV)
+        // compiled for PV11, where 1.2.0 is not available: the check fails before the code runs,
+        // with nothing spent, and the caller gets its spender and logger
+        val atPV11 = UplcCompiler.compile(unit120, MajorProtocolVersion.vanRossemPV)
+        var spenders = 0
+        var loggers = 0
+        val run = Try(
+          atPV11
+              .withFallback()
+              .evaluateScript({ spenders += 1; NoBudgetSpender }, { loggers += 1; NoLogger })(using
+                vm
+              )
+        )
         assert(run.failed.get.isInstanceOf[PlutusCoreVersionNotAvailable], run)
+        assert(spenders == 1 && loggers == 1)
+        // a vm of another protocol version is a configuration error, reported first
+        val mismatch = Try(
+          UplcCompiler.compile(unit120).evaluateScript(NoBudgetSpender, NoLogger)(using vm)
+        )
+        assert(mismatch.failed.get.isInstanceOf[IllegalArgumentException], mismatch)
         // a term compiled without its program is not checked
         UplcCompiler
             .compile(program("(program 1.2.0 (con unit ()))").term)

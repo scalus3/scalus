@@ -41,15 +41,22 @@ trait UplcEvaluator {
       */
     def applyTo(args: Constant*): UplcEvaluator
 
-    /** The Plutus Core version of the program the code was compiled from, or `None` for a term
-      * compiled without its program
+    /** The check `evaluateScript` makes before it runs code compiled from a program: the language
+      * of `vm` must be able to declare the program's Plutus Core version. Nothing for a term
+      * compiled without its program.
       */
-    private[jit] def scriptVersion: Option[(Int, Int, Int)]
+    private[jit] def checkVersion(
+        vm: PlutusVM,
+        budgetSpender: => BudgetSpender,
+        logger: => Logger
+    ): Unit = ()
 
     /** [[evaluate]] with the checks of `PlutusVM.evaluateScript`: a PlutusV3 or V4 script must
       * return unit, or it fails with `InvalidReturnValue` (spec [EV-9]). For code compiled from a
       * program, the language of `vm` must be able to declare its Plutus Core version at the
-      * protocol version, or it fails with `PlutusCoreVersionNotAvailable` before it runs.
+      * protocol version, or it fails with `PlutusCoreVersionNotAvailable` before it runs: a script
+      * failure, after the check of `vm` ([EV-2]). Like the CEK machine it spends nothing then, and
+      * it asks once for `budgetSpender` and `logger`, so the caller has them.
       *
       * A function result is not unit, so it fails with `InvalidReturnValue` too, as on the CEK
       * machine. The term in that error is a placeholder (`error`): the JIT has no term for a
@@ -58,7 +65,7 @@ trait UplcEvaluator {
     final def evaluateScript(budgetSpender: => BudgetSpender, logger: => Logger)(using
         vm: PlutusVM
     ): Unit = {
-        scriptVersion.foreach(vm.requireVersionAvailable)
+        checkVersion(vm, budgetSpender, logger)
         val result =
             try evaluate(budgetSpender, logger)
             catch case _: FunctionResultError => throw new InvalidReturnValue(Term.Error())
@@ -131,21 +138,25 @@ object UplcCompiler {
           fromProgram = false
         )
 
-    /** Compiles the term of `program` as a term of its Plutus Core version, for van Rossem (PV11)
-      * with the default `maxDepth`. See the overload that takes them.
+    /** Compiles the term of `program` as a term of its Plutus Core version, with the default
+      * `maxDepth`, for van Rossem (PV11), or for Dijkstra (PV12) for a program of 1.2.0, which is
+      * available only from it. See the overload that takes them.
       */
-    def compile(program: Program): Compiled =
-        compile(
-          program,
-          nativestack.NativeStackContext.DefaultMaxDepth,
-          MajorProtocolVersion.vanRossemPV
-        )
+    def compile(program: Program): Compiled = {
+        import scala.math.Ordering.Implicits.infixOrderingOps
+        // a program of 1.2.0 is available only from Dijkstra
+        val protocolVersion =
+            if program.version >= PlutusCoreVersion.v120 then MajorProtocolVersion.dijkstraPV
+            else MajorProtocolVersion.vanRossemPV
+        compile(program, nativestack.NativeStackContext.DefaultMaxDepth, protocolVersion)
+    }
 
     /** Compiles the term of `program` as a term of its Plutus Core version, for `protocolVersion`
       * with the default `maxDepth`. See the overload that takes them all.
       */
-    def compile(program: Program, protocolVersion: MajorProtocolVersion): Compiled =
+    def compile(program: Program, protocolVersion: MajorProtocolVersion): Compiled = {
         compile(program, nativestack.NativeStackContext.DefaultMaxDepth, protocolVersion)
+    }
 
     /** Compiles the term of `program`, as `compile(term, maxDepth, protocolVersion, version)` with
       * the version the program declares. Code for protocol version 12 cases on `Data` only in a
@@ -156,7 +167,7 @@ object UplcCompiler {
         program: Program,
         maxDepth: Int,
         protocolVersion: MajorProtocolVersion
-    ): Compiled =
+    ): Compiled = {
         Compiled(
           program.term,
           nativestack.JIT.jitUplc(program.term, maxDepth, protocolVersion, program.version),
@@ -164,6 +175,7 @@ object UplcCompiler {
           program.version,
           fromProgram = true
         )
+    }
 
     /** A compiled term: evaluates it with the compiled code only. Safe to evaluate from many
       * threads at once.
@@ -184,8 +196,27 @@ object UplcCompiler {
         fromProgram: Boolean
     ) extends UplcEvaluator {
 
-        private[jit] def scriptVersion: Option[(Int, Int, Int)] =
-            if fromProgram then Some(plutusCoreVersion) else None
+        private[jit] override def checkVersion(
+            vm: PlutusVM,
+            budgetSpender: => BudgetSpender,
+            logger: => Logger
+        ): Unit = {
+            if fromProgram then
+                // a vm of another machine is a configuration error, reported first ([EV-2])
+                checkScope(vm, protocolVersion)
+                if !PlutusCoreVersion
+                        .availableIn(vm.language, vm.protocolVersion)
+                        .contains(plutusCoreVersion)
+                then
+                    // a script failure: the caller gets its spender and logger, with nothing spent
+                    budgetSpender: Unit
+                    logger: Unit
+                    throw new PlutusCoreVersionNotAvailable(
+                      plutusCoreVersion,
+                      vm.language,
+                      vm.protocolVersion
+                    )
+        }
 
         /** Evaluates with the compiled code; `budgetSpender` and `logger` are evaluated once. A
           * script deeper than `maxDepth` throws `StackThresholdException` ([[withFallback]]
@@ -247,7 +278,11 @@ object UplcCompiler {
     /** [[Compiled]] applied to `args`, in order (see [[UplcEvaluator.applyTo]]). */
     private final class Applied(compiled: Compiled, args: List[Constant]) extends UplcEvaluator {
 
-        private[jit] def scriptVersion: Option[(Int, Int, Int)] = compiled.scriptVersion
+        private[jit] override def checkVersion(
+            vm: PlutusVM,
+            budgetSpender: => BudgetSpender,
+            logger: => Logger
+        ): Unit = compiled.checkVersion(vm, budgetSpender, logger)
 
         def evaluate(budgetSpender: => BudgetSpender, logger: => Logger)(using
             vm: PlutusVM
@@ -266,7 +301,11 @@ object UplcCompiler {
     private final class CekFallback(compiled: Compiled, args: List[Constant])
         extends UplcEvaluator {
 
-        private[jit] def scriptVersion: Option[(Int, Int, Int)] = compiled.scriptVersion
+        private[jit] override def checkVersion(
+            vm: PlutusVM,
+            budgetSpender: => BudgetSpender,
+            logger: => Logger
+        ): Unit = compiled.checkVersion(vm, budgetSpender, logger)
 
         def evaluate(budgetSpender: => BudgetSpender, logger: => Logger)(using
             vm: PlutusVM
