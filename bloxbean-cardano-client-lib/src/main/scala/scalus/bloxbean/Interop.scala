@@ -1247,10 +1247,11 @@ object Interop {
                     BigInt(tx.getBody.getCurrentTreasuryValue)
                   )
               else prelude.Option.None,
-          treasuryDonation =
-              if tx.getBody.getDonation != null then
-                  prelude.Option.Some(BigInt(tx.getBody.getDonation))
-              else prelude.Option.None
+          // A zero donation is no donation, as in the ledger and `LedgerToPlutusTranslation`
+          treasuryDonation = Option(tx.getBody.getDonation)
+              .filter(_.signum != 0)
+              .map(d => prelude.Option.Some(BigInt(d)))
+              .getOrElse(prelude.Option.None)
         )
     }
 
