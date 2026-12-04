@@ -382,7 +382,8 @@ enum Term:
     /** Show the term as a short string (truncated to 60 chars, first line only). */
     def showShort: String = Term.truncateForDisplay(pretty.render(100), 60)
 
-    /** Evaluate the term using the given VM.
+    /** Evaluate the term using the given VM, as a term of a program of
+      * [[PlutusCoreVersion.latest]].
       * @note
       *   This method just runs the CEK machine on the term. It does not follow Plutus specification
       *   like CIP-117
@@ -393,7 +394,8 @@ enum Term:
     def evaluate(using vm: PlutusVM): Term =
         vm.evaluateDeBruijnedTerm(DeBruijn.deBruijnTerm(this))
 
-    /** Evaluate the term using the given VM.
+    /** Evaluate the term using the given VM, as a term of a program of
+      * [[PlutusCoreVersion.latest]].
       * @note
       *   This method just runs the CEK machine on the term. It does not follow Plutus specification
       *   like CIP-117
@@ -441,12 +443,12 @@ enum Term:
         vm.evaluateDeBruijnedTermProfile(DeBruijn.deBruijnTerm(this))
 
     /** Wrap the term in a Plutus V1 program at the lowest UPLC version that can carry it (1.1.0 if
-      * it uses `constr`/`case`, else 1.0.0). See [[Program.minVersionFor]].
+      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`.
       */
     def plutusV1: Program = Program.plutusV1(this)
 
     /** Wrap the term in a Plutus V2 program at the lowest UPLC version that can carry it (1.1.0 if
-      * it uses `constr`/`case`, else 1.0.0). See [[Program.minVersionFor]].
+      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`.
       */
     def plutusV2: Program = Program.plutusV2(this)
 

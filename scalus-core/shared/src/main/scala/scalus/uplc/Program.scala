@@ -5,7 +5,7 @@ import org.typelevel.paiges.Doc
 import org.typelevel.paiges.Doc.*
 import scalus.*
 import scalus.uplc.builtin.{ByteString, Data}
-import scalus.cardano.ledger.Language
+import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.serialization.flat
 import scalus.serialization.flat.{DecoderState, EncoderState, Flat, Natural, given}
 import scalus.uplc.Term.Const
@@ -196,32 +196,82 @@ object Program:
         DeBruijnedProgram.fromFlatEncoded(flatEncoded).toProgram
 
     /** The lowest UPLC version that can carry `term`: 1.1.0 if it uses `constr`/`case`, else 1.0.0.
+      * For a term compiled for protocol version 12 or later, see the overload that takes it.
       *
-      * The UPLC version field gates exactly one thing: whether `constr`/`case` are legal syntax.
-      * Builtins are gated by the ledger language and protocol version, never by the program
-      * version. So the version a PlutusV1/V2 program should declare is a property of its term, not
-      * of the target it was compiled for: a `constr`-free term is valid as 1.0.0 at every protocol
-      * version, and a term with `constr`/`case` needs 1.1.0 - which PlutusV1/V2 only carry from the
-      * van Rossem hard fork on (`plcVersionsIntroducedIn` in plutus-ledger-api). Declaring 1.1.0 on
-      * a `constr`-free term would only make it unusable below protocol version 11 and change its
-      * hash for nothing; declaring 1.0.0 on a term with `constr`/`case` is rejected by the Plutus
-      * decoder, and by [[ProgramFlatCodec.encodeFlat]].
+      * The program version gates two things: whether `constr`/`case` are legal syntax (1.1.0), and
+      * whether a `case` on `Data` evaluates (1.2.0, from protocol version 12). Builtins are gated
+      * by the ledger language and protocol version, never by the program version. So the version a
+      * PlutusV1/V2 program should declare is a property of its term and of its target: a
+      * `constr`-free term is valid as 1.0.0 at every protocol version, and a term with
+      * `constr`/`case` needs 1.1.0 - which PlutusV1/V2 only carry from the van Rossem hard fork on
+      * (`plcVersionsIntroducedIn` in plutus-ledger-api, [[PlutusCoreVersion.availableIn]]).
+      * Declaring 1.1.0 on a `constr`-free term would only make it unusable below protocol version
+      * 11 and change its hash for nothing; declaring 1.0.0 on a term with `constr`/`case` is
+      * rejected by the Plutus decoder, and by [[ProgramFlatCodec.encodeFlat]].
       *
-      * PlutusV3 always declares 1.1.0: it had it from the day it was introduced.
+      * PlutusV3 always declares 1.1.0 or later: it had 1.1.0 from the day it was introduced.
       */
     def minVersionFor(term: Term): (Int, Int, Int) =
-        if term.usesConstrOrCase then (1, 1, 0) else (1, 0, 0)
+        if term.usesConstrOrCase then PlutusCoreVersion.v110 else PlutusCoreVersion.v100
+
+    /** The lowest UPLC version that can carry `term`, compiled for `targetProtocolVersion`.
+      *
+      * From protocol version 12 the lowering emits `case` on `Data`, which evaluates only in a
+      * program of 1.2.0. A `case` cannot tell a `Data` scrutinee from a `constr` one, so a term
+      * with any `case` declares 1.2.0 there. Such a program runs only from protocol version 12, the
+      * target it was compiled for. Below 12 this is `minVersionFor(term)`.
+      */
+    def minVersionFor(term: Term, targetProtocolVersion: MajorProtocolVersion): (Int, Int, Int) =
+        if targetProtocolVersion >= MajorProtocolVersion.dijkstraPV && usesCase(term) then
+            PlutusCoreVersion.v120
+        else minVersionFor(term)
+
+    private def usesCase(term: Term): Boolean = {
+        import scalus.uplc.internal.TermTraversal.exists
+        term.exists {
+            case _: Term.Case => true
+            case _            => false
+        }
+    }
 
     /** Wraps `term` in a PlutusV1 program at the lowest version that can carry it, see
-      * [[minVersionFor]].
+      * `minVersionFor`. For a term compiled for protocol version 12, use the overload that takes
+      * it.
       */
     def plutusV1(term: Term): Program = Program(minVersionFor(term), term)
 
+    /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV1 program at the lowest
+      * version that can carry it
+      */
+    def plutusV1(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
+        Program(minVersionFor(term, targetProtocolVersion), term)
+
     /** Wraps `term` in a PlutusV2 program at the lowest version that can carry it, see
-      * [[minVersionFor]].
+      * `minVersionFor`. For a term compiled for protocol version 12, use the overload that takes
+      * it.
       */
     def plutusV2(term: Term): Program = Program(minVersionFor(term), term)
-    def plutusV3(term: Term): Program = Program((1, 1, 0), term)
+
+    /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV2 program at the lowest
+      * version that can carry it
+      */
+    def plutusV2(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
+        Program(minVersionFor(term, targetProtocolVersion), term)
+
+    /** Wraps `term` in a PlutusV3 program of 1.1.0. For a term compiled for protocol version 12,
+      * use the overload that takes it.
+      */
+    def plutusV3(term: Term): Program = Program(PlutusCoreVersion.v110, term)
+
+    /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV3 program: 1.2.0 if it may
+      * `case` on `Data` there, else 1.1.0
+      */
+    def plutusV3(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
+        val version = minVersionFor(term, targetProtocolVersion)
+        Program(
+          if version == PlutusCoreVersion.v120 then version else PlutusCoreVersion.v110,
+          term
+        )
 
     /** Parse UPLC program from string using the default version (1, 1, 0) */
     def parseUplc(s: String): Either[String, Program] = UplcParser().parseProgram(s)
@@ -505,10 +555,20 @@ object DeBruijnedProgram {
             flat.encode(a.term, enc)
 
         def decode(decoder: DecoderState): DeBruijnedProgram =
-            val v1 = fn.decode(decoder).n.toInt
-            val v2 = fn.decode(decoder).n.toInt
-            val v3 = fn.decode(decoder).n.toInt
+            val v1 = versionComponent(decoder)
+            val v2 = versionComponent(decoder)
+            val v3 = versionComponent(decoder)
             val term = flat.decode[Term](decoder)
             DeBruijnedProgram((v1, v2, v3), term)
+
+        /** A component of the program version, a `Natural` of any size in Plutus. One too large for
+          * an `Int` is kept as `Int.MaxValue`, not wrapped: the version stays unknown, and it still
+          * compares as Plutus compares it with the known versions, such as 1.1.0 for `constr` and
+          * `case`.
+          */
+        private def versionComponent(decoder: DecoderState): Int = {
+            val n = fn.decode(decoder).n
+            if n.isValidInt then n.toInt else Int.MaxValue
+        }
 
 }

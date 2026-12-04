@@ -830,6 +830,19 @@ object PlutusScriptEvaluator {
                           e
                         )
 
+            // The ledger rejects a script whose Plutus Core version its language may not declare at
+            // this protocol version before it runs it (`mkTermToEvaluate`): a phase 2 failure.
+            try vm.requireVersionAvailable(program.version)
+            catch
+                case e: PlutusCoreVersionNotAvailable =>
+                    throw new PlutusScriptEvaluationException(
+                      e.getMessage,
+                      e,
+                      Array.empty,
+                      plutusScript.scriptHash,
+                      spentBudget = ExUnits.zero
+                    )
+
             // The ledger rejects an open script before running it. The arguments are constants, so
             // checking the script is the same as checking the applied term, as Plutus does.
             for name <- DeBruijn.checkScope(program.term) do

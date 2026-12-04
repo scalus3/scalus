@@ -10,7 +10,7 @@ object ProgramFlatCodec:
     private val flatCodec = summon[Flat[DeBruijnedProgram]]
 
     /** The first UPLC version that can carry `constr`/`case` terms. */
-    val minVersionForConstrCase: (Int, Int, Int) = (1, 1, 0)
+    val minVersionForConstrCase: (Int, Int, Int) = PlutusCoreVersion.v110
 
     /** Rejects a program that declares a version below 1.1.0 but contains `constr`/`case`.
       *

@@ -70,15 +70,25 @@ class PlutusUseCasesBenchmarkTest extends AnyFunSuite {
 
     // Verify that Case-on-Bool scripts specifically fail with a pre-van-Rossem PlutusV1VM
     // (documenting the root cause of the benchmark failures; since PV11 the default VM
-    // supports Case-on-builtins, so the old behavior needs an explicit plominPV pin)
+    // supports Case-on-builtins, so the old behavior needs an explicit plominPV pin).
+    // As a script, a 1.1.0 PlutusV1 program fails before it runs: V1 may declare 1.1.0 only
+    // from PV11. Its term alone fails on the case on a Bool.
     for name <- caseOnBoolScripts.toSeq.sorted do {
         test(s"CEK PlutusV1 rejects Case-on-Bool in $name") {
             val v1vm = PlutusVM.makePlutusV1VM(MajorProtocolVersion.plominPV)
             val bytes = Files.readAllBytes(dataDir.resolve(s"$name.flat"))
             val program = DeBruijnedProgram.fromFlatEncoded(bytes)
-            assertThrows[NonConstrScrutinized] {
+            assertThrows[PlutusCoreVersionNotAvailable] {
                 v1vm.evaluateScript(
                   program,
+                  RestrictingBudgetSpender(ExUnits.enormous),
+                  NoLogger
+                )
+            }
+            assertThrows[NonConstrScrutinized] {
+                v1vm.evaluateDeBruijnedTerm(
+                  program.term,
+                  program.version,
                   RestrictingBudgetSpender(ExUnits.enormous),
                   NoLogger
                 )
