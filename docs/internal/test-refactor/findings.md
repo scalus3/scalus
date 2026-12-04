@@ -1793,8 +1793,8 @@ Resolution: cardano-api names the V4 envelope type `"PlutusScriptV4"` (`HasTextE
 lang)` in `Cardano.Api.Plutus.Internal.Script`, added in `473d9a9`, still so at `970abf9`).
 `programToPlutusFileContent` writes it, and `readPlutusFileContent` accepts it.
 `TextEnvelopeTest` pins the round trip and the type name of each language. The reader still
-accepts only Plutus Core 1.0.0 and 1.1.0, so a V4 script at Plutus Core 1.2.0, the Plutus default
-since plutus `82db897376`, is not readable yet: step 0b of `docs/design/plutus4/plan.md`.
+accepted only Plutus Core 1.0.0 and 1.1.0; step 0b of `docs/design/plutus4/plan.md` added 1.2.0,
+the Plutus default since plutus `82db897376`.
 
 ### F-73 `TxBuilder` cannot spend a datum-less PlutusV3 script UTxO – open
 Cluster `txbuilder.core`, report finding C20-1, verdict CONFIRMED.

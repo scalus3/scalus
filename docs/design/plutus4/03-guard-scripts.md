@@ -176,7 +176,7 @@ These are not guard features, but the `v4` on-chain types must have them.
 | `Script.PlutusV4` (script CBOR tag 4) | done | `cardano/ledger/Script.scala` |
 | V4 builtins to batch 6, case on builtins | done | `uplc/`, `compiler/sir/lowering/`, JIT |
 | Plutus 1.71–1.73 at PV 12: scope check, semantics variants F and G, batch 7 builtins | missing ([plan, step 0c](plan.md#0c-plutus-evaluator-at-protocol-version-12)) | `uplc/`, `cardano/ledger/Builtins.scala` |
-| Case on Data at PV 12 | wrong: gated on the protocol version only; Plutus also needs a Plutus Core 1.2.0 program ([plan, step 0b](plan.md#0b-plutus-core-120)) | `uplc/eval/PlutusVM.scala`, `compiler/sir/lowering/`, JIT |
+| Case on Data at PV 12 | done: needs a program of Plutus Core 1.2.0, which the compiler declares for PV 12 ([plan, step 0b](plan.md#0b-plutus-core-120)) | `uplc/PlutusCoreVersion.scala`, `uplc/eval/PlutusVM.scala`, `Compiled.scala`, JIT |
 | Lowering for a PlutusV4 target | done | `SirToUplcV3Lowering`, `BaseSimpleLowering` |
 | V4 result check (unit, as in V3) | done | `PlutusVM.scala` |
 | V4 cost model | placeholder: `type PlutusV4Params = PlutusV3Params` | `uplc/PlutusParams.scala` |
