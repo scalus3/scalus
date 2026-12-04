@@ -807,13 +807,20 @@ object PlutusScriptEvaluator {
             if protocolMajorVersion < MajorProtocolVersion.vasilPV &&
                 !plutusScript.isWellFormed(protocolMajorVersion)
             then
+                val message =
+                    s"The ${plutusScript.language} script ${plutusScript.scriptHash.toHex} cannot " +
+                        s"be deserialised at protocol version ${protocolMajorVersion.version}"
+                // a script failure (phase 2), so its cause is a MachineError
                 throw new PlutusScriptEvaluationException(
-                  s"The ${plutusScript.language} script ${plutusScript.scriptHash.toHex} cannot " +
-                      s"be deserialised at protocol version ${protocolMajorVersion.version}",
-                  null,
+                  message,
+                  new MachineError(message),
                   Array.empty,
                   plutusScript.scriptHash,
-                  spentBudget = ExUnits.zero
+                  ExUnits.zero,
+                  None,
+                  Some(redeemer),
+                  Some(plutusScript),
+                  args
                 )
 
             // Parse UPLC program from CBOR. From Babbage on, the ledger rejects a script it cannot
@@ -850,9 +857,13 @@ object PlutusScriptEvaluator {
             // The ledger rejects an open script before running it. The arguments are constants, so
             // checking the script is the same as checking the applied term, as Plutus does.
             for name <- DeBruijn.checkScope(program.term) do
+                val message =
+                    s"Script is not closed: variable '${name.name}' has De Bruijn index " +
+                        s"${name.index} with no binder"
+                // a script failure (phase 2), so its cause is a MachineError
                 throw new PlutusScriptEvaluationException(
-                  s"Script is not closed: variable '${name.name}' has De Bruijn index ${name.index} with no binder",
-                  null,
+                  message,
+                  new MachineError(message),
                   Array.empty,
                   plutusScript.scriptHash,
                   ExUnits.zero,

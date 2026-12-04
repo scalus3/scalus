@@ -10,7 +10,7 @@ import scalus.compiler.{compileWithOptions, Options}
 import scalus.testing.kit.ScalusTest
 import scalus.uplc.{PlutusCoreVersion, Program}
 import scalus.uplc.builtin.Data.toData
-import scalus.uplc.eval.PlutusVM
+import scalus.uplc.eval.{CaseDataNotSupportedError, PlutusVM, Result}
 
 /** The vesting validator compiled for Dijkstra (protocol version 12), where the lowering cases on
   * `Data`: the testkit wraps the term in a program of Plutus Core 1.2.0, so it runs on a Dijkstra
@@ -58,6 +58,8 @@ class VestingValidatorDijkstraTest extends AnyFunSuite, ScalusTest {
         // not vacuous: as a program of 1.1.0 the same term fails, on its case on Data
         val as110 = Program.plutusV3(compiled.toUplc(using options)()) $ context.toData
         assert(as110.version == PlutusCoreVersion.v110)
-        assert(as110.evaluateDebug.isFailure)
+        as110.evaluateDebug match
+            case Result.Failure(_: CaseDataNotSupportedError, _, _, _) =>
+            case other => fail(s"expected CaseDataNotSupportedError, got $other")
     }
 }

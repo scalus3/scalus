@@ -59,7 +59,8 @@ object PlutusCoreVersion {
     /** A component of a version as Scalus holds it. Plutus holds a `Natural` of any size; one too
       * large for an `Int` is kept as `Int.MaxValue`, not wrapped: the version stays unknown, and it
       * still compares with the known versions as in Plutus, such as with 1.1.0 for `constr` and
-      * `case`.
+      * `case`. The exact value is lost: such a program prints and re-encodes with `Int.MaxValue`.
+      * It runs at no protocol version, and a script keeps its original bytes and hash.
       */
     private[uplc] def component(n: BigInt): Int =
         if n.isValidInt then n.toInt else Int.MaxValue

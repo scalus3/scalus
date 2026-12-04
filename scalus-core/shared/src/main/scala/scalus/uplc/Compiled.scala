@@ -123,7 +123,7 @@ final case class PlutusV1[A](
       * See `Program.minVersionFor`.
       */
     protected def makeProgram(term: Term): Program =
-        Program.plutusV1(term, options.loweringProtocolVersion)
+        Program.plutusV1(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V1 script. */
     protected def makeScript(program: Program): Script.PlutusV1 = Script.PlutusV1(program)
@@ -249,7 +249,7 @@ final case class PlutusV2[A](
       * See `Program.minVersionFor`.
       */
     protected def makeProgram(term: Term): Program =
-        Program.plutusV2(term, options.loweringProtocolVersion)
+        Program.plutusV2(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V2 script. */
     protected def makeScript(program: Program): Script.PlutusV2 = Script.PlutusV2(program)
@@ -379,7 +379,7 @@ final case class PlutusV3[A](
       * 1.1.0
       */
     protected def makeProgram(term: Term): Program =
-        Program.plutusV3(term, options.loweringProtocolVersion)
+        Program.plutusV3(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V3 script. */
     protected def makeScript(program: Program): Script.PlutusV3 = Script.PlutusV3(program)
