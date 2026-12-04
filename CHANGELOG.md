@@ -39,8 +39,12 @@
   codec, the UPLC parser and `Utils.readPlutusFileContent` read 1.2.0 programs.
 - `PlutusVM.evaluateDeBruijnedTerm` and `UplcCompiler.compile` (JIT) take the Plutus Core version
   of the program a term is from. Without one, a term is evaluated as one of the latest version.
+  `UplcCompiler.compile(program)` compiles a program with its version, and its `evaluateScript`
+  checks the version first, as `PlutusVM.evaluateScript` does.
 - `Program.minVersionFor`, `Program.plutusV1`, `plutusV2` and `plutusV3` overloads that take the
-  protocol version a term was compiled for.
+  protocol version a term was compiled for, and `Options.loweringProtocolVersion`, the protocol
+  version the lowering compiles for. The testkit's `runScript` and `scriptV3` use it, so a term
+  compiled for protocol version 12 runs there as a program of 1.2.0.
 - `scalus-plugin` is published for Scala 3.10.1. Scala 3.10.0 is not supported: its compiler
   crashes on some Scalus code (scala/scala3#27039).
 - `PositionalMerkleTree`: fixed-depth commitments by position with SSZ multiproofs, and on-chain

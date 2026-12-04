@@ -59,6 +59,14 @@ case class Options(
     /** Returns a copy with `addScalusTag` set to `enable`. */
     def withScalusTag(enable: Boolean = true): Options =
         copy(addScalusTag = enable)
+
+    /** The protocol version the lowering compiles for: the one that introduces PlutusV4 for a V4
+      * target, else [[targetProtocolVersion]]. The program of a term compiled with these options
+      * declares its Plutus Core version for it (`Program.minVersionFor(term, protocolVersion)`).
+      */
+    def loweringProtocolVersion: MajorProtocolVersion =
+        if targetLanguage == Language.PlutusV4 then Language.PlutusV4.introducedInVersion
+        else targetProtocolVersion
 }
 
 object Options {

@@ -3,7 +3,7 @@ package scalus.uplc
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.uplc.PlutusCoreVersion.{v100, v110, v120}
-import scalus.uplc.eval.{NoBudgetSpender, NoLogger, PlutusCoreVersionNotAvailable, PlutusVM, Result}
+import scalus.uplc.eval.{CaseDataNotSupportedError, MachineError, NoBudgetSpender, NoLogger, PlutusCoreVersionNotAvailable, PlutusVM, Result}
 import scalus.utils.Hex.hexToBytes
 import scalus.utils.Utils
 
@@ -44,7 +44,9 @@ class PlutusCoreVersionTest extends AnyFunSuite {
         // a term without its program is evaluated as one of the latest version
         assert(casesOnData("1.1.0").term.evaluateDebug(using vm).isSuccess)
         val term = DeBruijn.deBruijnTerm(casesOnData("1.1.0").term)
-        assertThrows[Exception](vm.evaluateDeBruijnedTerm(term, v110, NoBudgetSpender, NoLogger))
+        assertThrows[CaseDataNotSupportedError](
+          vm.evaluateDeBruijnedTerm(term, v110, NoBudgetSpender, NoLogger)
+        )
         assert(
           vm.evaluateDeBruijnedTerm(term, v120, NoBudgetSpender, NoLogger) == Term.Const(
             Constant.Unit
@@ -62,6 +64,22 @@ class PlutusCoreVersionTest extends AnyFunSuite {
             case Result.Failure(e: PlutusCoreVersionNotAvailable, budget, _, _) =>
                 assert(budget.memory == 0 && budget.steps == 0)
             case other => fail(s"expected PlutusCoreVersionNotAvailable, got $other")
+    }
+
+    test("an unavailable version is a script failure, and says what the language may declare") {
+        val e = new PlutusCoreVersionNotAvailable(v120, Language.PlutusV3, pv11)
+        // a MachineError: the JS error code is SCRIPT_FAILURE, not INTERNAL_ERROR
+        assert(e.isInstanceOf[MachineError])
+        assert(e.getMessage.endsWith("it may declare 1.0.0, 1.1.0"), e.getMessage)
+        val noVersion = new PlutusCoreVersionNotAvailable(v110, Language.PlutusV4, pv11)
+        assert(
+          noVersion.getMessage.endsWith("PlutusV4 is not available there"),
+          noVersion.getMessage
+        )
+    }
+
+    test("a version component too large for an Int parses, not throws, as in flat") {
+        assert(program("(program 1.4294967296.0 (constr 0))").version == (1, Int.MaxValue, 0))
     }
 
     test("a V1 program of 1.1.0 fails below protocol version 11 (issue #425)") {

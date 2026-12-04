@@ -421,7 +421,7 @@ class CaseDataNotSupportedError(
     env: CekValEnv,
     sourcePos: ScalusSourcePos = ScalusSourcePos.empty
 ) extends CaseOnBuiltinError(
-      "Casing on data is not supported before protocol version 12",
+      "Casing on data needs protocol version 12 and a program of Plutus Core 1.2.0",
       env,
       sourcePos
     )

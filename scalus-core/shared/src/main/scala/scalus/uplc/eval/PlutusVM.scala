@@ -6,22 +6,31 @@ import scalus.uplc.*
 
 /** A script declares a Plutus Core version that its language may not declare at the protocol
   * version (see [[PlutusCoreVersion.availableIn]]). Plutus checks it before it runs the script and
-  * fails with `PlutusCoreLanguageNotAvailableError`, a phase 2 failure.
+  * fails with `PlutusCoreLanguageNotAvailableError`, a phase 2 failure: a script failure, so a
+  * [[MachineError]].
   */
 class PlutusCoreVersionNotAvailable(
     val version: (Int, Int, Int),
     val language: Language,
     val protocolVersion: MajorProtocolVersion
-) extends RuntimeException(
-      s"A $language script cannot declare Plutus Core ${version._1}.${version._2}.${version._3} " +
-          s"at protocol version ${protocolVersion.version}; it may declare " +
-          PlutusCoreVersion
-              .availableIn(language, protocolVersion)
-              .toSeq
-              .sorted
-              .map((a, b, c) => s"$a.$b.$c")
-              .mkString(", ")
+) extends MachineError(
+      PlutusCoreVersionNotAvailable.message(version, language, protocolVersion)
     )
+
+object PlutusCoreVersionNotAvailable {
+    private def message(
+        version: (Int, Int, Int),
+        language: Language,
+        protocolVersion: MajorProtocolVersion
+    ): String = {
+        def show(v: (Int, Int, Int)) = s"${v._1}.${v._2}.${v._3}"
+        val available = PlutusCoreVersion.availableIn(language, protocolVersion).toSeq.sorted
+        val declared = s"A $language script cannot declare Plutus Core ${show(version)} " +
+            s"at protocol version ${protocolVersion.version}"
+        if available.isEmpty then s"$declared: $language is not available there"
+        else s"$declared; it may declare ${available.map(show).mkString(", ")}"
+    }
+}
 
 /** Plutus VM facade.
   *
@@ -367,7 +376,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param params
       *   Custom machine parameters to use for the VM
@@ -394,7 +404,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param protocolVersion
       *   The target protocol version
@@ -433,7 +444,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param params
       *   Custom machine parameters to use for the VM
@@ -460,7 +472,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param protocolVersion
       *   The target protocol version
@@ -499,7 +512,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param params
       *   Custom machine parameters to use for the VM
@@ -526,7 +540,8 @@ object PlutusVM {
       *
       * Use `MajorProtocolVersion.vanRossemPV` to enable protocol version 11 features
       * (case-on-builtins, batch6 builtins like ExpModInteger), and
-      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr`.
+      * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
+      * Plutus Core 1.2.0.
       *
       * @param protocolVersion
       *   The target protocol version

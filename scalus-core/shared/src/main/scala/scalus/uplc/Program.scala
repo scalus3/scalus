@@ -266,12 +266,13 @@ object Program:
     /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV3 program: 1.2.0 if it may
       * `case` on `Data` there, else 1.1.0
       */
-    def plutusV3(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
+    def plutusV3(term: Term, targetProtocolVersion: MajorProtocolVersion): Program = {
         val version = minVersionFor(term, targetProtocolVersion)
         Program(
           if version == PlutusCoreVersion.v120 then version else PlutusCoreVersion.v110,
           term
         )
+    }
 
     /** Parse UPLC program from string using the default version (1, 1, 0) */
     def parseUplc(s: String): Either[String, Program] = UplcParser().parseProgram(s)
@@ -561,14 +562,8 @@ object DeBruijnedProgram {
             val term = flat.decode[Term](decoder)
             DeBruijnedProgram((v1, v2, v3), term)
 
-        /** A component of the program version, a `Natural` of any size in Plutus. One too large for
-          * an `Int` is kept as `Int.MaxValue`, not wrapped: the version stays unknown, and it still
-          * compares as Plutus compares it with the known versions, such as 1.1.0 for `constr` and
-          * `case`.
-          */
-        private def versionComponent(decoder: DecoderState): Int = {
-            val n = fn.decode(decoder).n
-            if n.isValidInt then n.toInt else Int.MaxValue
-        }
+        /** A component of the program version, see [[PlutusCoreVersion.component]] */
+        private def versionComponent(decoder: DecoderState): Int =
+            PlutusCoreVersion.component(fn.decode(decoder).n)
 
 }

@@ -42,10 +42,11 @@ class UplcParser(initialVersion: (Int, Int, Int) = (1, 1, 0)):
     }
 
     val programVersion: P[(Int, Int, Int)] =
-        lexeme((number <* P.char('.')) ~ (number <* P.char('.')) ~ number) map {
-            case ((major, minor), patch) =>
-                version = (major, minor, patch)
-                version
+        lexeme(
+          (versionNumber <* P.char('.')) ~ (versionNumber <* P.char('.')) ~ versionNumber
+        ) map { case ((major, minor), patch) =>
+            version = (major, minor, patch)
+            version
         }
 
     val term: P[Term] = P.recursive { self =>
@@ -115,6 +116,12 @@ object UplcParser:
     val whitespace: P[Unit] = P.charIn(" \t\r\n").void | lineComment
     val whitespaces0: Parser0[Unit] = whitespace.rep0.void
     val number: P[Int] = digits.map(_.toList.mkString.toInt)
+
+    /** A component of a program version: a `Natural` of any size, as in Plutus, see
+      * [[PlutusCoreVersion.component]]
+      */
+    private val versionNumber: P[Int] =
+        digits.map(d => PlutusCoreVersion.component(BigInt(d.toList.mkString)))
     val long: P[Long] = digits.map(_.toList.mkString.toLong)
     val word64: P[Word64] = digits.flatMap { d =>
         val s = d.toList.mkString

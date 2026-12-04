@@ -56,6 +56,14 @@ object PlutusCoreVersion {
     def casesOnData(version: (Int, Int, Int), protocolVersion: MajorProtocolVersion): Boolean =
         protocolVersion >= MajorProtocolVersion.dijkstraPV && version >= v120
 
+    /** A component of a version as Scalus holds it. Plutus holds a `Natural` of any size; one too
+      * large for an `Int` is kept as `Int.MaxValue`, not wrapped: the version stays unknown, and it
+      * still compares with the known versions as in Plutus, such as with 1.1.0 for `constr` and
+      * `case`.
+      */
+    private[uplc] def component(n: BigInt): Int =
+        if n.isValidInt then n.toInt else Int.MaxValue
+
     /** The protocol version that introduced each Plutus Core version for `language` */
     private def introducedIn(
         language: Language
