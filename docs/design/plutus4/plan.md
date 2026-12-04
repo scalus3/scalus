@@ -79,6 +79,10 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
     and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect success. Plutus
     1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark the pinned ones as
     superseded; the pin itself follows the production node.
+- **Decided:** the program-level evaluation (`evaluateScript` and the ledger) uses the version of
+  the program. The term-level APIs, such as `PlutusVM.evaluateDeBruijnedTerm`, have overloads
+  that take a version, and without one assume the latest, as the standalone Plutus tools do. The
+  JIT takes the version when it compiles.
 - **Depends on:** nothing. It changes what the evaluator accepts at protocol version 12, so do it
   before V4 scripts are evaluated (step 9).
 - **Done when:**
@@ -104,10 +108,8 @@ follow yet.
     enforce (`ensurableInteger`); plutus master after 1.73 also drops the bytestring bounds
     (`b0393e61e0`, [plutus #8059](https://github.com/IntersectMBO/plutus/pull/8059));
   - the index type of `constrData` in each variant: an `Integer` in A to C, a `Word64` in D to G (in
-    1.73; plutus master after 1.73 uses `Word64` in every variant, with no changelog yet). Scalus
-    has an `Integer` in every variant, and `Data.Constr` rejects a negative index. That is
-    [#421](https://github.com/scalus3/scalus/issues/421), which is also wrong at protocol version 11
-    today: fix it on its own first, with the fix the issue links, and let this step add F and G;
+    1.73; plutus master after 1.73 uses `Word64` in every variant, with no changelog yet).
+    [#421](https://github.com/scalus3/scalus/issues/421) fixed A to E; this step adds F and G;
   - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`, `policies`,
     `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model parameters. The
     plutus source still calls batch 7 "not yet approved for release";
@@ -442,8 +444,6 @@ submit transactions that use it.
 
 Collected from the notes; each blocks the step in brackets.
 
-- Which Plutus Core version the term-level evaluation APIs assume, such as
-  `PlutusVM.evaluateDeBruijnedTerm`: they get no program version [0b].
 - Whether batch 7 is approved for protocol version 12 [0c].
 - Which release removes `requiredSigners` [14].
 - Annotation name and form for list encoding [6].
