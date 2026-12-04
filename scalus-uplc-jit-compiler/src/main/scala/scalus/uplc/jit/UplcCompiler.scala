@@ -3,7 +3,7 @@ package scalus.uplc.jit
 import scalus.cardano.ledger.{Language, MajorProtocolVersion, Word64}
 import scalus.uplc.eval.*
 import scalus.uplc.jit.nativestack.StackThresholdException
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Program, Term}
 
 /** Evaluates a UPLC term on the calling thread, as the CEK machine of `vm` does: the same result
   * term, the same exception and the same spent budget.
@@ -29,7 +29,7 @@ trait UplcEvaluator {
       * reuses the compiled code ([EV-18] to [EV-24]). A validator compiles once, unapplied, and
       * runs with the script context of each transaction:
       * {{{
-      * val validator = UplcCompiler.compile(program.term).withFallback()
+      * val validator = UplcCompiler.compile(program).withFallback()
       * validator.applyTo(Constant.Data(scriptContext)).evaluateScript(spender, logger)
       * }}}
       *
@@ -41,8 +41,15 @@ trait UplcEvaluator {
       */
     def applyTo(args: Constant*): UplcEvaluator
 
-    /** [[evaluate]], then the check of `PlutusVM.evaluateScript`: a PlutusV3 or V4 script must
-      * return unit, or it fails with `InvalidReturnValue` (spec [EV-9]).
+    /** The Plutus Core version of the program the code was compiled from, or `None` for a term
+      * compiled without its program
+      */
+    private[jit] def scriptVersion: Option[(Int, Int, Int)]
+
+    /** [[evaluate]] with the checks of `PlutusVM.evaluateScript`: a PlutusV3 or V4 script must
+      * return unit, or it fails with `InvalidReturnValue` (spec [EV-9]). For code compiled from a
+      * program, the language of `vm` must be able to declare its Plutus Core version at the
+      * protocol version, or it fails with `PlutusCoreVersionNotAvailable` before it runs.
       *
       * A function result is not unit, so it fails with `InvalidReturnValue` too, as on the CEK
       * machine. The term in that error is a placeholder (`error`): the JIT has no term for a
@@ -51,6 +58,7 @@ trait UplcEvaluator {
     final def evaluateScript(budgetSpender: => BudgetSpender, logger: => Logger)(using
         vm: PlutusVM
     ): Unit = {
+        scriptVersion.foreach(vm.requireVersionAvailable)
         val result =
             try evaluate(budgetSpender, logger)
             catch case _: FunctionResultError => throw new InvalidReturnValue(Term.Error())
@@ -119,7 +127,42 @@ object UplcCompiler {
           term,
           nativestack.JIT.jitUplc(term, maxDepth, protocolVersion, plutusCoreVersion),
           protocolVersion,
-          plutusCoreVersion
+          plutusCoreVersion,
+          fromProgram = false
+        )
+
+    /** Compiles the term of `program` as a term of its Plutus Core version, for van Rossem (PV11)
+      * with the default `maxDepth`. See the overload that takes them.
+      */
+    def compile(program: Program): Compiled =
+        compile(
+          program,
+          nativestack.NativeStackContext.DefaultMaxDepth,
+          MajorProtocolVersion.vanRossemPV
+        )
+
+    /** Compiles the term of `program` as a term of its Plutus Core version, for `protocolVersion`
+      * with the default `maxDepth`. See the overload that takes them all.
+      */
+    def compile(program: Program, protocolVersion: MajorProtocolVersion): Compiled =
+        compile(program, nativestack.NativeStackContext.DefaultMaxDepth, protocolVersion)
+
+    /** Compiles the term of `program`, as `compile(term, maxDepth, protocolVersion, version)` with
+      * the version the program declares. Code for protocol version 12 cases on `Data` only in a
+      * program of 1.2.0, and `evaluateScript` makes the check of `PlutusVM.evaluateScript` first:
+      * the language of the `vm` must be able to declare the version at its protocol version.
+      */
+    def compile(
+        program: Program,
+        maxDepth: Int,
+        protocolVersion: MajorProtocolVersion
+    ): Compiled =
+        Compiled(
+          program.term,
+          nativestack.JIT.jitUplc(program.term, maxDepth, protocolVersion, program.version),
+          protocolVersion,
+          program.version,
+          fromProgram = true
         )
 
     /** A compiled term: evaluates it with the compiled code only. Safe to evaluate from many
@@ -137,8 +180,12 @@ object UplcCompiler {
         term: Term,
         val code: CompiledTerm,
         val protocolVersion: MajorProtocolVersion,
-        val plutusCoreVersion: (Int, Int, Int)
+        val plutusCoreVersion: (Int, Int, Int),
+        fromProgram: Boolean
     ) extends UplcEvaluator {
+
+        private[jit] def scriptVersion: Option[(Int, Int, Int)] =
+            if fromProgram then Some(plutusCoreVersion) else None
 
         /** Evaluates with the compiled code; `budgetSpender` and `logger` are evaluated once. A
           * script deeper than `maxDepth` throws `StackThresholdException` ([[withFallback]]
@@ -200,6 +247,8 @@ object UplcCompiler {
     /** [[Compiled]] applied to `args`, in order (see [[UplcEvaluator.applyTo]]). */
     private final class Applied(compiled: Compiled, args: List[Constant]) extends UplcEvaluator {
 
+        private[jit] def scriptVersion: Option[(Int, Int, Int)] = compiled.scriptVersion
+
         def evaluate(budgetSpender: => BudgetSpender, logger: => Logger)(using
             vm: PlutusVM
         ): Term = resultTerm(compiled.value(args, budgetSpender, logger))
@@ -216,6 +265,8 @@ object UplcCompiler {
       */
     private final class CekFallback(compiled: Compiled, args: List[Constant])
         extends UplcEvaluator {
+
+        private[jit] def scriptVersion: Option[(Int, Int, Int)] = compiled.scriptVersion
 
         def evaluate(budgetSpender: => BudgetSpender, logger: => Logger)(using
             vm: PlutusVM
@@ -257,8 +308,9 @@ object UplcCompiler {
 
     /** Rejects a machine other than the one the code was compiled for ([EV-1], [EV-2]): PlutusV3 or
       * V4, builtin semantics variant E, and the protocol version `compiledFor` of the compile. Code
-      * for PV11 rejects `case` on `Data` and code for PV12 performs it, so running either with a
-      * machine of the other version would give the result of the wrong machine.
+      * for PV11 rejects `case` on `Data` and code for PV12 performs it in a program of Plutus Core
+      * 1.2.0, so running either with a machine of the other version would give the result of the
+      * wrong machine.
       */
     private def checkScope(vm: PlutusVM, compiledFor: MajorProtocolVersion): Unit = {
         require(

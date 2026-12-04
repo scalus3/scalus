@@ -7,7 +7,7 @@ import scalus.compiler.compile
 import scalus.uplc.Term.asTerm
 import scalus.uplc.builtin.{platform, Builtins, Data}
 import scalus.uplc.eval.*
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Program, Term}
 
 import scala.util.Try
 
@@ -311,6 +311,58 @@ class UplcCompilerTest extends AnyFunSuite {
         assertSame(track(budget)((s, l) => compiled.evaluate(s, l)(using dijkstra)), expected)
         val fallback = compiled.withFallback()
         assertSame(track(budget)((s, l) => fallback.evaluate(s, l)(using dijkstra)), expected)
+    }
+
+    test("the CEK fallback evaluates as a term of the version of the compile") {
+        // the case on Data behind a call of `f`, which a maxDepth of 0 stops: the CEK fallback runs
+        // the whole term, case included
+        val deep = Term
+            .parseUplc(
+              "[(lam f [f (con unit ())]) " +
+                  "(lam x (case (con data (Constr 1 [I 7])) (con integer 0) (lam fs fs)))]"
+            )
+            .toOption
+            .get
+        def compiled(version: (Int, Int, Int)) =
+            UplcCompiler.compile(deep, 0, MajorProtocolVersion.dijkstraPV, version)
+        assertThrows[nativestack.StackThresholdException](
+          compiled(PlutusCoreVersion.v120).evaluate(NoBudgetSpender, NoLogger)(using dijkstra)
+        )
+        val ok = compiled(PlutusCoreVersion.v120).withFallback()
+        assert(
+          ok.evaluate(NoBudgetSpender, NoLogger)(using dijkstra) ==
+              dijkstra.evaluateDeBruijnedTerm(DeBruijn.deBruijnTerm(deep))
+        )
+        val as110 = compiled(PlutusCoreVersion.v110).withFallback()
+        assertThrows[CaseDataNotSupportedError](
+          as110.evaluate(NoBudgetSpender, NoLogger)(using dijkstra)
+        )
+    }
+
+    test("compiled from a program: its version, and evaluateScript checks it before it runs") {
+        def program(text: String) = Program.parseUplc(text).toOption.get
+        val caseOnData =
+            "(case (con data (Constr 0 [])) (lam fields (con unit ())))"
+        val as120 = UplcCompiler.compile(
+          program(s"(program 1.2.0 $caseOnData)"),
+          MajorProtocolVersion.dijkstraPV
+        )
+        as120.evaluateScript(NoBudgetSpender, NoLogger)(using dijkstra)
+        val as110 = UplcCompiler.compile(
+          program(s"(program 1.1.0 $caseOnData)"),
+          MajorProtocolVersion.dijkstraPV
+        )
+        assertThrows[CaseDataNotSupportedError](
+          as110.evaluateScript(NoBudgetSpender, NoLogger)(using dijkstra)
+        )
+        // 1.2.0 is not available at PV11: the check fails before the code runs
+        val atPV11 = UplcCompiler.compile(program("(program 1.2.0 (con unit ()))"))
+        val run = Try(atPV11.withFallback().evaluateScript(NoBudgetSpender, NoLogger)(using vm))
+        assert(run.failed.get.isInstanceOf[PlutusCoreVersionNotAvailable], run)
+        // a term compiled without its program is not checked
+        UplcCompiler
+            .compile(program("(program 1.2.0 (con unit ()))").term)
+            .evaluateScript(NoBudgetSpender, NoLogger)(using vm)
     }
 
     test("compiled for PV11 (the default), case on Data fails as on the PV11 CEK [SC-3]") {

@@ -163,7 +163,10 @@ object ScriptFeeComparison {
         .toMap
 
     private inline def makePlutusV3(options: Options, inline code: Any) = {
-        val p: Program = compileInlineWithOptions(options, code).toUplc().plutusV3
+        val p: Program = Program.plutusV3(
+          compileInlineWithOptions(options, code).toUplc(),
+          options.loweringProtocolVersion
+        )
         Script.PlutusV3(p.cborByteString)
     }
 

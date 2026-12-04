@@ -840,7 +840,11 @@ object PlutusScriptEvaluator {
                       e,
                       Array.empty,
                       plutusScript.scriptHash,
-                      spentBudget = ExUnits.zero
+                      ExUnits.zero,
+                      None,
+                      Some(redeemer),
+                      Some(plutusScript),
+                      args
                     )
 
             // The ledger rejects an open script before running it. The arguments are constants, so
@@ -851,7 +855,11 @@ object PlutusScriptEvaluator {
                   null,
                   Array.empty,
                   plutusScript.scriptHash,
-                  spentBudget = ExUnits.zero
+                  ExUnits.zero,
+                  None,
+                  Some(redeemer),
+                  Some(plutusScript),
+                  args
                 )
 
             // Apply arguments to the program

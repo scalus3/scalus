@@ -443,16 +443,22 @@ enum Term:
         vm.evaluateDeBruijnedTermProfile(DeBruijn.deBruijnTerm(this))
 
     /** Wrap the term in a Plutus V1 program at the lowest UPLC version that can carry it (1.1.0 if
-      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`.
+      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`. For a term compiled for
+      * protocol version 12, use `Program.plutusV1(term, protocolVersion)`: a `case` on `Data` needs
+      * 1.2.0.
       */
     def plutusV1: Program = Program.plutusV1(this)
 
     /** Wrap the term in a Plutus V2 program at the lowest UPLC version that can carry it (1.1.0 if
-      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`.
+      * it uses `constr`/`case`, else 1.0.0). See `Program.minVersionFor`. For a term compiled for
+      * protocol version 12, use `Program.plutusV2(term, protocolVersion)`: a `case` on `Data` needs
+      * 1.2.0.
       */
     def plutusV2: Program = Program.plutusV2(this)
 
-    /** Wrap the term in a Plutus V3 program. */
+    /** Wrap the term in a Plutus V3 program of 1.1.0. For a term compiled for protocol version 12,
+      * use `Program.plutusV3(term, protocolVersion)`: a `case` on `Data` needs 1.2.0.
+      */
     def plutusV3: Program = Program.plutusV3(this)
 
 object Term {

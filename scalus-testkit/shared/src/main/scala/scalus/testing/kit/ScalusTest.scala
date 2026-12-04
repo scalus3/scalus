@@ -75,7 +75,7 @@ trait ScalusTest extends ArbitraryInstances, Assertions, BudgetPins {
             param: Option[Data] = None
         ): Result =
             // UPLC program: (ScriptContext as Data) -> ()
-            val script = self.toUplc().plutusV3
+            val script = Program.plutusV3(self.toUplc(), scalusOptions.loweringProtocolVersion)
             // println(s"uplc: ${script.pretty.render(100)}")
             val appliedScript = param.map(script $ _).getOrElse(script) $ scriptContext.toData
             appliedScript.evaluateDebug
@@ -83,7 +83,10 @@ trait ScalusTest extends ArbitraryInstances, Assertions, BudgetPins {
         def scriptV3(using
             scalusOptions: Options = Options.default
         )(errorTraces: Boolean = true): Program =
-            self.toUplc(generateErrorTraces = errorTraces).plutusV3
+            Program.plutusV3(
+              self.toUplc(generateErrorTraces = errorTraces),
+              scalusOptions.loweringProtocolVersion
+            )
 
     extension (self: Program)
         def runWithDebug(scriptContext: ScriptContext): Result =

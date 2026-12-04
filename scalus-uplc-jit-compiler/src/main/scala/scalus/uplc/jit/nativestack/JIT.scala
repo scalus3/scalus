@@ -270,12 +270,12 @@ object JIT {
       * else JitRuntime.applyFields(stack, <(lam b b)>, s) // a Data.Constr: its fields as one
       *                                                    // (list data) argument
       * }}}
-      * The version is chosen at JIT-compile time (`ctx.caseOnData`, from the `protocolVersion` of
-      * [[genCodeFromTerm]]): a JIT generates code for one language version, so the generated code
-      * has no test of a flag, and code for PV11 is exactly the code from before PV12 existed. The
-      * CEK machines of the two versions differ in the same place (`Cek.scala`,
-      * `caseOnDataEnabled`), and the selection spends nothing in either, so the budget is the CEK
-      * machine's in both.
+      * The version is chosen at JIT-compile time (`ctx.caseOnData`, from the `protocolVersion` and
+      * the `plutusCoreVersion` of [[genCodeFromTerm]]): a JIT generates code for one language
+      * version, so the generated code has no test of a flag, and code for PV11 is exactly the code
+      * from before PV12 existed. The CEK machines of the two versions differ in the same place
+      * (`Cek.scala`, `caseOnDataEnabled`), and the selection spends nothing in either, so the
+      * budget is the CEK machine's in both.
       *
       * Only the selected branch runs, as in the CEK machine. No budget is spent here: the caller
       * spends the Case step (`Cek.scala` `computeCek`) before it, the scrutinee and the branch

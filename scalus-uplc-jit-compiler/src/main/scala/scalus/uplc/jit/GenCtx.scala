@@ -29,9 +29,10 @@ import scala.quoted.*
   *   of `consts`
   * @param caseOnData
   *   a JIT-compile-time value, not a reference: whether the machine the code is generated for cases
-  *   on a `Data` scrutinee. Derived once from the protocol version of the compile, with the rule of
-  *   `PlutusVM` (`protocolVersion >= dijkstraPV`), see `JIT.genCodeFromTerm`. It chooses which code
-  *   `JIT.genCaseDispatch` generates; generated code never tests it.
+  *   on a `Data` scrutinee. Derived once from the protocol version and the Plutus Core version of
+  *   the compile, with the rule of `PlutusVM` (`PlutusCoreVersion.casesOnData`), see
+  *   `JIT.genCodeFromTerm`. It chooses which code `JIT.genCaseDispatch` generates; generated code
+  *   never tests it.
   */
 final case class GenCtx(
     logger: Expr[Logger],
