@@ -59,16 +59,24 @@ case class TransactionBody(
     /** Proposal procedures */
     proposalProcedures: TaggedOrderedSet[ProposalProcedure] = TaggedOrderedSet.empty,
 
-    /** Transaction deposit */
+    /** Current treasury value (key 21) */
     currentTreasuryValue: Option[Coin] = None,
 
-    /** Transaction deposit return */
+    /** Treasury donation (key 22): positive, or `None` for no donation. The ledger cannot represent
+      * a zero donation, so `Some(Coin.zero)` fails, as a negative donation does.
+      */
     donation: Option[Coin] = None
 ):
     /** Validate optional withdrawals */
     require(
       withdrawals.forall(_.withdrawals.nonEmpty),
       "If withdrawals are present, they must be non-empty"
+    )
+
+    /** The ledger's donation is a `Coin` where zero means none, and key 22 is a positive coin */
+    require(
+      donation.forall(_.value > 0),
+      "A treasury donation must be positive; use None for no donation"
     )
 
     /** Validate network ID if present */
@@ -104,7 +112,7 @@ object TransactionBody:
             if value.votingProcedures.isDefined then mapSize += 1
             if value.proposalProcedures.toSeq.nonEmpty then mapSize += 1
             if value.currentTreasuryValue.isDefined then mapSize += 1
-            // key 22 is written only for a positive donation, below
+            // key 22 is written only for a non-zero donation, below
             if value.donation.exists(_.nonZero) then mapSize += 1
 
             w.writeMapHeader(mapSize)
@@ -210,7 +218,7 @@ object TransactionBody:
                 w.writeInt(20)
                 w.write(value.proposalProcedures)
 
-            // Deposit (key 21)
+            // Current treasury value (key 21)
             value.currentTreasuryValue.foreach { coin =>
                 w.writeInt(21)
                 w.write(coin)
@@ -323,10 +331,10 @@ object TransactionBody:
                             TaggedOrderedSet.readTagged[ProposalProcedure](r)
                           )
                         )
-                    case 21 => // Deposit
+                    case 21 => // Current treasury value
                         currentTreasuryValue = Some(r.read[Coin]())
 
-                    case 22 => // Deposit return
+                    case 22 => // Treasury donation
                         val value = r.read[Coin]()
                         if value == Coin.zero then r.validationFailure("Donation cannot be zero")
                         donation = Some(value)

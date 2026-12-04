@@ -101,7 +101,7 @@ class ByronAddressInScriptContextTest extends AnyFunSuite {
               Sized(Output(byronAddress, Value.ada(245)))
             ),
             fee = Coin.ada(5),
-            donation = Some(Coin.zero),
+            donation = None,
             currentTreasuryValue = Some(emulator.treasury),
             scriptDataHash = scriptDataHash
           ),

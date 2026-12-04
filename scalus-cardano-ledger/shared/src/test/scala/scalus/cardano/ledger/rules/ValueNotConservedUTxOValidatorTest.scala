@@ -548,7 +548,9 @@ class ValueNotConservedUTxOValidatorTest extends AnyFunSuite, ValidatorRulesTest
         assert(result.isRight)
     }
 
-    test("zero donation has no effect") {
+    // A zero donation cannot be built (`TransactionBody` requires a positive one); None is the
+    // ledger's zero donation.
+    test("no donation adds nothing to the produced value") {
         val spent = input(1)
         val resolvedOutput = Output(
           address = keyAddress(1),
@@ -566,7 +568,7 @@ class ValueNotConservedUTxOValidatorTest extends AnyFunSuite, ValidatorRulesTest
             inputs = TaggedSortedSet.from(Set(spent)),
             outputs = IndexedSeq(Sized(output)),
             fee = Coin(100_000),
-            donation = Some(Coin.zero),
+            donation = None,
             currentTreasuryValue = Some(defaultContext.env.treasury)
           )
         )
