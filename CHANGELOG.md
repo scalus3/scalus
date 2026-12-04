@@ -19,6 +19,8 @@
   and asserts nothing: assert `result.meets(statement)`, with `explain(statement, result)` for the
   message. `checkByHand` is `verifyByHand`; `inconclusive` and `failure` of a statement are
   `verifyWithoutKeeping`.
+- `Data.Constr` accepts a negative index, as Plutus does, and no longer throws `AssertionError`
+  for one. Code that relied on that check must validate the index itself.
 
 ### Added
 
@@ -65,6 +67,10 @@
 
 ### Fixed
 
+- `constrData` follows the index type of Plutus in each builtin semantics variant (#421). Before
+  protocol version 11 it takes any integer, so a script can build a negative index, where it failed.
+  From protocol version 11 it fails on an index outside 0 to 2^64 - 1, where it built the
+  constructor.
 - The UPLC pretty printer escapes string constants like `uplc convert`: `"`, `\` and control
   characters no longer give text that parses back to another string or does not parse. The parser
   reads `\&` as no character and numeric escapes above U+FFFF as one code point.

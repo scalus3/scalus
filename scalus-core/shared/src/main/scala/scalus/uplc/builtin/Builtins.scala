@@ -567,7 +567,8 @@ private[builtin] abstract class AbstractBuiltins(using ps: PlatformSpecific):
     /** Construct a Data.Constr value.
       *
       * @param ctor
-      *   constructor index (must be non-negative)
+      *   constructor index, any integer. This is `constrData` before protocol version 11: from 11
+      *   the builtin of the Plutus VM fails on an index outside 0 to 2^64 - 1.
       * @param args
       *   list of constructor arguments
       */

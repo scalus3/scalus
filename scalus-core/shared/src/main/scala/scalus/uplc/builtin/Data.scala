@@ -148,7 +148,9 @@ object Data extends DataApi:
       * Corresponds to UPLC builtins `constrData` and `unConstrData`.
       *
       * @param constr
-      *   the constructor index (must be non-negative)
+      *   the constructor index, any integer, as in Plutus. Before protocol version 11 a script can
+      *   build a negative index, or one of 2^64 or more, with `constrData`; from 11 `constrData`
+      *   takes only 0 to 2^64 - 1. Decoding CBOR rejects a negative index, as Plutus does.
       * @param args
       *   the constructor arguments as a list of Data values
       *
@@ -164,9 +166,7 @@ object Data extends DataApi:
       *   Constr(1, List(B(ByteString.fromString("x"))))
       *   }}}
       */
-    case class Constr(constr: BigInt, args: PList[Data]) extends Data {
-        assert(constr >= 0, s"Constructor must be non-negative, got $constr")
-    }
+    case class Constr(constr: BigInt, args: PList[Data]) extends Data
 
     /** Key-value mapping - represents associative data structures.
       *
