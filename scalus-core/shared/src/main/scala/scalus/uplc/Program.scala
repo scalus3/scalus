@@ -121,7 +121,7 @@ case class Program(version: (Int, Int, Int), term: Term):
       * @param path
       *   the path to the file
       * @param plutusVersion
-      *   the Plutus version (V1, V2, or V3)
+      *   the Plutus version (V1 to V4)
       */
     def writePlutusFile(path: String, plutusVersion: Language): Unit =
         Utils.writePlutusFile(path, deBruijnedProgram, plutusVersion)
@@ -356,7 +356,7 @@ case class DeBruijnedProgram private[uplc] (version: (Int, Int, Int), term: Term
       * @param path
       *   the path to the file
       * @param plutusVersion
-      *   the Plutus version (V1, V2, or V3)
+      *   the Plutus version (V1 to V4)
       */
     def writePlutusFile(path: String, plutusVersion: Language): Unit =
         Utils.writePlutusFile(path, this, plutusVersion)

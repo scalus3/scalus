@@ -56,7 +56,7 @@ A script passes in Scalus (Emulator, budget estimates, tests) and fails on chain
 | F-35, F-38 | `Address.fromBytes` and `Cip1852.parsePath` accept input the ledger or the spec rejects. |
 | F-55 | JS `Utxo` constructor truncates a non-integer `outputIndex`. |
 | F-57, F-76, F-36 | JSON codecs that cannot read their own output (Timelock Blockfrost, `DataReadWriter`, blueprint `Purpose`). |
-| F-72 | A PlutusV4 script file is written with envelope type `PlutusScriptV3`. |
+| F-72 (fixed) | A PlutusV4 script file is written with envelope type `PlutusScriptV3`. |
 | F-61 | `UtxoQuery` macro turns `coin > n` into `coin >= n`. |
 | F-60, F-69, F-70, F-71 | Emulator and testkit: wrong submit-error rule name, `checkTransaction` always `Confirmed`, `getDatum` always `None`, preconfiguration drops a UTxO on an index collision. |
 
