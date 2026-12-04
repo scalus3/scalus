@@ -3,6 +3,7 @@ package scalus.utils
 import scalus.cardano.ledger.Language
 import scalus.cardano.ledger.Language.*
 import scalus.uplc.DeBruijnedProgram
+import scalus.uplc.PlutusCoreVersion
 import scalus.uplc.Program
 import upickle.default.*
 
@@ -62,11 +63,11 @@ object Utils:
                   s"expected one of ${supportedEnvelopeTypes.mkString(", ")}"
             )
         val program = Program.fromDoubleCborHex(envelope.cborHex)
-        // Plutus Core 1.1.0 (constr/case) was PlutusV3-only until the van Rossem hard fork, which
-        // introduced it for PlutusV1 and PlutusV2 too. A 1.1.0 V1/V2 script only runs at protocol
-        // version 11 and later, but it is a valid script and must be readable here, so the
-        // accepted versions no longer depend on the envelope type.
-        val supportedVersions: Set[(Int, Int, Int)] = Set((1, 0, 0), (1, 1, 0))
+        // Every released Plutus Core version, whatever the envelope type: which versions a script
+        // may declare depends on the protocol version too (PlutusCoreVersion.availableIn), and is
+        // checked when it runs. A 1.1.0 V1 script, for example, runs only from protocol
+        // version 11, and a 1.2.0 script only from 12, but both are valid and readable here.
+        val supportedVersions: Set[(Int, Int, Int)] = PlutusCoreVersion.known
         if !supportedVersions.contains(program.version) then
             throw new IllegalArgumentException(
               s"Unsupported Plutus Core version ${program.version}, " +

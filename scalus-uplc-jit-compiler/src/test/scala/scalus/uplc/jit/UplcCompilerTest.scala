@@ -7,7 +7,7 @@ import scalus.compiler.compile
 import scalus.uplc.Term.asTerm
 import scalus.uplc.builtin.{platform, Builtins, Data}
 import scalus.uplc.eval.*
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Term}
 
 import scala.util.Try
 
@@ -283,6 +283,31 @@ class UplcCompilerTest extends AnyFunSuite {
             dijkstra.evaluateDeBruijnedTerm(DeBruijn.deBruijnTerm(dataCase), s, l)
         )
         assert(expected.result.isSuccess) // not vacuous: the CEK machine of PV12 cases on Data
+        assertSame(track(budget)((s, l) => compiled.evaluate(s, l)(using dijkstra)), expected)
+        val fallback = compiled.withFallback()
+        assertSame(track(budget)((s, l) => fallback.evaluate(s, l)(using dijkstra)), expected)
+    }
+
+    test("compiled for PV12 as a term of a 1.1.0 program, case on Data fails as on the CEK") {
+        val compiled = UplcCompiler.compile(
+          dataCase,
+          MaxDepth,
+          MajorProtocolVersion.dijkstraPV,
+          PlutusCoreVersion.v110
+        )
+        assert(compiled.plutusCoreVersion == PlutusCoreVersion.v110)
+        val expected = track(budget)((s, l) =>
+            dijkstra.evaluateDeBruijnedTerm(
+              DeBruijn.deBruijnTerm(dataCase),
+              PlutusCoreVersion.v110,
+              s,
+              l
+            )
+        )
+        assert(
+          expected.result.failed.toOption.exists(_.isInstanceOf[CaseDataNotSupportedError]),
+          expected
+        )
         assertSame(track(budget)((s, l) => compiled.evaluate(s, l)(using dijkstra)), expected)
         val fallback = compiled.withFallback()
         assertSame(track(budget)((s, l) => fallback.evaluate(s, l)(using dijkstra)), expected)

@@ -3,7 +3,7 @@ package scalus.uplc.jit
 import scalus.cardano.ledger.{Language, MajorProtocolVersion, Word64}
 import scalus.uplc.eval.*
 import scalus.uplc.jit.nativestack.StackThresholdException
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Term}
 
 /** Evaluates a UPLC term on the calling thread, as the CEK machine of `vm` does: the same result
   * term, the same exception and the same spent budget.
@@ -99,9 +99,11 @@ object UplcCompiler {
       *
       * `protocolVersion` is the machine the code is generated for: van Rossem (11, the default) or
       * Dijkstra (12); any other throws `IllegalArgumentException` ([SC-2]). The two differ only in
-      * `case` on `Data`, which code for 11 rejects and code for 12 performs ([SC-3]). The default
-      * is 11 because mainnet runs it and `PlutusVM` takes it as its own default. The result
-      * evaluates only with a `vm` of the same protocol version ([EV-2]).
+      * `case` on `Data`, which code for 11 rejects and code for 12 performs ([SC-3]) when
+      * `plutusCoreVersion`, the version of the program `term` is from, is 1.2.0 or later
+      * ([[scalus.uplc.PlutusCoreVersion.casesOnData]]). The default is 11 because mainnet runs it
+      * and `PlutusVM` takes it as its own default. The result evaluates only with a `vm` of the
+      * same protocol version ([EV-2]).
       *
       * Needs no machine (no `PlutusVM`, [EV-11]): the compiled code reads the step and builtin
       * costs from the machine parameters of each evaluation. Safe to call from any thread: the
@@ -110,9 +112,15 @@ object UplcCompiler {
     def compile(
         term: Term,
         maxDepth: Int = nativestack.NativeStackContext.DefaultMaxDepth,
-        protocolVersion: MajorProtocolVersion = MajorProtocolVersion.vanRossemPV
+        protocolVersion: MajorProtocolVersion = MajorProtocolVersion.vanRossemPV,
+        plutusCoreVersion: (Int, Int, Int) = PlutusCoreVersion.latest
     ): Compiled =
-        Compiled(term, nativestack.JIT.jitUplc(term, maxDepth, protocolVersion), protocolVersion)
+        Compiled(
+          term,
+          nativestack.JIT.jitUplc(term, maxDepth, protocolVersion, plutusCoreVersion),
+          protocolVersion,
+          plutusCoreVersion
+        )
 
     /** A compiled term: evaluates it with the compiled code only. Safe to evaluate from many
       * threads at once.
@@ -122,11 +130,14 @@ object UplcCompiler {
       *   their own spender, logger and machine parameters
       * @param protocolVersion
       *   the protocol version the code was generated for: every evaluation needs a `vm` of it
+      * @param plutusCoreVersion
+      *   the version of the program of the term, which the CEK fallback evaluates it as
       */
     final class Compiled private[UplcCompiler] (
         term: Term,
         val code: CompiledTerm,
-        val protocolVersion: MajorProtocolVersion
+        val protocolVersion: MajorProtocolVersion,
+        val plutusCoreVersion: (Int, Int, Int)
     ) extends UplcEvaluator {
 
         /** Evaluates with the compiled code; `budgetSpender` and `logger` are evaluated once. A
@@ -216,14 +227,19 @@ object UplcCompiler {
             try resultTerm(compiled.value(args, budgetSpender, logger))
             catch
                 case _: StackThresholdException =>
-                    vm.evaluateDeBruijnedTerm(cekTerm, budgetSpender, logger)
+                    vm.evaluateDeBruijnedTerm(
+                      cekTerm,
+                      compiled.plutusCoreVersion,
+                      budgetSpender,
+                      logger
+                    )
 
         def run(budgetSpender: => BudgetSpender, logger: => Logger)(using vm: PlutusVM): Unit =
             // as evaluate above: compiled.value checks `vm` first ([EV-14])
             try compiled.value(args, budgetSpender, logger): Unit
             catch
                 case _: StackThresholdException =>
-                    vm.runDeBruijnedTerm(cekTerm, budgetSpender, logger)
+                    vm.runDeBruijnedTerm(cekTerm, compiled.plutusCoreVersion, budgetSpender, logger)
 
         // [EV-21], [EV-23]: the applied evaluator falls back to the CEK machine on all the args
         def applyTo(more: Constant*): UplcEvaluator = CekFallback(compiled, args ++ more)

@@ -22,9 +22,25 @@
 - `Data.Constr` accepts a negative index, as Plutus does, and no longer throws `AssertionError`
   for one. Ledger data allows only 0 to 2^64 - 1: decoding CBOR or JSON rejects other indices, so
   code that builds a datum or redeemer from an untrusted index must check it.
+- `PlutusVM.evaluateScript`, `evaluateScriptDebug` and `evaluateScriptProfile`, and the ledger's
+  script evaluation, fail before they run a script whose Plutus Core version its language may not
+  declare at the protocol version, as Plutus does: a PlutusV1 or V2 script of 1.1.0 fails below
+  protocol version 11, and one of 1.2.0 below 12. To run such a term anyway, use
+  `evaluateDeBruijnedTerm`.
+- A script compiled for protocol version 12 or later that has a `case` declares Plutus Core
+  1.2.0, so it gets new bytes, a new script hash and a new address. Scripts compiled for earlier
+  protocol versions, the default, do not change.
 
 ### Added
 
+- Plutus Core 1.2.0 (plutus 1.71): a `case` on `Data` evaluates only in a program of 1.2.0 at
+  protocol version 12. `PlutusCoreVersion` names the versions, the versions each language may
+  declare at a protocol version (`availableIn`), and the rule for `case` on `Data`. The flat
+  codec, the UPLC parser and `Utils.readPlutusFileContent` read 1.2.0 programs.
+- `PlutusVM.evaluateDeBruijnedTerm` and `UplcCompiler.compile` (JIT) take the Plutus Core version
+  of the program a term is from. Without one, a term is evaluated as one of the latest version.
+- `Program.minVersionFor`, `Program.plutusV1`, `plutusV2` and `plutusV3` overloads that take the
+  protocol version a term was compiled for.
 - `scalus-plugin` is published for Scala 3.10.1. Scala 3.10.0 is not supported: its compiler
   crashes on some Scalus code (scala/scala3#27039).
 - `PositionalMerkleTree`: fixed-depth commitments by position with SSZ multiproofs, and on-chain
@@ -68,6 +84,14 @@
 
 ### Fixed
 
+- At protocol version 12, a `case` on `Data` in a program of 1.1.0 fails, as in Plutus 1.71, where
+  Scalus ran it.
+- The flat decoder keeps a program version component too large for an `Int` as `Int.MaxValue`,
+  where it wrapped it: `1.2^32.0` read as `1.0.0`, and a program with `constr` behind it failed to
+  decode where Plutus decodes it (#419). The UPLC parser allows `constr` and `case` in a program of
+  2.0.0, as Plutus does.
+- A script whose Plutus Core version its language may not declare at the protocol version fails
+  before it runs, where Scalus ran it (#425).
 - `constrData` follows the index type of Plutus in each builtin semantics variant (#421). Before
   protocol version 11 it takes any integer, so a script can build a negative index, where it failed.
   From protocol version 11 it fails on an index of 2^64 or more, where it built the constructor.

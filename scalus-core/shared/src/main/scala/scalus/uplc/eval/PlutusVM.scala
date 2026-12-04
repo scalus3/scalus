@@ -1,16 +1,37 @@
 package scalus.uplc.eval
 
 import scalus.uplc.builtin.{platform, PlatformSpecific, given}
-import scalus.cardano.ledger.{CardanoInfo, Language, MajorProtocolVersion}
+import scalus.cardano.ledger.{CardanoInfo, ExUnits, Language, MajorProtocolVersion}
 import scalus.uplc.*
+
+/** A script declares a Plutus Core version that its language may not declare at the protocol
+  * version (see [[PlutusCoreVersion.availableIn]]). Plutus checks it before it runs the script and
+  * fails with `PlutusCoreLanguageNotAvailableError`, a phase 2 failure.
+  */
+class PlutusCoreVersionNotAvailable(
+    val version: (Int, Int, Int),
+    val language: Language,
+    val protocolVersion: MajorProtocolVersion
+) extends RuntimeException(
+      s"A $language script cannot declare Plutus Core ${version._1}.${version._2}.${version._3} " +
+          s"at protocol version ${protocolVersion.version}; it may declare " +
+          PlutusCoreVersion
+              .availableIn(language, protocolVersion)
+              .toSeq
+              .sorted
+              .map((a, b, c) => s"$a.$b.$c")
+              .mkString(", ")
+    )
 
 /** Plutus VM facade.
   *
   *   - Term is a representation of a UPLC term.
   *   - Term can be named, debruijned, or both.
   *   - Term can be evaluated by [[CekMachine]]
-  *   - Program is a versioned UPLC term. 1.1.0 (with `constr`/`case`) for Plutus V3, and for Plutus
-  *     V1 and V2 from the van Rossem hard fork on; 1.0.0 for V1 and V2 before it.
+  *   - Program is a versioned UPLC term. The version, a [[PlutusCoreVersion]], decides whether it
+  *     may hold `constr`/`case` (1.1.0) and whether `case` on Data evaluates (1.2.0, from protocol
+  *     version 12). An evaluation of a term without its program assumes
+  *     [[PlutusCoreVersion.latest]].
   *   - Plutus Script is a UPLC Program that should be evaluated according to the Plutus
   *     specification. This includes CIP-117.
   *
@@ -36,15 +57,24 @@ class PlutusVM(
       semanticVariant
     )
 
-    // Both gates follow the protocol version only, like Plutus `defaultCaserBuiltinFor`
-    // (PlutusCore/Evaluation/Machine/Common/Eval.hs). Casing on Data (Data.Constr only, branch
-    // selected by the constructor tag) arrives one hard fork later than the rest of
-    // case-on-builtins: van Rossem (PV11) rejects a Data scrutinee, Dijkstra (PV12) accepts it.
+    // The gates of Plutus `defaultCaserBuiltinFor` (PlutusLedgerApi/Common/Eval.hs). Case on a
+    // builtin value needs van Rossem (PV11). Casing on Data (Data.Constr only, branch selected by
+    // the constructor tag) also needs Dijkstra (PV12) and a program of Plutus Core 1.2.0, so it
+    // is decided for each evaluation, from the version of the program.
     private val caseOnBuiltinsEnabled: Boolean =
         protocolVersion >= MajorProtocolVersion.vanRossemPV
 
-    private val caseOnDataEnabled: Boolean =
-        protocolVersion >= MajorProtocolVersion.dijkstraPV
+    private def caseOnDataEnabled(plutusCoreVersion: (Int, Int, Int)): Boolean =
+        PlutusCoreVersion.casesOnData(plutusCoreVersion, protocolVersion)
+
+    /** Throws [[PlutusCoreVersionNotAvailable]] unless a script of this VM's language may declare
+      * `version` at its protocol version, as Plutus checks before it runs a script
+      * (`mkTermToEvaluate`): a phase 2 failure.
+      */
+    def requireVersionAvailable(version: (Int, Int, Int)): Unit = {
+        if !PlutusCoreVersion.availableIn(language, protocolVersion).contains(version) then
+            throw new PlutusCoreVersionNotAvailable(version, language, protocolVersion)
+    }
 
     /** Evaluates a Plutus script according to the Plutus specification.
       *
@@ -58,6 +88,8 @@ class PlutusVM(
       *   The logger
       * @return
       *   The result of the evaluation. Must be `Unit` for Plutus V3.
+      * @throws PlutusCoreVersionNotAvailable
+      *   if the language may not declare the program's version at this protocol version
       * @throws RuntimeException
       *   if the result is not valid
       */
@@ -66,7 +98,8 @@ class PlutusVM(
         budgetSpender: BudgetSpender,
         logger: Logger
     ): Term = {
-        val result = evaluateDeBruijnedTerm(program.term, budgetSpender, logger)
+        requireVersionAvailable(program.version)
+        val result = evaluateDeBruijnedTerm(program.term, program.version, budgetSpender, logger)
         if isResultValid(result) then result
         else throw new InvalidReturnValue(result)
     }
@@ -81,7 +114,7 @@ class PlutusVM(
       *   The result of the evaluation
       */
     def evaluateScriptDebug(program: DeBruijnedProgram): Result =
-        runWithBudgetTracking(program.term, tracing = true, validateResult = true)
+        runScriptWithBudgetTracking(program, profiling = false)
 
     /** Evaluates a Plutus script with profiling enabled.
       *
@@ -94,9 +127,28 @@ class PlutusVM(
       *   Result with `profile` set
       */
     def evaluateScriptProfile(program: DeBruijnedProgram): Result =
-        runWithBudgetTracking(program.term, profiling = true, tracing = true, validateResult = true)
+        runScriptWithBudgetTracking(program, profiling = true)
 
-    /** Evaluates a debruijned term using the CEK machine. This method does not follow CIP-117.
+    private def runScriptWithBudgetTracking(
+        program: DeBruijnedProgram,
+        profiling: Boolean
+    ): Result = {
+        if !PlutusCoreVersion.availableIn(language, protocolVersion).contains(program.version) then
+            val e = new PlutusCoreVersionNotAvailable(program.version, language, protocolVersion)
+            Result.Failure(e, ExUnits.zero, Map.empty, Seq.empty)
+        else
+            runWithBudgetTracking(
+              program.term,
+              program.version,
+              CountingBudgetSpender(),
+              profiling = profiling,
+              tracing = true,
+              validateResult = true
+            )
+    }
+
+    /** Evaluates a debruijned term using the CEK machine, as a term of a program of
+      * [[PlutusCoreVersion.latest]]. This method does not follow CIP-117.
       *
       * @param debruijnedTerm
       *   The debruijned term
@@ -115,7 +167,35 @@ class PlutusVM(
         tracing: Boolean = false
     ): Term =
         DeBruijn.fromDeBruijnTerm(
-          cekMachine(budgetSpender, logger, tracing).evaluateTerm(debruijnedTerm)
+          cekMachine(PlutusCoreVersion.latest, budgetSpender, logger, tracing)
+              .evaluateTerm(debruijnedTerm)
+        )
+
+    /** Evaluates a debruijned term of a program of `plutusCoreVersion` using the CEK machine. This
+      * method does not follow CIP-117, and does not check that the language may declare the version
+      * ([[requireVersionAvailable]]).
+      *
+      * @param debruijnedTerm
+      *   The debruijned term
+      * @param plutusCoreVersion
+      *   The version of the program the term is from, see [[PlutusCoreVersion]]
+      * @param budgetSpender
+      *   The budget spender
+      * @param logger
+      *   The logger
+      * @return
+      *   The evaluated term
+      * @throws RuntimeException
+      */
+    def evaluateDeBruijnedTerm(
+        debruijnedTerm: Term,
+        plutusCoreVersion: (Int, Int, Int),
+        budgetSpender: BudgetSpender,
+        logger: Logger
+    ): Term =
+        DeBruijn.fromDeBruijnTerm(
+          cekMachine(plutusCoreVersion, budgetSpender, logger, tracing = false)
+              .evaluateTerm(debruijnedTerm)
         )
 
     /** [[evaluateDeBruijnedTerm]] for its budget and logs only: the result stays a De Bruijn term
@@ -127,9 +207,20 @@ class PlutusVM(
         budgetSpender: BudgetSpender,
         logger: Logger
     ): Unit =
-        cekMachine(budgetSpender, logger, tracing = false).evaluateTerm(debruijnedTerm): Unit
+        runDeBruijnedTerm(debruijnedTerm, PlutusCoreVersion.latest, budgetSpender, logger)
+
+    /** [[runDeBruijnedTerm]] for a term of a program of `plutusCoreVersion` */
+    private[scalus] def runDeBruijnedTerm(
+        debruijnedTerm: Term,
+        plutusCoreVersion: (Int, Int, Int),
+        budgetSpender: BudgetSpender,
+        logger: Logger
+    ): Unit =
+        cekMachine(plutusCoreVersion, budgetSpender, logger, tracing = false)
+            .evaluateTerm(debruijnedTerm): Unit
 
     private def cekMachine(
+        plutusCoreVersion: (Int, Int, Int),
         budgetSpender: BudgetSpender,
         logger: Logger,
         tracing: Boolean
@@ -141,7 +232,7 @@ class PlutusVM(
           builtins.getBuiltinRuntime,
           caseOnBuiltinsEnabled,
           tracing = tracing,
-          caseOnDataEnabled = caseOnDataEnabled
+          caseOnDataEnabled = caseOnDataEnabled(plutusCoreVersion)
         )
 
     /** Evaluates a debruijned term with profiling enabled. Does not follow CIP-117.
@@ -155,25 +246,40 @@ class PlutusVM(
       *   Result with `profile` set
       */
     def evaluateDeBruijnedTermProfile(debruijnedTerm: Term): Result =
-        runWithBudgetTracking(debruijnedTerm, profiling = true)
+        runWithBudgetTracking(
+          debruijnedTerm,
+          PlutusCoreVersion.latest,
+          CountingBudgetSpender(),
+          profiling = true,
+          tracing = false,
+          validateResult = false
+        )
 
-    private def runWithBudgetTracking(
+    /** Shared tracked execution with an explicit budget spender, for a term of a program of
+      * [[PlutusCoreVersion.latest]].
+      */
+    private[eval] def runWithBudgetTracking(
         debruijnedTerm: Term,
-        profiling: Boolean = false,
-        tracing: Boolean = false,
-        validateResult: Boolean = false
+        budgetSpender: BudgetSpender,
+        profiling: Boolean,
+        tracing: Boolean,
+        validateResult: Boolean
     ): Result =
         runWithBudgetTracking(
           debruijnedTerm,
-          CountingBudgetSpender(),
+          PlutusCoreVersion.latest,
+          budgetSpender,
           profiling,
           tracing,
           validateResult
         )
 
-    /** Shared tracked execution with an explicit budget spender. */
+    /** Shared tracked execution with an explicit budget spender, for a term of a program of
+      * `plutusCoreVersion`.
+      */
     private[eval] def runWithBudgetTracking(
         debruijnedTerm: Term,
+        plutusCoreVersion: (Int, Int, Int),
         budgetSpender: BudgetSpender,
         profiling: Boolean,
         tracing: Boolean,
@@ -188,7 +294,7 @@ class PlutusVM(
           caseOnBuiltinsEnabled,
           profiling = profiling,
           tracing = tracing,
-          caseOnDataEnabled = caseOnDataEnabled
+          caseOnDataEnabled = caseOnDataEnabled(plutusCoreVersion)
         )
         try
             val term = DeBruijn.fromDeBruijnTerm(cek.evaluateTerm(debruijnedTerm))

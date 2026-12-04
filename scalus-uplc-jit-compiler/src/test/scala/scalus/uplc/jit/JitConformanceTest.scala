@@ -37,13 +37,14 @@ class JitConformanceTest extends PlutusConformanceTest {
 
     /** Runs each case on the machine the shared suite runs it on ([[vmFor]]): the cases that case
       * on `Data` (`term/constant-case/data`) compiled for and run at Dijkstra (PV12), all others at
-      * van Rossem (PV11). The JIT generates code for one protocol version, so the version is chosen
-      * when the case is compiled.
+      * van Rossem (PV11). The JIT generates code for one protocol version and one Plutus Core
+      * version ([[evaluatedVersion]]), so both are chosen when the case is compiled.
       */
     override protected def check(name: String): Unit = test(name) {
         val outcome = parseScoped(readFile(s"$path/$name.uplc")) match
-            case None          => Outcome.ParseError
-            case Some(program) => run(program.term, vmFor(name))
+            case None => Outcome.ParseError
+            case Some(program) =>
+                run(program.term, evaluatedVersion(name, program.version), vmFor(name))
         assert(matches(name, outcome), s"$name: $outcome")
     }
 
@@ -55,7 +56,7 @@ class JitConformanceTest extends PlutusConformanceTest {
         info(s"$functionLike of ${discoveredCases.size} cases expect a function result")
     }
 
-    private def run(term: Term, vm: PlutusVM): Outcome = {
+    private def run(term: Term, plutusCoreVersion: (Int, Int, Int), vm: PlutusVM): Outcome = {
         // A compile failure is never an evaluation failure: a builtin the JIT cannot compile must
         // not pass the `evaluation failure` cases by accident.
         val compiled =
@@ -63,7 +64,8 @@ class JitConformanceTest extends PlutusConformanceTest {
                 nativestack.JIT.jitUplc(
                   term,
                   nativestack.NativeStackContext.DefaultMaxDepth,
-                  vm.protocolVersion
+                  vm.protocolVersion,
+                  plutusCoreVersion
                 )
             catch case NonFatal(e) => return Outcome.CompileError(e)
         val result = JitCekDiff.runJit(compiled, vm.machineParams)

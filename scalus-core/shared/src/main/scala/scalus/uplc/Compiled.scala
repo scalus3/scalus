@@ -119,9 +119,11 @@ final case class PlutusV1[A](
     def language: Language = Language.PlutusV1
 
     /** Creates a Plutus V1 program at the lowest UPLC version its term needs: 1.1.0 if it uses
-      * `constr`/`case`, else 1.0.0. See [[Program.minVersionFor]].
+      * `constr`/`case`, else 1.0.0, or 1.2.0 when compiled for protocol version 12 with a `case`.
+      * See `Program.minVersionFor`.
       */
-    protected def makeProgram(term: Term): Program = Program.plutusV1(term)
+    protected def makeProgram(term: Term): Program =
+        Program.plutusV1(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V1 script. */
     protected def makeScript(program: Program): Script.PlutusV1 = Script.PlutusV1(program)
@@ -243,9 +245,11 @@ final case class PlutusV2[A](
     def language: Language = Language.PlutusV2
 
     /** Creates a Plutus V2 program at the lowest UPLC version its term needs: 1.1.0 if it uses
-      * `constr`/`case`, else 1.0.0. See [[Program.minVersionFor]].
+      * `constr`/`case`, else 1.0.0, or 1.2.0 when compiled for protocol version 12 with a `case`.
+      * See `Program.minVersionFor`.
       */
-    protected def makeProgram(term: Term): Program = Program.plutusV2(term)
+    protected def makeProgram(term: Term): Program =
+        Program.plutusV2(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V2 script. */
     protected def makeScript(program: Program): Script.PlutusV2 = Script.PlutusV2(program)
@@ -371,8 +375,11 @@ final case class PlutusV3[A](
     /** Returns [[scalus.cardano.ledger.Language.PlutusV3]]. */
     def language: Language = Language.PlutusV3
 
-    /** Creates a Plutus V3 program with version (1, 1, 0). */
-    protected def makeProgram(term: Term): Program = Program.plutusV3(term)
+    /** Creates a Plutus V3 program: 1.2.0 if compiled for protocol version 12 with a `case`, else
+      * 1.1.0
+      */
+    protected def makeProgram(term: Term): Program =
+        Program.plutusV3(term, options.targetProtocolVersion)
 
     /** Creates a Plutus V3 script. */
     protected def makeScript(program: Program): Script.PlutusV3 = Script.PlutusV3(program)

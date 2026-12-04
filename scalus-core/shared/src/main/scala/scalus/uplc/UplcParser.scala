@@ -33,6 +33,14 @@ class UplcParser(initialVersion: (Int, Int, Int) = (1, 1, 0)):
     // - support nested block comments as in the Haskell parser
     // - con/constr/case/lam... expect a whitespaces0 but it must be whitespace, refactor
 
+    /** Whether the version of the program being parsed allows `constr` and `case`: 1.1.0 or later,
+      * so 2.0.0 too, as the Plutus parser compares versions
+      */
+    private def carriesConstrCase: Boolean = {
+        import scala.math.Ordering.Implicits.infixOrderingOps
+        version >= PlutusCoreVersion.v110
+    }
+
     val programVersion: P[(Int, Int, Int)] =
         lexeme((number <* P.char('.')) ~ (number <* P.char('.')) ~ number) map {
             case ((major, minor), patch) =>
@@ -54,7 +62,7 @@ class UplcParser(initialVersion: (Int, Int, Int) = (1, 1, 0)):
             inParens(symbol("constr") *> lexeme(word64) ~ self.rep0).map((tag, args) =>
                 Constr(tag, args)
             ) <* (P.defer0(
-              if 1 <= version._1 && 1 <= version._2 then P.unit
+              if carriesConstrCase then P.unit
               else P.failWith[Unit]("'constr' is not allowed before version 1.1.0")
             ))
         def caseTerm: P[Term] =
@@ -62,7 +70,7 @@ class UplcParser(initialVersion: (Int, Int, Int) = (1, 1, 0)):
                 Case(scrutinee, cases.toList)
             } <* (
               P.defer0(
-                if 1 <= version._1 && 1 <= version._2 then P.unit
+                if carriesConstrCase then P.unit
                 else P.failWith[Unit]("'case' is not allowed before version 1.1.0")
               )
             )

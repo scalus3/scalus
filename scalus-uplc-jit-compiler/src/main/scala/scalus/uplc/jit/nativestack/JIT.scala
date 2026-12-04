@@ -3,7 +3,7 @@ package scalus.uplc.jit.nativestack
 import scalus.cardano.ledger.MajorProtocolVersion
 import scalus.uplc.eval.*
 import scalus.uplc.jit.*
-import scalus.uplc.Term
+import scalus.uplc.{PlutusCoreVersion, Term}
 
 import scala.quoted.*
 
@@ -60,12 +60,23 @@ object JIT {
         pool: ConstantPool,
         maxDepth: Int,
         protocolVersion: MajorProtocolVersion
+    )(using Quotes): Expr[Array[UplcValue] => CompiledTerm] =
+        genCodeFromTerm(term, pool, maxDepth, protocolVersion, PlutusCoreVersion.latest)
+
+    /** [[genCodeFromTerm]] for a term of a program of `plutusCoreVersion` */
+    private[jit] def genCodeFromTerm(
+        term: Term,
+        pool: ConstantPool,
+        maxDepth: Int,
+        protocolVersion: MajorProtocolVersion,
+        plutusCoreVersion: (Int, Int, Int)
     )(using Quotes): Expr[Array[UplcValue] => CompiledTerm] = {
 
-        // compile time: the one decision that depends on the protocol version, made once per
-        // script with the rule of `PlutusVM` for the CEK machine (`caseOnDataEnabled`, after
-        // Plutus `defaultCaserBuiltinFor`): case on Data from Dijkstra (PV12) on.
-        val caseOnData = protocolVersion >= MajorProtocolVersion.dijkstraPV
+        // compile time: the one decision that depends on the versions, made once per script with
+        // the rule of `PlutusVM` for the CEK machine (`PlutusCoreVersion.casesOnData`, after
+        // Plutus `defaultCaserBuiltinFor`): case on Data from Dijkstra (PV12) on, in a program of
+        // Plutus Core 1.2.0.
+        val caseOnData = PlutusCoreVersion.casesOnData(plutusCoreVersion, protocolVersion)
 
         // Number of terms generated so far into the JVM method being generated. Each LamAbs and
         // Delay body is a method of its own; inlined let-bindings extend the current one.
@@ -323,13 +334,25 @@ object JIT {
       * throws [[StackThresholdException]]. Choose it for the stack of the threads that run it.
       *
       * `protocolVersion` must be 11 or 12 ([[SupportedProtocolVersions]]), else this throws
-      * `IllegalArgumentException`. Code for 11 rejects `case` on `Data`, code for 12 cases on it.
-      * Run the result with the machine parameters of a `PlutusVM` of the same version.
+      * `IllegalArgumentException`. Code for 11 rejects `case` on `Data`, code for 12 cases on it,
+      * as a term of a program of [[PlutusCoreVersion.latest]]. Run the result with the machine
+      * parameters of a `PlutusVM` of the same version.
       *
       * Safe to call from any thread: the staging compiles run one at a time on a dedicated thread
       * ([[StagingCompilerThread]]).
       */
-    def jitUplc(term: Term, maxDepth: Int, protocolVersion: MajorProtocolVersion): CompiledTerm = {
+    def jitUplc(term: Term, maxDepth: Int, protocolVersion: MajorProtocolVersion): CompiledTerm =
+        jitUplc(term, maxDepth, protocolVersion, PlutusCoreVersion.latest)
+
+    /** [[jitUplc]] for a term of a program of `plutusCoreVersion`: code for protocol version 12
+      * cases on `Data` only in a program of 1.2.0 ([[PlutusCoreVersion.casesOnData]]).
+      */
+    def jitUplc(
+        term: Term,
+        maxDepth: Int,
+        protocolVersion: MajorProtocolVersion,
+        plutusCoreVersion: (Int, Int, Int)
+    ): CompiledTerm = {
         require(
           SupportedProtocolVersions.contains(protocolVersion),
           s"the JIT implements protocol versions 11 and 12, not ${protocolVersion.version}"
@@ -338,7 +361,7 @@ object JIT {
         StagingCompilerThread.onThread {
             val pool = ConstantPool(term)
             ConstantPool.compile(term, pool)(
-              genCodeFromTerm(term, pool, maxDepth, protocolVersion)
+              genCodeFromTerm(term, pool, maxDepth, protocolVersion, plutusCoreVersion)
             )
         }
     }
