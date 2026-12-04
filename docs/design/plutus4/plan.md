@@ -61,27 +61,33 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
 
 - **Scope:**
   - 1.2.0 as a known version: the flat codec, the UPLC parser and `readPlutusFileContent`;
+  - the flat decoder keeps a version component too large for an `Int` instead of wrapping it
+    ([#419](https://github.com/scalus3/scalus/issues/419)): it reads `.toInt` of each `Natural`, so
+    `1.2^32.0` becomes `1.0.0`, and a program with `constr` behind it fails at deserialisation,
+    where Plutus accepts it. The issue links a fix with tests;
   - the Plutus Core versions available for each language and protocol version
-    (`plcVersionsIntroducedIn` in `PlutusLedgerApi/Common/Versions.hs`), checked before
-    evaluation, as in `mkTermToEvaluate`, a phase 2 failure. Scalus does not check them today, so
-    it also runs a 1.1.0 V1 script below protocol version 11;
+    (`plcVersionsIntroducedIn` in `PlutusLedgerApi/Common/Versions.hs`), checked before evaluation,
+    as in `mkTermToEvaluate`, a phase 2 failure
+    ([#425](https://github.com/scalus3/scalus/issues/425)). Scalus does not check them today, so it
+    also runs a 1.1.0 V1 script below protocol version 11;
   - case on Data gated on the protocol version and the program version, in `PlutusVM`
     (`caseOnDataEnabled`) and the JIT;
   - the compiler declares 1.2.0 when the lowering emits a case on Data, and only then:
     `Program.minVersionFor`, whose scaladoc says the version "gates exactly one thing",
     `Program.plutusV3`, and the V4 programs of step 8;
-  - tests: the conformance corpus is pinned to plutus 1.70.0.0, the version of the production
-    node, and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect
-    success. Plutus 1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark
-    the pinned ones as superseded; the pin itself follows the production node.
+  - tests: the conformance corpus is pinned to plutus 1.70.0.0, the version of the production node,
+    and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect success. Plutus
+    1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark the pinned ones as
+    superseded; the pin itself follows the production node.
 - **Depends on:** nothing. It changes what the evaluator accepts at protocol version 12, so do it
   before V4 scripts are evaluated (step 9).
 - **Done when:**
-  - at protocol version 12, a 1.2.0 program cases on Data, and a 1.1.0 program that does fails,
-    in the CEK machine and the JIT;
-  - a 1.2.0 program fails below protocol version 12, as do a 1.1.0 V1 or V2 program below 11;
-  - a program that Scalus compiles for protocol version 12 with a case on Data declares 1.2.0,
-    and round-trips through flat and a text envelope.
+  - at protocol version 12, a 1.2.0 program cases on Data, and a 1.1.0 program that does fails, in
+    the CEK machine and the JIT;
+  - a 1.2.0 program fails below protocol version 12, as do a 1.1.0 V1 or V2 program below 11 and a
+    program with an unknown version, such as `1.2^32.0`, which deserialises;
+  - a program that Scalus compiles for protocol version 12 with a case on Data declares 1.2.0, and
+    round-trips through flat and a text envelope.
 
 ### 0c. Plutus evaluator at protocol version 12
 
@@ -90,15 +96,21 @@ follow yet.
 
 - **Scope:**
   - the scope check before evaluation looks inside `constr` and `case` from protocol version 12
-    (plutus #7968, 1.72). `DeBruijn.checkScope` skips them at every version, after plutus issue
-    #7965;
+    ([plutus #7968](https://github.com/IntersectMBO/plutus/pull/7968), 1.72). `DeBruijn.checkScope`
+    skips them at every version, after [plutus
+    #7965](https://github.com/IntersectMBO/plutus/issues/7965);
   - builtin semantics variants F (V1, V2) and G (V3, V4) from protocol version 12 (plutus
     `cd50b6dff1`, 1.71), where Scalus uses D and E. F and G drop the integer bounds that D and E
     enforce (`ensurableInteger`); plutus master after 1.73 also drops the bytestring bounds
-    (`b0393e61e0`, #8059);
-  - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`,
-    `policies`, `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model
-    parameters. The plutus source still calls batch 7 "not yet approved for release";
+    (`b0393e61e0`, [plutus #8059](https://github.com/IntersectMBO/plutus/pull/8059));
+  - the index type of `constrData` in each variant: an `Integer` in A to C, a `Word64` in D to G (in
+    1.73; plutus master after 1.73 uses `Word64` in every variant, with no changelog yet). Scalus
+    has an `Integer` in every variant, and `Data.Constr` rejects a negative index. That is
+    [#421](https://github.com/scalus3/scalus/issues/421), which is also wrong at protocol version 11
+    today: fix it on its own first, with the fix the issue links, and let this step add F and G;
+  - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`, `policies`,
+    `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model parameters. The
+    plutus source still calls batch 7 "not yet approved for release";
   - the cost models of the Value builtins that 1.71 to 1.73 changed (`insertCoin`, `unionValue`,
     `scaleValue`, `unValueData`): find which protocol versions they apply to;
   - the bounds on the size of a constant's type (32) and on the fields of a `constr` (1024), which
@@ -106,9 +118,8 @@ follow yet.
     `PlutusScript.isWellFormed` does not check them yet.
 - **Depends on:** nothing; it shares the newer test corpus with 0b. Do it before V4 scripts are
   evaluated (step 9).
-- **Done when:** the conformance cases for these items, from plutus 1.73 or the version the
-  Dijkstra node uses, pass at protocol version 12, and the pinned corpus still passes at protocol
-  version 11.
+- **Done when:** the conformance cases for these items, from plutus 1.73 or the version the Dijkstra
+  node uses, pass at protocol version 12, and the pinned corpus still passes at protocol version 11.
 
 ## Milestone 1: key-hash and native-script guards
 
