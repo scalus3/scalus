@@ -87,6 +87,17 @@ class CardanoBuiltins(
             throw new BuiltinException(s"$name: shift amount out of Int64 range: $amount")
         else amount
 
+    /** Van Rossem (PV11) variants D/E unlift the `constrData` index as a `Word64`, so an index
+      * outside 0 to 2^64 - 1 fails evaluation. Pre-van-Rossem variants (A/B/C) take any Integer, a
+      * negative one included. Matches Plutus `ensurable`-gated `ConstrData` denotation.
+      */
+    private val Word64Max = (BigInt(1) << 64) - 1
+
+    private def requireWord64ConstrIndex(index: BigInt): BigInt =
+        if ensurable && (index.signum < 0 || index > Word64Max) then
+            throw new BuiltinException(s"constrData: index out of Word64 range: $index")
+        else index
+
     // bls12_381_G{1,2}_multiScalarMul rejects scalars outside a signed 4096-bit (512-byte) range.
     // Matches Plutus `msmScalarOutOfBounds` (PlutusCore.Crypto.BLS12_381.Bounds).
     private val MsmScalarUb = (BigInt(1) << 4095) - 1
@@ -570,7 +581,7 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: DefaultUni.List(DefaultUni.Data) ->: DefaultUni.Data,
           (_: Logger, args: Seq[CekValue]) =>
-              val i = args(0).asInteger
+              val i = requireWord64ConstrIndex(args(0).asInteger)
               val argsList = args(1).asList.map {
                   case Constant.Data(d) => d
                   case _ => throw new DeserializationError(DefaultFun.ConstrData, args(1))
