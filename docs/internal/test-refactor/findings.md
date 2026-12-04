@@ -1767,7 +1767,7 @@ the owner prefers, that it throws IllegalArgumentException on a duplicate input)
 only: skip auto indices already taken by explicit idx on the same tx hash, and require no duplicate
 inputs before `.toMap`.
 
-### F-72 programToPlutusFileContent writes a PlutusV4 script under the envelope type "PlutusScriptV3" (line 48, uncover – open
+### F-72 programToPlutusFileContent writes a PlutusV4 script under the envelope type "PlutusScriptV3" – fixed
 Cluster `testing`, report finding C12-4, verdict CONFIRMED.
 
 programToPlutusFileContent writes a PlutusV4 script under the envelope type "PlutusScriptV3" (line
@@ -1788,6 +1788,13 @@ verified, so the action needs an owner decision, as the finding says.
 Action: Decide the V4 envelope name (or make programToPlutusFileContent reject PlutusV4) and pin it with a
 UtilsTest case: programToPlutusFileContent(p, Language.PlutusV4) yields the decided type, and
 readPlutusFileContent accepts it.
+
+Resolution: cardano-api names the V4 envelope type `"PlutusScriptV4"` (`HasTextEnvelope (Script
+lang)` in `Cardano.Api.Plutus.Internal.Script`, added in `473d9a9`, still so at `970abf9`).
+`programToPlutusFileContent` writes it, and `readPlutusFileContent` accepts it.
+`TextEnvelopeTest` pins the round trip and the type name of each language. The reader still
+accepts only Plutus Core 1.0.0 and 1.1.0, so a V4 script at Plutus Core 1.2.0, the Plutus default
+since plutus `82db897376`, is not readable yet: step 0b of `docs/design/plutus4/plan.md`.
 
 ### F-73 `TxBuilder` cannot spend a datum-less PlutusV3 script UTxO – open
 Cluster `txbuilder.core`, report finding C20-1, verdict CONFIRMED.

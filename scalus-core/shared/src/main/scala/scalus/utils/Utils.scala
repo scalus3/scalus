@@ -41,15 +41,18 @@ object Utils:
         program: DeBruijnedProgram,
         plutusVersion: Language
     ): String =
-        val `type` = plutusVersion match
-            case PlutusV1 => "PlutusScriptV1"
-            case PlutusV2 => "PlutusScriptV2"
-            case PlutusV3 => "PlutusScriptV3"
-            case PlutusV4 => "PlutusScriptV3"
-        write(PlutusTextEnvelope(`type`, "", program.doubleCborHex))
+        write(PlutusTextEnvelope(envelopeType(plutusVersion), "", program.doubleCborHex))
 
-    private val supportedEnvelopeTypes: Set[String] =
-        Set("PlutusScriptV1", "PlutusScriptV2", "PlutusScriptV3")
+    /** The text envelope type of a script, as cardano-api names it (`HasTextEnvelope (Script lang)`
+      * in `Cardano.Api.Plutus.Internal.Script`)
+      */
+    private def envelopeType(plutusVersion: Language): String = plutusVersion match
+        case PlutusV1 => "PlutusScriptV1"
+        case PlutusV2 => "PlutusScriptV2"
+        case PlutusV3 => "PlutusScriptV3"
+        case PlutusV4 => "PlutusScriptV4"
+
+    private val supportedEnvelopeTypes: Set[String] = Language.values.map(envelopeType).toSet
 
     def readPlutusFileContent(content: String): Program =
         val envelope = read[PlutusTextEnvelope](content)
