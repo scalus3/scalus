@@ -99,6 +99,20 @@ class DataJsonTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitr
         )
     }
 
+    test("a constructor index outside 0 to 2^64 - 1 is rejected, as cardano-api rejects it") {
+        val max = (BigInt(1) << 64) - 1
+        assert(
+          Data.fromJson(s"""{"constructor":$max,"fields":[]}""") == Data.Constr(max, PList.Nil)
+        )
+        assertThrows[Exception](Data.fromJson("""{"constructor":-1,"fields":[]}"""))
+        assertThrows[Exception](Data.fromJson(s"""{"constructor":${max + 1},"fields":[]}"""))
+        assertThrows[Exception](
+          upickle.default.read[Data]("""{"constructor":-1,"fields":[]}""")(using
+            Data.DataReadWriter
+          )
+        )
+    }
+
     test("indented output") {
         assert(Data.toJson(Data.I(1), 2).contains("\n"))
     }

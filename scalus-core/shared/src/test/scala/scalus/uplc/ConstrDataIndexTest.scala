@@ -46,12 +46,21 @@ class ConstrDataIndexTest extends AnyFunSuite {
     private def word64Indexed(variant: BuiltinSemanticsVariant): Boolean =
         variant == BuiltinSemanticsVariant.D || variant == BuiltinSemanticsVariant.E
 
-    private def serialiseConstr(index: BigInt): Term =
+    private def serialiseConstr(index: BigInt): Term = {
         Program
             .parseUplc(
               s"(program 1.0.0 [ (builtin serialiseData) [ (builtin constrData) (con integer $index) (con (list data) [I 1]) ] ])"
             )
             .fold(e => fail(e), _.term)
+    }
+
+    /** The messages of `e` and of its causes */
+    private def messages(e: Throwable): List[String] =
+        Iterator
+            .iterate(e)(_.getCause)
+            .takeWhile(_ != null)
+            .map(t => String.valueOf(t.getMessage))
+            .toList
 
     test("each VM has the variant the test names") {
         for (variant, vm) <- vms do assert(vm.semanticVariant == variant)
@@ -70,6 +79,10 @@ class ConstrDataIndexTest extends AnyFunSuite {
                     )
                 case Result.Failure(e, _, _, _) =>
                     assert(expected.isEmpty, s"failed: $e")
+                    assert(
+                      messages(e).exists(_.contains("constrData: index out of Word64 range")),
+                      s"failed for another reason: $e"
+                    )
         }
 
     test("a Constr with a negative index is data, as in Plutus") {

@@ -20,7 +20,8 @@
   message. `checkByHand` is `verifyByHand`; `inconclusive` and `failure` of a statement are
   `verifyWithoutKeeping`.
 - `Data.Constr` accepts a negative index, as Plutus does, and no longer throws `AssertionError`
-  for one. Code that relied on that check must validate the index itself.
+  for one. Ledger data allows only 0 to 2^64 - 1: decoding CBOR or JSON rejects other indices, so
+  code that builds a datum or redeemer from an untrusted index must check it.
 
 ### Added
 
@@ -69,8 +70,12 @@
 
 - `constrData` follows the index type of Plutus in each builtin semantics variant (#421). Before
   protocol version 11 it takes any integer, so a script can build a negative index, where it failed.
-  From protocol version 11 it fails on an index outside 0 to 2^64 - 1, where it built the
-  constructor.
+  From protocol version 11 it fails on an index of 2^64 or more, where it built the constructor.
+  The optimizer no longer removes an unused `constrData`, `shiftByteString`, `rotateByteString` or
+  BLS12-381 `scalarMul`, which can fail from protocol version 11.
+- `Data.fromJson` and the upickle `Data` codec reject a constructor index outside 0 to 2^64 - 1,
+  as cardano-api does. The Cardano Client Lib `Interop` reads an index of 2^63 or more as its
+  value, where it saw a negative one, and `toPlutusData` rejects an index that CCL cannot hold.
 - The UPLC pretty printer escapes string constants like `uplc convert`: `"`, `\` and control
   characters no longer give text that parses back to another string or does not parse. The parser
   reads `\&` as no character and numeric escapes above U+FFFF as one code point.

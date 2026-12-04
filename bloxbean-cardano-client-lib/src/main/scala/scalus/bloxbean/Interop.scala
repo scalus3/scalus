@@ -156,7 +156,10 @@ object Interop {
             datum match
                 case c: ConstrPlutusData =>
                     val args = c.getData.getPlutusDataList.asScala.map(_.toScalusData).toList
-                    Data.Constr(c.getAlternative, prelude.List.from(args))
+                    // Bloxbean reads the unsigned 64-bit index of the tag-102 form with
+                    // `longValue()`, so an index of 2^63 or more arrives as a negative `long`
+                    val alternative = BigInt(java.lang.Long.toUnsignedString(c.getAlternative))
+                    Data.Constr(alternative, prelude.List.from(args))
                 case m: MapPlutusData =>
                     val entries = m.getMap.entrySet().iterator().asScala
                     val values = entries.map { e =>
@@ -178,6 +181,11 @@ object Interop {
     def toPlutusData(data: Data): PlutusData = {
         data match
             case Data.Constr(tag, args) =>
+                // Bloxbean holds the index as a `long` and writes a negative one with a wrong tag
+                require(
+                  tag.signum >= 0 && tag.isValidLong,
+                  s"A Constr index must be from 0 to 2^63 - 1 for Cardano Client Lib, got $tag"
+                )
                 val convertedArgs = ListPlutusData
                     .builder()
                     .plutusDataList(args.toScalaList.map(toPlutusData).asJava)

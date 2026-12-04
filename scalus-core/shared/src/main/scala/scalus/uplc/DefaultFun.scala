@@ -1421,6 +1421,10 @@ enum DefaultFun extends Enum[DefaultFun]:
       *   - Invalid inputs: `Bls12_381_G1_hashToGroup`, `Bls12_381_G2_hashToGroup`,
       *     `Bls12_381_G1_multiScalarMul`, `Bls12_381_G2_multiScalarMul`
       *   - Modular arithmetic: `ExpModInteger`
+      *   - Bounds of the van Rossem (PV11) semantics variants D and E: `ConstrData` (index outside
+      *     0 to 2^64 - 1), `ShiftByteString` and `RotateByteString` (amount outside Int64),
+      *     `Bls12_381_G1_scalarMul` and `Bls12_381_G2_scalarMul` (scalar outside 512 bytes). They
+      *     are total before PV11, but this table does not know the variant.
       *   - Value operations: `InsertCoin` (name/symbol length, quantity overflow), `UnionValue`,
       *     `ScaleValue` (amount overflow), `ValueContains` (negative amounts), `ValueData` (exceeds
       *     max size of 40000 entries), `UnValueData` (invalid Data structure)
@@ -1451,10 +1455,11 @@ enum DefaultFun extends Enum[DefaultFun]:
         case NullList | DropList => true
         // List operations - partial (empty list / type mismatch)
         case HeadList | TailList | MkCons => false
-        // Data constructors - total
-        case ConstrData | MapData | ListData | IData | BData => true
-        case EqualsData | SerialiseData                      => true
-        case MkPairData | MkNilData | MkNilPairData          => true
+        // Data constructors - total, but ConstrData from PV11 (index outside 0 to 2^64 - 1)
+        case MapData | ListData | IData | BData     => true
+        case ConstrData                             => false
+        case EqualsData | SerialiseData             => true
+        case MkPairData | MkNilData | MkNilPairData => true
         // Data destructors - partial (wrong Data variant)
         case UnConstrData | UnMapData | UnListData | UnIData | UnBData => false
         // Hash functions - total
@@ -1468,17 +1473,21 @@ enum DefaultFun extends Enum[DefaultFun]:
         case IntegerToByteString => false // negative integer or doesn't fit
         // Bitwise logical operations - total
         case AndByteString | OrByteString | XorByteString | ComplementByteString => true
-        case ShiftByteString | RotateByteString | CountSetBits | FindFirstSetBit => true
+        case CountSetBits | FindFirstSetBit                                      => true
+        // Bitwise shifts - partial from PV11 (amount outside Int64)
+        case ShiftByteString | RotateByteString => false
         // Bitwise operations - partial (index out of bounds)
         case ReadBit | WriteBits => false
         // Modular exponentiation - partial (modulus <= 0, non-invertible base)
         case ExpModInteger => false
         // BLS12-381 point operations - total
-        case Bls12_381_G1_add | Bls12_381_G1_neg | Bls12_381_G1_scalarMul         => true
+        case Bls12_381_G1_add | Bls12_381_G1_neg                                  => true
         case Bls12_381_G1_equal | Bls12_381_G1_compress                           => true
-        case Bls12_381_G2_add | Bls12_381_G2_neg | Bls12_381_G2_scalarMul         => true
+        case Bls12_381_G2_add | Bls12_381_G2_neg                                  => true
         case Bls12_381_G2_equal | Bls12_381_G2_compress                           => true
         case Bls12_381_millerLoop | Bls12_381_mulMlResult | Bls12_381_finalVerify => true
+        // BLS12-381 scalar multiplication - partial from PV11 (scalar outside 512 bytes)
+        case Bls12_381_G1_scalarMul | Bls12_381_G2_scalarMul => false
         // BLS12-381 operations - partial (invalid points / empty lists)
         case Bls12_381_G1_uncompress | Bls12_381_G2_uncompress         => false
         case Bls12_381_G1_hashToGroup | Bls12_381_G2_hashToGroup       => false
