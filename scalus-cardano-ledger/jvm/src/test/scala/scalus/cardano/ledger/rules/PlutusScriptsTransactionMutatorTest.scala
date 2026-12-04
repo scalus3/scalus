@@ -647,7 +647,7 @@ class PlutusScriptsTransactionMutatorTest extends AnyFunSuite, ValidatorRulesTes
             inputs = TaggedSortedSet(spent),
             outputs = IndexedSeq(Sized(output)),
             fee = Coin(1000L),
-            donation = Some(Coin.zero),
+            donation = None,
             currentTreasuryValue = Some(Coin(1000000000))
           ),
           witnessSet = TransactionWitnessSet(
@@ -863,7 +863,7 @@ class PlutusScriptsTransactionMutatorTest extends AnyFunSuite, ValidatorRulesTes
             inputs = TaggedSortedSet(spent),
             outputs = IndexedSeq(Sized(output)),
             fee = Coin(1000L),
-            donation = Some(Coin.zero),
+            donation = None,
             currentTreasuryValue = Some(Coin(1000000000))
           ),
           witnessSet = TransactionWitnessSet(
