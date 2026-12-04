@@ -150,7 +150,8 @@ object Data extends DataApi:
       * @param constr
       *   the constructor index, any integer, as in Plutus. Before protocol version 11 a script can
       *   build a negative index, or one of 2^64 or more, with `constrData`; from 11 `constrData`
-      *   takes only 0 to 2^64 - 1. Decoding CBOR rejects a negative index, as Plutus does.
+      *   takes only 0 to 2^64 - 1. Ledger data allows only 0 to 2^64 - 1: decoding CBOR or JSON
+      *   rejects any other index, as Plutus and cardano-api do.
       * @param args
       *   the constructor arguments as a list of Data values
       *

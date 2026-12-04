@@ -93,10 +93,11 @@ class CardanoBuiltins(
       */
     private val Word64Max = (BigInt(1) << 64) - 1
 
-    private def requireWord64ConstrIndex(index: BigInt): BigInt =
+    private def requireWord64ConstrIndex(index: BigInt): BigInt = {
         if ensurable && (index.signum < 0 || index > Word64Max) then
             throw new BuiltinException(s"constrData: index out of Word64 range: $index")
         else index
+    }
 
     // bls12_381_G{1,2}_multiScalarMul rejects scalars outside a signed 4096-bit (512-byte) range.
     // Matches Plutus `msmScalarOutOfBounds` (PlutusCore.Crypto.BLS12_381.Bounds).

@@ -80,8 +80,14 @@ private trait DataApi {
           },
           json =>
               if json.obj.get("constructor").isDefined then
+                  val constr = BigInt(json.obj("constructor").num.toLong)
+                  // as cardano-api's `ScriptDataConstructorOutOfRange`; a Long fits 2^64 - 1
+                  if constr.signum < 0 then
+                      throw new IllegalArgumentException(
+                        s"A constructor index must be from 0 to 2^64 - 1, got $constr"
+                      )
                   Data.Constr(
-                    BigInt(json.obj("constructor").num.toLong),
+                    constr,
                     PList.from(json.obj("fields").arr.map(f => read[Data](f)).toList)
                   )
               else if json.obj.get("map").isDefined then
@@ -700,10 +706,17 @@ private object DataJson {
             }
     }
 
+    /** The largest constructor index of ledger data: the index of the tag-102 form is a `Word64` */
+    private val MaxConstrIndex = (BigInt(1) << 64) - 1
+
     def toData(json: DataJson, in: JsonReader): Data =
         if json.constructor.isDefined then
+            val constr = json.constructor.get
+            // as cardano-api's `ScriptDataConstructorOutOfRange`
+            if constr.signum < 0 || constr > MaxConstrIndex then
+                in.decodeError(s"constructor index out of range 0 to 2^64 - 1: $constr")
             val fields = json.fields.getOrElse(Nil).map(toData(_, in))
-            Data.Constr(json.constructor.get, PList.from(fields))
+            Data.Constr(constr, PList.from(fields))
         else if json.map.isDefined then
             val entries = json.map.get.map(entry => toData(entry.k, in) -> toData(entry.v, in))
             Data.Map(PList.from(entries))

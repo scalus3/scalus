@@ -127,6 +127,9 @@ class TermAnalysisTest extends AnyFunSuite:
         assert(!(DivideInteger $ 10 $ 5).isPure)
         // QuotientInteger can fail
         assert(!(QuotientInteger $ 7 $ 2).isPure)
+        // from PV11 constrData fails on an index of 2^64, so the optimizer must keep it
+        val noFields = Const(Constant.List(DefaultUni.Data, Nil))
+        assert(!(ConstrData $ (BigInt(1) << 64) $ noFields).isPure)
     }
 
     test("Saturated total builtin with ill-typed constant arg is impure") {
@@ -426,26 +429,26 @@ class TermAnalysisTest extends AnyFunSuite:
     }
 
     test("Data constructors are total, destructors are partial") {
-        val totalDataCtors = List(ConstrData, MapData, ListData, IData, BData)
+        val totalDataCtors = List(MapData, ListData, IData, BData)
         totalDataCtors.foreach { bn =>
             assert(bn.isTotal, s"$bn should be total")
         }
+        // from PV11 constrData fails on an index outside 0 to 2^64 - 1
+        assert(!ConstrData.isTotal)
         val partialDataDtors = List(UnConstrData, UnMapData, UnListData, UnIData, UnBData)
         partialDataDtors.foreach { bn =>
             assert(!bn.isTotal, s"$bn should be partial")
         }
     }
 
-    test("BLS point operations are total, uncompress/hash/multiScalarMul are partial") {
+    test("BLS point operations are total, uncompress/hash/scalarMul/multiScalarMul are partial") {
         val totalBls = List(
           Bls12_381_G1_add,
           Bls12_381_G1_neg,
-          Bls12_381_G1_scalarMul,
           Bls12_381_G1_equal,
           Bls12_381_G1_compress,
           Bls12_381_G2_add,
           Bls12_381_G2_neg,
-          Bls12_381_G2_scalarMul,
           Bls12_381_G2_equal,
           Bls12_381_G2_compress,
           Bls12_381_millerLoop,
@@ -461,7 +464,10 @@ class TermAnalysisTest extends AnyFunSuite:
           Bls12_381_G1_hashToGroup,
           Bls12_381_G2_hashToGroup,
           Bls12_381_G1_multiScalarMul,
-          Bls12_381_G2_multiScalarMul
+          Bls12_381_G2_multiScalarMul,
+          // from PV11 the scalar must fit 512 bytes
+          Bls12_381_G1_scalarMul,
+          Bls12_381_G2_scalarMul
         )
         partialBls.foreach { bn =>
             assert(!bn.isTotal, s"$bn should be partial")
@@ -474,15 +480,14 @@ class TermAnalysisTest extends AnyFunSuite:
           OrByteString,
           XorByteString,
           ComplementByteString,
-          ShiftByteString,
-          RotateByteString,
           CountSetBits,
           FindFirstSetBit
         )
         totalBitwise.foreach { bn =>
             assert(bn.isTotal, s"$bn should be total")
         }
-        val partialBitwise = List(ReadBit, WriteBits)
+        // from PV11 the shift and rotation amounts must fit Int64
+        val partialBitwise = List(ReadBit, WriteBits, ShiftByteString, RotateByteString)
         partialBitwise.foreach { bn =>
             assert(!bn.isTotal, s"$bn should be partial")
         }
