@@ -87,6 +87,39 @@ class CardanoBuiltins(
             throw new BuiltinException(s"$name: shift amount out of Int64 range: $amount")
         else amount
 
+    /** Van Rossem (PV11) variants D/E unlift some integer arguments as Plutus `CInteger` and some
+      * bytestring arguments as `CByteString` (`PlutusCore.Default.Universe.Cardano`): an integer
+      * outside -2^262143 to 2^262143 - 1, or a bytestring longer than 65536 bytes, fails the
+      * builtin. Which arguments is the `ensurable` branch of `toBuiltinMeaning` in Plutus
+      * `PlutusCore/Default/Builtins.hs`: those of the integer arithmetic and comparisons (not
+      * `equalsInteger`) and of most bytestring builtins. Results are not checked. Pre-van-Rossem
+      * variants (A/B/C) take any integer and bytestring.
+      */
+    private val IntegerBoundBits = 262143
+
+    private val MaxBoundByteString = 65536
+
+    /** The integer argument `value` of `fun`, a `CInteger` in variants D and E */
+    private def cInteger(fun: DefaultFun, value: CekValue): BigInt = {
+        val i = value.asInteger
+        // -2^262143 and 2^262143 - 1 have bit length 262143, anything beyond has more
+        if ensurable && i.bitLength > IntegerBoundBits then
+            throw new BuiltinException(
+              s"$fun: an integer argument is outside -2^262143 to 2^262143 - 1"
+            )
+        i
+    }
+
+    /** The bytestring argument `value` of `fun`, a `CByteString` in variants D and E */
+    private def cByteString(fun: DefaultFun, value: CekValue): ByteString = {
+        val bs = value.asByteString
+        if ensurable && bs.size > MaxBoundByteString then
+            throw new BuiltinException(
+              s"$fun: a bytestring argument has ${bs.size} bytes, more than $MaxBoundByteString"
+            )
+        bs
+    }
+
     /** Van Rossem (PV11) variants D/E unlift the `constrData` index as a `Word64`, so an index
       * outside 0 to 2^64 - 1 fails evaluation. Pre-van-Rossem variants (A/B/C) take any Integer, a
       * negative one included. Matches Plutus `ensurable`-gated `ConstrData` denotation.
@@ -122,8 +155,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.AddInteger, args(0))
+              val b = cInteger(DefaultFun.AddInteger, args(1))
               VCon(asConstant(addInteger(a, b)))
           ,
           builtinCostModel.addInteger
@@ -133,8 +166,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.SubtractInteger, args(0))
+              val b = cInteger(DefaultFun.SubtractInteger, args(1))
               VCon(asConstant(subtractInteger(a, b)))
           ,
           builtinCostModel.subtractInteger
@@ -144,8 +177,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.MultiplyInteger, args(0))
+              val b = cInteger(DefaultFun.MultiplyInteger, args(1))
               VCon(asConstant(multiplyInteger(a, b)))
           ,
           builtinCostModel.multiplyInteger
@@ -155,8 +188,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.DivideInteger, args(0))
+              val b = cInteger(DefaultFun.DivideInteger, args(1))
               VCon(asConstant(divideInteger(a, b)))
           ,
           builtinCostModel.divideInteger
@@ -166,8 +199,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.QuotientInteger, args(0))
+              val b = cInteger(DefaultFun.QuotientInteger, args(1))
               VCon(asConstant(quotientInteger(a, b)))
           ,
           builtinCostModel.quotientInteger
@@ -177,8 +210,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.RemainderInteger, args(0))
+              val b = cInteger(DefaultFun.RemainderInteger, args(1))
               VCon(asConstant(remainderInteger(a, b)))
           ,
           builtinCostModel.remainderInteger
@@ -188,8 +221,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.ModInteger, args(0))
+              val b = cInteger(DefaultFun.ModInteger, args(1))
               VCon(asConstant(modInteger(a, b)))
           ,
           builtinCostModel.modInteger
@@ -210,8 +243,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asInteger
-              val bb = args(1).asInteger
+              val aa = cInteger(DefaultFun.LessThanEqualsInteger, args(0))
+              val bb = cInteger(DefaultFun.LessThanEqualsInteger, args(1))
               VCon(asConstant(lessThanEqualsInteger(aa, bb)))
           ,
           builtinCostModel.lessThanEqualsInteger
@@ -221,8 +254,8 @@ class CardanoBuiltins(
         mkMeaning(
           Integer ->: Integer ->: Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asInteger
-              val b = args(1).asInteger
+              val a = cInteger(DefaultFun.LessThanInteger, args(0))
+              val b = cInteger(DefaultFun.LessThanInteger, args(1))
               VCon(asConstant(lessThanInteger(a, b)))
           ,
           builtinCostModel.lessThanInteger
@@ -232,8 +265,8 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val a = args(0).asByteString
-              val b = args(1).asByteString
+              val a = cByteString(DefaultFun.AppendByteString, args(0))
+              val b = cByteString(DefaultFun.AppendByteString, args(1))
               VCon(asConstant(appendByteString(a, b)))
           ,
           builtinCostModel.appendByteString
@@ -243,8 +276,9 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.Integer ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val char = args(0).asInteger
-              val byteString = args(1).asByteString
+              // a `CInteger` in variant D, a `Word8` in E (checked below), any integer before
+              val char = cInteger(DefaultFun.ConsByteString, args(0))
+              val byteString = cByteString(DefaultFun.ConsByteString, args(1))
               val result = semanticVariant match
                   case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B |
                       BuiltinSemanticsVariant.D =>
@@ -265,7 +299,7 @@ class CardanoBuiltins(
           (_: Logger, args: Seq[CekValue]) =>
               val start = args(0).asInteger
               val n = args(1).asInteger
-              val bs = args(2).asByteString
+              val bs = cByteString(DefaultFun.SliceByteString, args(2))
               VCon(asConstant(sliceByteString(start, n, bs)))
           ,
           builtinCostModel.sliceByteString
@@ -275,7 +309,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.Integer ->: DefaultUni.Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.IndexByteString, args(0))
               val bb = args(1).asInteger
               VCon(asConstant(indexByteString(aa, bb)))
           ,
@@ -296,8 +330,8 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
-              val bb = args(1).asByteString
+              val aa = cByteString(DefaultFun.EqualsByteString, args(0))
+              val bb = cByteString(DefaultFun.EqualsByteString, args(1))
               VCon(asConstant(aa == bb))
           ,
           builtinCostModel.equalsByteString
@@ -307,8 +341,8 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
-              val bb = args(1).asByteString
+              val aa = cByteString(DefaultFun.LessThanByteString, args(0))
+              val bb = cByteString(DefaultFun.LessThanByteString, args(1))
               VCon(asConstant(lessThanByteString(aa, bb)))
           ,
           builtinCostModel.lessThanByteString
@@ -318,8 +352,8 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
-              val bb = args(1).asByteString
+              val aa = cByteString(DefaultFun.LessThanEqualsByteString, args(0))
+              val bb = cByteString(DefaultFun.LessThanEqualsByteString, args(1))
               VCon(asConstant(lessThanEqualsByteString(aa, bb)))
           ,
           builtinCostModel.lessThanEqualsByteString
@@ -329,7 +363,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.Sha2_256, args(0))
               VCon(asConstant(platformSpecific.sha2_256(aa)))
           ,
           builtinCostModel.sha2_256
@@ -339,7 +373,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.Sha3_256, args(0))
               VCon(asConstant(platformSpecific.sha3_256(aa)))
           ,
           builtinCostModel.sha3_256
@@ -349,7 +383,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.Blake2b_256, args(0))
               VCon(asConstant(platformSpecific.blake2b_256(aa)))
           ,
           builtinCostModel.blake2b_256
@@ -359,7 +393,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.Blake2b_224, args(0))
               VCon(asConstant(platformSpecific.blake2b_224(aa)))
           ,
           builtinCostModel.blake2b_224
@@ -370,7 +404,7 @@ class CardanoBuiltins(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.Bool,
           (_: Logger, args: Seq[CekValue]) =>
               val pk = args(0).asByteString
-              val msg = args(1).asByteString
+              val msg = cByteString(DefaultFun.VerifyEd25519Signature, args(1))
               val sig = args(2).asByteString
               VCon(asConstant(platformSpecific.verifyEd25519Signature(pk, msg, sig)))
           ,
@@ -394,7 +428,7 @@ class CardanoBuiltins(
           DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.Bool,
           (_: Logger, args: Seq[CekValue]) =>
               val pk = args(0).asByteString
-              val msg = args(1).asByteString
+              val msg = cByteString(DefaultFun.VerifySchnorrSecp256k1Signature, args(1))
               val sig = args(2).asByteString
               VCon(asConstant(platformSpecific.verifySchnorrSecp256k1Signature(pk, msg, sig)))
           ,
@@ -437,7 +471,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.String,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.DecodeUtf8, args(0))
               VCon(asConstant(decodeUtf8(aa)))
           ,
           builtinCostModel.decodeUtf8
@@ -784,7 +818,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asByteString
+              val aa = cByteString(DefaultFun.Keccak_256, args(0))
               VCon(asConstant(platformSpecific.keccak_256(aa)))
           ,
           builtinCostModel.keccak_256
@@ -872,7 +906,7 @@ class CardanoBuiltins(
     val Bls12_381_G1_hashToGroup: BuiltinRuntime = mkMeaning(
       DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.BLS12_381_G1_Element,
       (_: Logger, args: Seq[CekValue]) =>
-          val aa = args(0).asByteString
+          val aa = cByteString(DefaultFun.Bls12_381_G1_hashToGroup, args(0))
           val bb = args(1).asByteString
           VCon(Constant.BLS12_381_G1_Element(platformSpecific.bls12_381_G1_hashToGroup(aa, bb)))
       ,
@@ -961,7 +995,7 @@ class CardanoBuiltins(
     val Bls12_381_G2_hashToGroup: BuiltinRuntime = mkMeaning(
       DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.BLS12_381_G2_Element,
       (_: Logger, args: Seq[CekValue]) =>
-          val aa = args(0).asByteString
+          val aa = cByteString(DefaultFun.Bls12_381_G2_hashToGroup, args(0))
           val bb = args(1).asByteString
           VCon(Constant.BLS12_381_G2_Element(platformSpecific.bls12_381_G2_hashToGroup(aa, bb)))
       ,
@@ -1079,7 +1113,7 @@ class CardanoBuiltins(
           Bool ->: DefaultUni.ByteString ->: Integer,
           (_: Logger, args: Seq[CekValue]) =>
               val endianness = args(0).asBool
-              val input = args(1).asByteString
+              val input = cByteString(DefaultFun.ByteStringToInteger, args(1))
               VCon(asConstant(byteStringToInteger(endianness, input)))
           ,
           builtinCostModel.byteStringToInteger
@@ -1090,8 +1124,8 @@ class CardanoBuiltins(
           DefaultUni.Bool ->: DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
               val shouldPad = args(0).asBool
-              val lhs = args(1).asByteString
-              val rhs = args(2).asByteString
+              val lhs = cByteString(DefaultFun.AndByteString, args(1))
+              val rhs = cByteString(DefaultFun.AndByteString, args(2))
               VCon(asConstant(andByteString(shouldPad, lhs, rhs)))
           ,
           builtinCostModel.andByteString
@@ -1102,8 +1136,8 @@ class CardanoBuiltins(
           DefaultUni.Bool ->: DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
               val shouldPad = args(0).asBool
-              val lhs = args(1).asByteString
-              val rhs = args(2).asByteString
+              val lhs = cByteString(DefaultFun.OrByteString, args(1))
+              val rhs = cByteString(DefaultFun.OrByteString, args(2))
               VCon(asConstant(orByteString(shouldPad, lhs, rhs)))
           ,
           builtinCostModel.orByteString
@@ -1114,8 +1148,8 @@ class CardanoBuiltins(
           DefaultUni.Bool ->: DefaultUni.ByteString ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
               val shouldPad = args(0).asBool
-              val lhs = args(1).asByteString
-              val rhs = args(2).asByteString
+              val lhs = cByteString(DefaultFun.XorByteString, args(1))
+              val rhs = cByteString(DefaultFun.XorByteString, args(2))
               VCon(asConstant(xorByteString(shouldPad, lhs, rhs)))
           ,
           builtinCostModel.xorByteString
@@ -1125,7 +1159,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val byteString = args(0).asByteString
+              val byteString = cByteString(DefaultFun.ComplementByteString, args(0))
               VCon(asConstant(complementByteString(byteString)))
           ,
           builtinCostModel.complementByteString
@@ -1135,7 +1169,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.Integer ->: DefaultUni.Bool,
           (_: Logger, args: Seq[CekValue]) =>
-              val byteString = args(0).asByteString
+              val byteString = cByteString(DefaultFun.ReadBit, args(0))
               val index = args(1).asInteger
               VCon(asConstant(readBit(byteString, index)))
           ,
@@ -1196,7 +1230,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val byteString = args(0).asByteString
+              val byteString = cByteString(DefaultFun.CountSetBits, args(0))
               VCon(asConstant(countSetBits(byteString)))
           ,
           builtinCostModel.countSetBits
@@ -1206,7 +1240,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.Integer,
           (_: Logger, args: Seq[CekValue]) =>
-              val byteString = args(0).asByteString
+              val byteString = cByteString(DefaultFun.FindFirstSetBit, args(0))
               VCon(asConstant(findFirstSetBit(byteString)))
           ,
           builtinCostModel.findFirstSetBit
@@ -1216,7 +1250,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              val byteString = args(0).asByteString
+              val byteString = cByteString(DefaultFun.Ripemd_160, args(0))
               VCon(asConstant(platformSpecific.ripemd_160(byteString)))
           ,
           builtinCostModel.ripemd_160
