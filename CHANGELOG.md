@@ -89,6 +89,10 @@
 
 ### Fixed
 
+- From protocol version 11 (builtin semantics variants D and E), the integer arithmetic and
+  comparison builtins fail on an integer argument outside -2^262143 to 2^262143 - 1, and most
+  bytestring builtins on a bytestring argument of more than 65536 bytes, as in Plutus (`CInteger`,
+  `CByteString`). Scalus ran them, so a script could pass in Scalus and fail on chain.
 - At protocol version 12, a `case` on `Data` in a program of 1.1.0 fails, as in Plutus 1.71, where
   Scalus ran it.
 - The flat decoder keeps a program version component too large for an `Int` as `Int.MaxValue`,
