@@ -109,17 +109,21 @@ class PlutusCoreVersionTest extends AnyFunSuite {
         assert(Program.parseUplc("(program 1.0.0 (constr 0))").isLeft)
     }
 
-    test("a program compiled for protocol version 12 with a case declares 1.2.0") {
+    test("a program compiled for protocol version 12 declares 1.2.0, as Plinth does") {
         val withCase = casesOnData("1.1.0").term
         val withoutCase = program("(program 1.0.0 (con unit ()))").term
-        assert(Program.minVersionFor(withCase, pv12) == v120)
-        assert(Program.minVersionFor(withCase, pv11) == v110)
-        assert(Program.minVersionFor(withoutCase, pv12) == v100)
-        assert(Program.plutusV1(withCase, pv12).version == v120)
-        assert(Program.plutusV2(withoutCase, pv12).version == v100)
-        assert(Program.plutusV3(withCase, pv12).version == v120)
-        assert(Program.plutusV3(withoutCase, pv12).version == v110)
+        // from 12: 1.2.0 whatever the term holds
+        for term <- Seq(withCase, withoutCase) do
+            assert(Program.versionFor(term, pv12) == v120)
+            assert(Program.plutusV1(term, pv12).version == v120)
+            assert(Program.plutusV2(term, pv12).version == v120)
+            assert(Program.plutusV3(term, pv12).version == v120)
+        // below 12: the lowest version that can carry the term, and 1.1.0 for V3
+        assert(Program.versionFor(withCase, pv11) == v110)
+        assert(Program.versionFor(withoutCase, pv11) == v100)
+        assert(Program.plutusV2(withoutCase, pv11).version == v100)
         assert(Program.plutusV3(withCase, pv11).version == v110)
+        assert(Program.plutusV3(withoutCase, pv11).version == v110)
     }
 
     test("a program of 1.2.0 round-trips through flat and a text envelope") {
