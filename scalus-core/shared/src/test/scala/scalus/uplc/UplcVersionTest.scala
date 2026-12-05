@@ -41,9 +41,10 @@ object UplcVersionClosureFixture {
 }
 
 /** UPLC 1.1.0 (`constr`/`case`) became legal for PlutusV1/V2 at the van Rossem hard fork. Plutus
-  * rejects `constr`/`case` inside a 1.0.0 program at deserialization, so a PlutusV1/V2 program
-  * declares the lowest version its term needs ([[Program.minVersionFor]]), and a target below van
-  * Rossem must not emit those terms at all.
+  * rejects `constr`/`case` inside a 1.0.0 program at deserialization, so below protocol version 12
+  * a PlutusV1/V2 program declares the lowest version its term needs ([[Program.minVersionFor]]),
+  * and a target below van Rossem must not emit those terms at all. From protocol version 12 every
+  * program declares 1.2.0, as Plinth does (`Program.versionFor`).
   */
 class UplcVersionTest extends AnyFunSuite {
 
@@ -61,8 +62,9 @@ class UplcVersionTest extends AnyFunSuite {
     }
 
     test("a constr-free V1/V2 script keeps 1.0.0 even when compiled for van Rossem") {
-        // The version is a property of the term, not of the target: a script that needs nothing
-        // from UPLC 1.1.0 must not be made PV11-only, and its hash must not move. alwaysOk is the
+        // Below protocol version 12 the version is a property of the term, not of the target: a
+        // script that needs nothing from UPLC 1.1.0 must not be made PV11-only, and its hash must
+        // not move. alwaysOk is the
         // canonical example - a published constant that can never contain constr/case.
         val v1 = PlutusV1.alwaysOk.program
         val v2 = PlutusV2.alwaysOk.program
@@ -83,6 +85,24 @@ class UplcVersionTest extends AnyFunSuite {
 
         assert(vanRossem.program.version == (1, 1, 0))
         assert(atPlomin.program.version == (1, 0, 0))
+    }
+
+    test("V1, V2 and V3 compiled for Dijkstra declare 1.2.0, with or without case") {
+        val dijkstra = Options.release.copy(targetProtocolVersion = MajorProtocolVersion.dijkstraPV)
+        val v1 = PlutusV1.compile((d: Data) =>
+            (_: Data) => (_: Data) => UplcVersionFixture.check(d)
+        )(using dijkstra)
+        val v2 = PlutusV2.compile((d: Data) => (_: Data) => (_: Data) => ())(using dijkstra)
+        val v3 = PlutusV3.compile((d: Data) => ())(using dijkstra)
+        assert(!v2.program.term.usesConstrOrCase && !v3.program.term.usesConstrOrCase)
+        for program <- Seq(v1.program, v2.program, v3.program) do
+            assert(program.version == PlutusCoreVersion.v120, program)
+        // the same scripts compiled for van Rossem keep the lowest version their term needs
+        val v2AtVanRossem =
+            PlutusV2.compile((d: Data) => (_: Data) => (_: Data) => ())(using Options.release)
+        assert(v2AtVanRossem.program.version == PlutusCoreVersion.v100)
+        val v3AtVanRossem = PlutusV3.compile((d: Data) => ())(using Options.release)
+        assert(v3AtVanRossem.program.version == PlutusCoreVersion.v110)
     }
 
     test("V2 declares 1.1.0 at van Rossem and 1.0.0 at plomin") {

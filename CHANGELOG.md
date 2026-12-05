@@ -28,8 +28,9 @@
   protocol version 11, and one of 1.2.0 below 12. To run such a term anyway, use
   `evaluateDeBruijnedTerm`.
 - A script compiled for protocol version 12 or later declares Plutus Core 1.2.0, as the Plutus
-  compiler does, so it gets new bytes, a new script hash and a new address. Scripts compiled for
-  earlier protocol versions, the default, do not change.
+  compiler does, so it gets a new script hash and address, and runs only from protocol version 12.
+  Update pinned hashes of such scripts, and evaluate them on a VM of 12, for example by overriding
+  `plutusVM` in `ScalusTest`. Scripts compiled for earlier protocol versions do not change.
 
 ### Added
 
@@ -41,10 +42,10 @@
   of the program a term is from. Without one, a term is evaluated as one of the latest version.
   `UplcCompiler.compile(program)` compiles a program with its version, and its `evaluateScript`
   checks the version first, as `PlutusVM.evaluateScript` does.
-- `Program.versionFor`, and `Program.plutusV1`, `plutusV2` and `plutusV3` overloads, that take the
-  protocol version a term was compiled for, and `Options.loweringProtocolVersion`, the protocol
-  version `SIR.toUplc` lowers for. The testkit's `runScript` and `scriptV3` use it, so a term
-  compiled for protocol version 12 runs there as a program of 1.2.0.
+- `Program.versionFor` and `Program.plutusV1`, `plutusV2` and `plutusV3` overloads: the version
+  of a program of a term compiled for a protocol version.
+- `Options.loweringProtocolVersion`: the protocol version `SIR.toUplc` lowers for. The testkit's
+  `runScript` and `scriptV3` declare the program's version for it.
 - `scalus-plugin` is published for Scala 3.10.1. Scala 3.10.0 is not supported: its compiler
   crashes on some Scalus code (scala/scala3#27039).
 - `PositionalMerkleTree`: fixed-depth commitments by position with SSZ multiproofs, and on-chain
