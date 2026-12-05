@@ -196,7 +196,7 @@ object Program:
         DeBruijnedProgram.fromFlatEncoded(flatEncoded).toProgram
 
     /** The lowest UPLC version that can carry `term`: 1.1.0 if it uses `constr`/`case`, else 1.0.0.
-      * For a term compiled for protocol version 12 or later, see `versionFor`.
+      * The version a program of a term compiled for a protocol version declares is `versionFor`.
       *
       * The program version gates two things: whether `constr`/`case` are legal syntax (1.1.0), and
       * whether a `case` on `Data` evaluates (1.2.0, from protocol version 12). Builtins are gated
@@ -207,24 +207,38 @@ object Program:
       * (`plcVersionsIntroducedIn` in plutus-ledger-api, [[PlutusCoreVersion.availableIn]]).
       * Declaring 1.1.0 on a `constr`-free term would only make it unusable below protocol version
       * 11 and change its hash for nothing; declaring 1.0.0 on a term with `constr`/`case` is
-      * rejected by the Plutus decoder, and by [[ProgramFlatCodec.encodeFlat]].
+      * rejected by the Plutus decoder, and by [[ProgramFlatCodec.encodeFlat]]. From protocol
+      * version 12 the target decides instead, see `versionFor`.
       *
       * PlutusV3 always declares 1.1.0 or later: it had 1.1.0 from the day it was introduced.
       */
     def minVersionFor(term: Term): (Int, Int, Int) =
         if term.usesConstrOrCase then PlutusCoreVersion.v110 else PlutusCoreVersion.v100
 
-    /** The UPLC version a PlutusV1 or V2 program of `term`, compiled for `targetProtocolVersion`,
+    /** The UPLC version a `language` program of `term`, compiled for `targetProtocolVersion`,
       * declares.
       *
-      * From protocol version 12 it is 1.2.0, whatever the term holds, as the Plutus compiler
-      * (Plinth) declares 1.2.0 by default: the lowering emits `case` on `Data` there, which
-      * evaluates only in a program of 1.2.0. Such a program runs from protocol version 12, the
-      * target it was compiled for. Below 12 it is `minVersionFor(term)`.
+      * From protocol version 12 it is 1.2.0 for every language, whatever the term holds, as the
+      * Plutus compiler (Plinth) declares 1.2.0 by default. The lowering emits `case` on `Data`
+      * there, which evaluates only in a program of 1.2.0, and a `case` does not show whether it is
+      * on `Data`. Such a program runs from protocol version 12, the target it was compiled for, and
+      * its hash differs from the program of the same term compiled for an earlier target.
+      *
+      * Below 12 it is the lowest version that can carry the term (`minVersionFor`), and at least
+      * 1.1.0 for PlutusV3 and V4. Below protocol version 11 a PlutusV1/V2 term with `constr`/`case`
+      * has no version the ledger accepts; the lowering does not emit them there.
       */
-    def versionFor(term: Term, targetProtocolVersion: MajorProtocolVersion): (Int, Int, Int) =
+    def versionFor(
+        language: Language,
+        term: Term,
+        targetProtocolVersion: MajorProtocolVersion
+    ): (Int, Int, Int) = {
         if targetProtocolVersion >= MajorProtocolVersion.dijkstraPV then PlutusCoreVersion.v120
-        else minVersionFor(term)
+        else
+            language match
+                case Language.PlutusV1 | Language.PlutusV2 => minVersionFor(term)
+                case Language.PlutusV3 | Language.PlutusV4 => PlutusCoreVersion.v110
+    }
 
     /** Wraps `term` in a PlutusV1 program at the lowest version that can carry it, see
       * `minVersionFor`. For a term compiled for protocol version 12, use the overload that takes
@@ -235,7 +249,7 @@ object Program:
     /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV1 program, see `versionFor`
       */
     def plutusV1(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
-        Program(versionFor(term, targetProtocolVersion), term)
+        Program(versionFor(Language.PlutusV1, term, targetProtocolVersion), term)
 
     /** Wraps `term` in a PlutusV2 program at the lowest version that can carry it, see
       * `minVersionFor`. For a term compiled for protocol version 12, use the overload that takes
@@ -246,22 +260,17 @@ object Program:
     /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV2 program, see `versionFor`
       */
     def plutusV2(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
-        Program(versionFor(term, targetProtocolVersion), term)
+        Program(versionFor(Language.PlutusV2, term, targetProtocolVersion), term)
 
     /** Wraps `term` in a PlutusV3 program of 1.1.0. For a term compiled for protocol version 12,
       * use the overload that takes it.
       */
     def plutusV3(term: Term): Program = Program(PlutusCoreVersion.v110, term)
 
-    /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV3 program: 1.2.0 from
-      * protocol version 12, as the Plutus compiler declares it (see `versionFor`), else 1.1.0
+    /** Wraps `term`, compiled for `targetProtocolVersion`, in a PlutusV3 program, see `versionFor`
       */
-    def plutusV3(term: Term, targetProtocolVersion: MajorProtocolVersion): Program = {
-        val version =
-            if targetProtocolVersion >= MajorProtocolVersion.dijkstraPV then PlutusCoreVersion.v120
-            else PlutusCoreVersion.v110
-        Program(version, term)
-    }
+    def plutusV3(term: Term, targetProtocolVersion: MajorProtocolVersion): Program =
+        Program(versionFor(Language.PlutusV3, term, targetProtocolVersion), term)
 
     /** Parse UPLC program from string using the default version (1, 1, 0) */
     def parseUplc(s: String): Either[String, Program] = UplcParser().parseProgram(s)

@@ -113,14 +113,16 @@ class PlutusCoreVersionTest extends AnyFunSuite {
         val withCase = casesOnData("1.1.0").term
         val withoutCase = program("(program 1.0.0 (con unit ()))").term
         // from 12: 1.2.0 whatever the term holds
+        for term <- Seq(withCase, withoutCase); language <- Language.values do
+            assert(Program.versionFor(language, term, pv12) == v120)
         for term <- Seq(withCase, withoutCase) do
-            assert(Program.versionFor(term, pv12) == v120)
             assert(Program.plutusV1(term, pv12).version == v120)
             assert(Program.plutusV2(term, pv12).version == v120)
             assert(Program.plutusV3(term, pv12).version == v120)
         // below 12: the lowest version that can carry the term, and 1.1.0 for V3
-        assert(Program.versionFor(withCase, pv11) == v110)
-        assert(Program.versionFor(withoutCase, pv11) == v100)
+        assert(Program.versionFor(Language.PlutusV1, withCase, pv11) == v110)
+        assert(Program.versionFor(Language.PlutusV1, withoutCase, pv11) == v100)
+        assert(Program.versionFor(Language.PlutusV3, withoutCase, pv11) == v110)
         assert(Program.plutusV2(withoutCase, pv11).version == v100)
         assert(Program.plutusV3(withCase, pv11).version == v110)
         assert(Program.plutusV3(withoutCase, pv11).version == v110)

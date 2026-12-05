@@ -73,8 +73,8 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
   - case on Data gated on the protocol version and the program version, in `PlutusVM`
     (`caseOnDataEnabled`) and the JIT;
   - the compiler declares 1.2.0 for programs compiled for protocol version 12, as the Plutus
-    compiler (Plinth) does by default: `Program.minVersionFor`, whose scaladoc says the version
-    "gates exactly one thing", `Program.plutusV3`, and the V4 programs of step 8;
+    compiler (Plinth) does by default: `Program.versionFor`, `Program.plutusV1/V2/V3(term, pv)`,
+    `CompiledPlutus`, and the V4 programs of step 8;
   - tests: the conformance corpus is pinned to plutus 1.70.0.0, the version of the production node,
     and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect success. Plutus
     1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark the pinned ones as

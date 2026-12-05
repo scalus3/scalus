@@ -68,6 +68,10 @@ trait ScalusTest extends ArbitraryInstances, Assertions, BudgetPins {
         buildFails(expectedError)(buildTx)
 
     extension (self: SIR)
+        /** Runs the script compiled with `scalusOptions` on [[plutusVM]]. A script compiled for
+          * protocol version 12 or later is a program of Plutus Core 1.2.0, which runs only on a
+          * machine of 12: override [[plutusVM]] in such a suite.
+          */
         def runScript(using
             scalusOptions: Options = Options.default
         )(
