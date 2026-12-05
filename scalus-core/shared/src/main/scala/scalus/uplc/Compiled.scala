@@ -119,8 +119,8 @@ final case class PlutusV1[A](
     def language: Language = Language.PlutusV1
 
     /** Creates a Plutus V1 program at the lowest UPLC version its term needs: 1.1.0 if it uses
-      * `constr`/`case`, else 1.0.0, or 1.2.0 when compiled for protocol version 12 with a `case`.
-      * See `Program.minVersionFor`.
+      * `constr`/`case`, else 1.0.0. When compiled for protocol version 12 or later it is 1.2.0, as
+      * the Plutus compiler declares it. See `Program.versionFor`.
       */
     protected def makeProgram(term: Term): Program =
         Program.plutusV1(term, options.targetProtocolVersion)
@@ -245,8 +245,8 @@ final case class PlutusV2[A](
     def language: Language = Language.PlutusV2
 
     /** Creates a Plutus V2 program at the lowest UPLC version its term needs: 1.1.0 if it uses
-      * `constr`/`case`, else 1.0.0, or 1.2.0 when compiled for protocol version 12 with a `case`.
-      * See `Program.minVersionFor`.
+      * `constr`/`case`, else 1.0.0. When compiled for protocol version 12 or later it is 1.2.0, as
+      * the Plutus compiler declares it. See `Program.versionFor`.
       */
     protected def makeProgram(term: Term): Program =
         Program.plutusV2(term, options.targetProtocolVersion)
@@ -375,8 +375,8 @@ final case class PlutusV3[A](
     /** Returns [[scalus.cardano.ledger.Language.PlutusV3]]. */
     def language: Language = Language.PlutusV3
 
-    /** Creates a Plutus V3 program: 1.2.0 if compiled for protocol version 12 with a `case`, else
-      * 1.1.0
+    /** Creates a Plutus V3 program: 1.2.0 when compiled for protocol version 12 or later, as the
+      * Plutus compiler declares it, else 1.1.0. See `Program.versionFor`.
       */
     protected def makeProgram(term: Term): Program =
         Program.plutusV3(term, options.targetProtocolVersion)

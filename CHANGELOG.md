@@ -27,9 +27,9 @@
   declare at the protocol version, as Plutus does: a PlutusV1 or V2 script of 1.1.0 fails below
   protocol version 11, and one of 1.2.0 below 12. To run such a term anyway, use
   `evaluateDeBruijnedTerm`.
-- A script compiled for protocol version 12 or later that has a `case` declares Plutus Core
-  1.2.0, so it gets new bytes, a new script hash and a new address. Scripts compiled for earlier
-  protocol versions, the default, do not change.
+- A script compiled for protocol version 12 or later declares Plutus Core 1.2.0, as the Plutus
+  compiler does, so it gets new bytes, a new script hash and a new address. Scripts compiled for
+  earlier protocol versions, the default, do not change.
 
 ### Added
 
@@ -41,9 +41,9 @@
   of the program a term is from. Without one, a term is evaluated as one of the latest version.
   `UplcCompiler.compile(program)` compiles a program with its version, and its `evaluateScript`
   checks the version first, as `PlutusVM.evaluateScript` does.
-- `Program.minVersionFor`, `Program.plutusV1`, `plutusV2` and `plutusV3` overloads that take the
+- `Program.versionFor`, and `Program.plutusV1`, `plutusV2` and `plutusV3` overloads, that take the
   protocol version a term was compiled for, and `Options.loweringProtocolVersion`, the protocol
-  version the lowering compiles for. The testkit's `runScript` and `scriptV3` use it, so a term
+  version `SIR.toUplc` lowers for. The testkit's `runScript` and `scriptV3` use it, so a term
   compiled for protocol version 12 runs there as a program of 1.2.0.
 - `scalus-plugin` is published for Scala 3.10.1. Scala 3.10.0 is not supported: its compiler
   crashes on some Scalus code (scala/scala3#27039).

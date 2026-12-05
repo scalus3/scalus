@@ -72,9 +72,9 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
     also runs a 1.1.0 V1 script below protocol version 11;
   - case on Data gated on the protocol version and the program version, in `PlutusVM`
     (`caseOnDataEnabled`) and the JIT;
-  - the compiler declares 1.2.0 when the lowering emits a case on Data, and only then:
-    `Program.minVersionFor`, whose scaladoc says the version "gates exactly one thing",
-    `Program.plutusV3`, and the V4 programs of step 8;
+  - the compiler declares 1.2.0 for programs compiled for protocol version 12, as the Plutus
+    compiler (Plinth) does by default: `Program.minVersionFor`, whose scaladoc says the version
+    "gates exactly one thing", `Program.plutusV3`, and the V4 programs of step 8;
   - tests: the conformance corpus is pinned to plutus 1.70.0.0, the version of the production node,
     and its case-on-Data cases (`term/constant-case/data/`) declare 1.1.0 and expect success. Plutus
     1.71 changed them to 1.2.0. Run the 1.2.0 cases from 1.71 or later, and mark the pinned ones as
@@ -82,7 +82,8 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
 - **Decided:** the program-level evaluation (`evaluateScript` and the ledger) uses the version of
   the program. The term-level APIs, such as `PlutusVM.evaluateDeBruijnedTerm`, have overloads
   that take a version, and without one assume the latest, as the standalone Plutus tools do. The
-  JIT takes the version when it compiles.
+  JIT takes the version when it compiles. A program compiled for protocol version 12 declares
+  1.2.0 whatever it holds, as Plinth does: a `case` does not show whether it is on `Data`.
 - **Depends on:** nothing. It changes what the evaluator accepts at protocol version 12, so do it
   before V4 scripts are evaluated (step 9).
 - **Done when:**
@@ -90,8 +91,8 @@ programs whose lowering emits a case on Data, and reads only 1.0.0 and 1.1.0.
     the CEK machine and the JIT;
   - a 1.2.0 program fails below protocol version 12, as do a 1.1.0 V1 or V2 program below 11 and a
     program with an unknown version, such as `1.2^32.0`, which deserialises;
-  - a program that Scalus compiles for protocol version 12 with a case on Data declares 1.2.0, and
-    round-trips through flat and a text envelope.
+  - a program that Scalus compiles for protocol version 12 declares 1.2.0, and round-trips through
+    flat and a text envelope.
 
 ### 0c. Plutus evaluator at protocol version 12
 
