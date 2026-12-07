@@ -7,7 +7,7 @@ import scalus.compiler.compile
 import scalus.uplc.Term.asTerm
 import scalus.uplc.builtin.{platform, Builtins, Data}
 import scalus.uplc.eval.*
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Program, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, DefaultFun, PlutusCoreVersion, Program, Term}
 
 import scala.util.Try
 
@@ -268,6 +268,23 @@ class UplcCompilerTest extends AnyFunSuite {
     }
 
     private val dijkstra = PlutusVM.makePlutusV3VM(MajorProtocolVersion.dijkstraPV)
+
+    test("an integer over the bound of variant E: fails at PV11 and runs at PV12 (G), as the CEK") {
+        val over = Term.Const(Constant.Integer(BigInt(2).pow(262143)))
+        val add =
+            Term.Apply(Term.Apply(Term.Builtin(DefaultFun.AddInteger), over), BigInt(1).asTerm)
+        for (machine, protocolVersion, succeeds) <- List(
+              (vm, MajorProtocolVersion.vanRossemPV, false),
+              (dijkstra, MajorProtocolVersion.dijkstraPV, true)
+            )
+        do
+            val compiled = UplcCompiler.compile(add, MaxDepth, protocolVersion)
+            val expected = track(budget)((s, l) =>
+                machine.evaluateDeBruijnedTerm(DeBruijn.deBruijnTerm(add), s, l)
+            )
+            assert(expected.result.isSuccess == succeeds, expected)
+            assertSame(track(budget)((s, l) => compiled.evaluate(s, l)(using machine)), expected)
+    }
 
     /** Selects the branch of tag 1, which returns the fields: `(con (list data) [I 7])` at PV12. */
     private val dataCase = Term

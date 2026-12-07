@@ -717,6 +717,13 @@ object BuiltinCostModel {
         import scala.language.implicitConversions
         given Conversion[Long, CostingInteger] = CostingInteger(_)
 
+        // Variants F and G (protocol version 12) cost as D and E: plutus gives them the builtin
+        // cost models of D and E (`builtinCostModelVariantD`, `E` in `ExBudgetingDefaults`).
+        val costedAs = semvar match
+            case BuiltinSemanticsVariant.F => BuiltinSemanticsVariant.D
+            case BuiltinSemanticsVariant.G => BuiltinSemanticsVariant.E
+            case other                     => other
+
         val model = BuiltinCostModel(
           addInteger = DefaultCostingFun(
             cpu = TwoArguments.MaxSize(
@@ -746,7 +753,7 @@ object BuiltinCostModel {
               )
             )
           ),
-          multiplyInteger = (language, semvar) match {
+          multiplyInteger = (language, costedAs) match {
               case (Language.PlutusV1 | Language.PlutusV2, BuiltinSemanticsVariant.A) =>
                   DefaultCostingFun(
                     cpu = TwoArguments.AddedSizes(
@@ -799,7 +806,7 @@ object BuiltinCostModel {
                             )
                           )
                         )
-                        if semvar == BuiltinSemanticsVariant.D then
+                        if costedAs == BuiltinSemanticsVariant.D then
                             TwoArguments.AboveAndBelowDiagonal(cpuModel)
                         else TwoArguments.ConstAboveDiagonal(cpuModel)
                     },
@@ -828,7 +835,7 @@ object BuiltinCostModel {
                             )
                           )
                         )
-                        if semvar == BuiltinSemanticsVariant.E then
+                        if costedAs == BuiltinSemanticsVariant.E then
                             TwoArguments.AboveAndBelowDiagonal(cpuModel)
                         else TwoArguments.ConstAboveDiagonal(cpuModel)
                     },
@@ -913,7 +920,7 @@ object BuiltinCostModel {
                           slope = params.`remainderInteger-memory-arguments-slope`,
                           minimum = params.`remainderInteger-memory-arguments-minimum`
                         )
-                        if semvar == BuiltinSemanticsVariant.D then
+                        if costedAs == BuiltinSemanticsVariant.D then
                             TwoArguments.LinearInY2(memoryModel)
                         else TwoArguments.SubtractedSizes(memoryModel)
                     }
@@ -960,7 +967,7 @@ object BuiltinCostModel {
                             )
                           )
                         )
-                        if semvar == BuiltinSemanticsVariant.D then
+                        if costedAs == BuiltinSemanticsVariant.D then
                             TwoArguments.AboveAndBelowDiagonal(cpuModel)
                         else TwoArguments.ConstAboveDiagonal(cpuModel)
                     },
@@ -970,7 +977,7 @@ object BuiltinCostModel {
                           slope = params.`modInteger-memory-arguments-slope`,
                           minimum = params.`modInteger-memory-arguments-minimum`
                         )
-                        if semvar == BuiltinSemanticsVariant.D then
+                        if costedAs == BuiltinSemanticsVariant.D then
                             TwoArguments.LinearInY2(memoryModel)
                         else TwoArguments.SubtractedSizes(memoryModel)
                     }
@@ -992,7 +999,7 @@ object BuiltinCostModel {
                             )
                           )
                         )
-                        if semvar == BuiltinSemanticsVariant.E then
+                        if costedAs == BuiltinSemanticsVariant.E then
                             TwoArguments.AboveAndBelowDiagonal(cpuModel)
                         else TwoArguments.ConstAboveDiagonal(cpuModel)
                     },
@@ -1152,8 +1159,8 @@ object BuiltinCostModel {
                   intercept = params.`verifyEd25519Signature-cpu-arguments-intercept`,
                   slope = params.`verifyEd25519Signature-cpu-arguments-slope`
                 )
-                // variant A costs by the signature, B to E by the message
-                if semvar == BuiltinSemanticsVariant.A then ThreeArguments.LinearInZ(cpuModel)
+                // variant A costs by the signature, B to G by the message
+                if costedAs == BuiltinSemanticsVariant.A then ThreeArguments.LinearInZ(cpuModel)
                 else ThreeArguments.LinearInY(cpuModel)
             },
             memory = ThreeArguments.ConstantCost(

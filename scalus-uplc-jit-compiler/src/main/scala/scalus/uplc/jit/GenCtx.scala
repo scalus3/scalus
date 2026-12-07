@@ -1,6 +1,6 @@
 package scalus.uplc.jit
 
-import scalus.uplc.{Constant, NamedDeBruijn}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, NamedDeBruijn}
 import scalus.uplc.eval.*
 
 import scala.quoted.*
@@ -33,6 +33,10 @@ import scala.quoted.*
   *   the compile, with the rule of `PlutusVM` (`PlutusCoreVersion.casesOnData`), see
   *   `JIT.genCodeFromTerm`. It chooses which code `JIT.genCaseDispatch` generates; generated code
   *   never tests it.
+  * @param semanticVariant
+  *   a JIT-compile-time value: the builtin semantics variant of the machine the code is generated
+  *   for, E or G, from the protocol version of the compile ([[CekBridge.variantFor]]). The bridged
+  *   builtins run with the runtimes of this variant; generated code passes it as a constant.
   */
 final case class GenCtx(
     logger: Expr[Logger],
@@ -40,7 +44,8 @@ final case class GenCtx(
     params: Expr[MachineParams],
     consts: Expr[Array[UplcValue]],
     pool: ConstantPool,
-    caseOnData: Boolean
+    caseOnData: Boolean,
+    semanticVariant: BuiltinSemanticsVariant
 ) {
 
     /** Generates the code that gives the value of `(con c)`: `consts(3)`, a read of the constant

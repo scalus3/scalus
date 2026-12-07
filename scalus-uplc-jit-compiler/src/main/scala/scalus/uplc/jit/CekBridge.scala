@@ -1,5 +1,6 @@
 package scalus.uplc.jit
 
+import scalus.cardano.ledger.MajorProtocolVersion
 import scalus.uplc.builtin.platform
 import scalus.uplc.eval.*
 import scalus.uplc.{BuiltinRuntime, BuiltinSemanticsVariant, CardanoBuiltins, DefaultFun, Term}
@@ -9,7 +10,8 @@ import scala.collection.immutable.ArraySeq
 import scala.util.control.NonFatal
 
 /** Runs a monomorphic builtin with no hand-written JIT implementation through the CEK machine's own
-  * runtime: the `CardanoBuiltins` of builtin semantics variant E.
+  * runtime: the `CardanoBuiltins` of the builtin semantics variant of the script's protocol
+  * version, E at van Rossem (PV11) and G from Dijkstra (PV12) ([[variantFor]]).
   *
   * Each argument is wrapped as the CEK machine holds it: a constant in `CekValue.VCon`, with no
   * conversion by type ([[JitRuntime.toCekValue]]). Then the CEK costing function computes the cost
@@ -30,58 +32,100 @@ import scala.util.control.NonFatal
   */
 object CekBridge {
 
-    /** The variant-E runtimes of all builtins for one cost model, indexed by `DefaultFun.ordinal`.
+    /** The builtin semantics variant the JIT implements at `protocolVersion`: E at van Rossem
+      * (PV11), G from Dijkstra (PV12), the variant of PlutusV3 and V4 there
+      * (`BuiltinSemanticsVariant.fromProtocolAndPlutusVersion`). G is E without the bounds on
+      * integer arguments; no builtin with a [[BuiltinImpls]] method depends on them.
+      */
+    def variantFor(protocolVersion: MajorProtocolVersion): BuiltinSemanticsVariant =
+        if protocolVersion >= MajorProtocolVersion.dijkstraPV then BuiltinSemanticsVariant.G
+        else BuiltinSemanticsVariant.E
+
+    /** The runtimes of all builtins for one cost model and variant, indexed by
+      * `DefaultFun.ordinal`.
       */
     final class Runtimes private[CekBridge] (
         val params: MachineParams,
         val byOrdinal: Array[BuiltinRuntime]
     )
 
-    /** The runtimes used last: the fast path. One immutable entry in a volatile field. */
-    @volatile private var last: Runtimes | Null = null
-
-    /** All runtimes built, by cost model. Building `CardanoBuiltins` creates about 100 runtimes, so
-      * with only the one-entry `last`, two evaluations that alternate between two `MachineParams`
-      * (two VMs, or concurrent evaluations) would rebuild them on every bridged call. Keyed by the
-      * cost model, by value: equal cost models share runtimes. A program uses few cost models (one
-      * per protocol parameter set); if it uses more than [[MaxCached]], the map is cleared and
-      * refilled, so it cannot grow without bound.
-      */
-    private val byCostModel = ConcurrentHashMap[BuiltinCostModel, Runtimes]()
-
     private val MaxCached = 16
 
-    /** The variant-E runtimes for the cost model of `params`.
-      *
-      * The generated code calls it at every bridged call site, not once in a prologue: a prologue
-      * `val` would be captured by every lambda of the script and push large scripts over the
-      * class-size limit. So the common case must be cheap: a volatile read and a reference compare.
-      * A miss looks the cost model up by value, and builds the runtimes only for a cost model not
-      * seen before.
-      */
-    def builtinsFor(params: MachineParams): Runtimes = {
-        val l = last
-        if l != null && (l.params eq params) then l
-        else
-            val key = ParamsKey(params)
-            val known = byParams.get(key)
-            val runtimes =
-                if known != null then known
-                else
-                    // a new `params` object: the cost model by value, which hashes the whole model
-                    val costModel = params.builtinCostModel
-                    if byCostModel.size > MaxCached then byCostModel.clear()
-                    if byParams.size > MaxCached then byParams.clear()
-                    val shared = byCostModel.computeIfAbsent(costModel, cm => build(params, cm))
-                    // `shared` may hold other but equal params; keep these, so the next call is a hit
-                    val r =
-                        if shared.params eq params then shared
-                        else Runtimes(params, shared.byOrdinal)
-                    byParams.put(key, r)
-                    r
-            last = runtimes
-            runtimes
+    /** The runtimes of one variant, by cost model. */
+    private final class Cache(variant: BuiltinSemanticsVariant) {
+
+        /** The runtimes used last: the fast path. One immutable entry in a volatile field. */
+        @volatile private var last: Runtimes | Null = null
+
+        /** All runtimes built, by cost model. Building `CardanoBuiltins` creates about 100
+          * runtimes, so with only the one-entry `last`, two evaluations that alternate between two
+          * `MachineParams` (two VMs, or concurrent evaluations) would rebuild them on every bridged
+          * call. Keyed by the cost model, by value: equal cost models share runtimes. A program
+          * uses few cost models (one per protocol parameter set); if it uses more than
+          * [[MaxCached]], the map is cleared and refilled, so it cannot grow without bound.
+          */
+        private val byCostModel = ConcurrentHashMap[BuiltinCostModel, Runtimes]()
+
+        /** The runtimes by `MachineParams` object: alternating evaluations with two `MachineParams`
+          * miss `last` on every call, and a lookup by reference is cheaper than one by cost model.
+          */
+        private val byParams = ConcurrentHashMap[ParamsKey, Runtimes]()
+
+        def builtinsFor(params: MachineParams): Runtimes = {
+            val l = last
+            if l != null && (l.params eq params) then l
+            else
+                val key = ParamsKey(params)
+                val known = byParams.get(key)
+                val runtimes =
+                    if known != null then known
+                    else
+                        // a new `params` object: the cost model by value, which hashes the whole
+                        // model
+                        val costModel = params.builtinCostModel
+                        if byCostModel.size > MaxCached then byCostModel.clear()
+                        if byParams.size > MaxCached then byParams.clear()
+                        val shared =
+                            byCostModel.computeIfAbsent(costModel, cm => build(params, cm))
+                        // `shared` may hold other but equal params; keep these, so the next call
+                        // is a hit
+                        val r =
+                            if shared.params eq params then shared
+                            else Runtimes(params, shared.byOrdinal)
+                        byParams.put(key, r)
+                        r
+                last = runtimes
+                runtimes
+        }
+
+        private def build(params: MachineParams, costModel: BuiltinCostModel): Runtimes = {
+            val builtins = CardanoBuiltins(costModel, platform, variant)
+            Runtimes(params, DefaultFun.values.map(builtins.getBuiltinRuntime))
+        }
     }
+
+    private val variantE = Cache(BuiltinSemanticsVariant.E)
+    private val variantG = Cache(BuiltinSemanticsVariant.G)
+
+    /** The runtimes of `variant`, E or G, for the cost model of `params`.
+      *
+      * The generated code calls it at every bridged call site, with the variant of its protocol
+      * version as a constant, not once in a prologue: a prologue `val` would be captured by every
+      * lambda of the script and push large scripts over the class-size limit. So the common case
+      * must be cheap: a match on the variant, a volatile read and a reference compare. A miss looks
+      * the cost model up by value, and builds the runtimes only for a cost model not seen before.
+      *
+      * @throws IllegalArgumentException
+      *   for a variant other than E and G
+      */
+    def builtinsFor(params: MachineParams, variant: BuiltinSemanticsVariant): Runtimes =
+        variant match
+            case BuiltinSemanticsVariant.E => variantE.builtinsFor(params)
+            case BuiltinSemanticsVariant.G => variantG.builtinsFor(params)
+            case other =>
+                throw IllegalArgumentException(
+                  s"the JIT implements builtin semantics variants E and G, not $other"
+                )
 
     /** A `MachineParams` compared by reference: a lookup that does not hash the cost model. */
     private final class ParamsKey(val params: MachineParams) {
@@ -89,16 +133,6 @@ object CekBridge {
         override def equals(other: Any): Boolean = other match
             case k: ParamsKey => k.params eq params
             case _            => false
-    }
-
-    /** The runtimes by `MachineParams` object: alternating evaluations with two `MachineParams`
-      * miss `last` on every call, and a lookup by reference is cheaper than one by cost model.
-      */
-    private val byParams = ConcurrentHashMap[ParamsKey, Runtimes]()
-
-    private def build(params: MachineParams, costModel: BuiltinCostModel): Runtimes = {
-        val builtins = CardanoBuiltins(costModel, platform, BuiltinSemanticsVariant.E)
-        Runtimes(params, DefaultFun.values.map(builtins.getBuiltinRuntime))
     }
 
     /** Runs builtin number `ordinal` on the JIT values `args`, as `Cek.scala` `evalBuiltinApp`

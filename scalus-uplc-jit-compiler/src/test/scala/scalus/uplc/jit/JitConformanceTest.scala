@@ -8,9 +8,10 @@ import scala.util.control.NonFatal
 
 /** The Plutus conformance corpus, evaluated with the JIT instead of the CEK machine.
   *
-  * The corpus is generated under builtin semantics variant E (PlutusV3 at PV11, and at PV12 for the
-  * cases that case on `Data`), which is the scope of the JIT, and [[PlutusConformanceTest]] builds
-  * its machine parameters from the variant-E reference cost models. This class reuses its case
+  * The corpus is generated under builtin semantics variant E (PlutusV3 at PV11); the cases that
+  * case on `Data` run at PV12, under variant G, which differs from E only in integer bounds these
+  * cases do not reach. Both are the scope of the JIT, and [[PlutusConformanceTest]] builds its
+  * machine parameters from the variant-E reference cost models. This class reuses its case
   * discovery, file reading, machine parameters and machine per case ([[vmFor]]), and replaces only
   * [[check]]: the JIT compiles the term for the protocol version of that machine, runs it with its
   * machine parameters, and its result and budget are compared with the expectation files. Every
