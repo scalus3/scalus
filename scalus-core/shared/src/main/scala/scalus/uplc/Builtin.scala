@@ -132,6 +132,12 @@ class CardanoBuiltins(
         else index
     }
 
+    /** Van Rossem (PV11) variants D/E fail `writeBits` on an input of more than 4096 bytes
+      * (`Bitwise.maximumInputLength`), before they look at the indexes. Pre-van-Rossem variants
+      * (A/B/C) take any input. Matches Plutus `ensurable`-gated `WriteBits` denotation.
+      */
+    private val WriteBitsMaxInputLength = 4096
+
     // bls12_381_G{1,2}_multiScalarMul rejects scalars outside a signed 4096-bit (512-byte) range.
     // Matches Plutus `msmScalarOutOfBounds` (PlutusCore.Crypto.BLS12_381.Bounds).
     private val MsmScalarUb = (BigInt(1) << 4095) - 1
@@ -1188,6 +1194,11 @@ class CardanoBuiltins(
                   case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(1))
               }
               val bit = args(2).asBool
+              if ensurable && byteString.size > WriteBitsMaxInputLength then
+                  throw new BuiltinException(
+                    s"writeBits: input too long (maximum is $WriteBitsMaxInputLength bytes)\n" +
+                        s"Length: ${byteString.size}"
+                  )
               VCon(asConstant(writeBits(byteString, BuiltinList.from(indexes), bit)))
           ,
           builtinCostModel.writeBits

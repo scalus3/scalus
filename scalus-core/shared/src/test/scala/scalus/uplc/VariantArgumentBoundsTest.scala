@@ -9,7 +9,9 @@ import scalus.uplc.eval.{PlutusVM, Result}
 /** The argument bounds of the builtin semantics variants D and E (protocol version 11): Plutus
   * unlifts some integer arguments as `CInteger` and some bytestring arguments as `CByteString`
   * (`PlutusCore.Default.Universe.Cardano`), so an integer outside -2^262143 to 2^262143 - 1, or a
-  * bytestring longer than 65536 bytes, fails the builtin. Variants A to C take any.
+  * bytestring longer than 65536 bytes, fails the builtin. `writeBits` also fails on an input of
+  * more than 4096 bytes (`Bitwise.maximumInputLength`), before it looks at the indexes. Variants A
+  * to C take any.
   *
   * Each case has one argument just over its bound and valid other arguments. The expected outcome
   * is that of `uplc evaluate -S <variant>` of plutus 1.70.0.0, the version of the production node:
@@ -27,12 +29,21 @@ class VariantArgumentBoundsTest extends AnyFunSuite {
       "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
     )
     private val sig = ByteString.unsafeFromArray(new Array[Byte](64))
+    private val overWriteBitsInput = ByteString.unsafeFromArray(new Array[Byte](4097))
+    private val writeBitsBoundInput = ByteString.unsafeFromArray(new Array[Byte](4096))
 
     private def i(value: BigInt): Term = Term.Const(Constant.Integer(value))
     private def b(value: ByteString): Term = Term.Const(Constant.ByteString(value))
     private def bool(value: Boolean): Term = Term.Const(Constant.Bool(value))
     private def apply(fun: DefaultFun, args: Term*): Term =
         args.foldLeft(Term.Builtin(fun): Term)(Term.Apply(_, _))
+    private def writeBits(input: ByteString, indexes: BigInt*): Term =
+        apply(
+          WriteBits,
+          b(input),
+          Term.Const(Constant.List(DefaultUni.Integer, indexes.map(Constant.Integer(_)).toList)),
+          bool(true)
+        )
 
     /** Cases that fail in D and E: one argument over its bound */
     private val bounded: Seq[(String, Term)] = Seq(
@@ -81,7 +92,14 @@ class VariantArgumentBoundsTest extends AnyFunSuite {
       "addInteger at the lowest bound" -> apply(AddInteger, i(lowestInteger), i(1)),
       "appendByteString at the bound" -> apply(AppendByteString, b(boundBytes), b(empty)),
       "equalsInteger" -> apply(EqualsInteger, i(overInteger), i(1)),
-      "lengthOfByteString" -> apply(LengthOfByteString, b(overBytes))
+      "lengthOfByteString" -> apply(LengthOfByteString, b(overBytes)),
+      "writeBits at 4096 bytes" -> writeBits(writeBitsBoundInput, 0)
+    )
+
+    /** `writeBits` cases that fail in D and E: an input over 4096 bytes, with no index too */
+    private val writeBitsOverInput: Seq[(String, Term)] = Seq(
+      "with no index" -> writeBits(overWriteBitsInput),
+      "with an index" -> writeBits(overWriteBitsInput, 0)
     )
 
     private val vms: Seq[(BuiltinSemanticsVariant, PlutusVM)] = Seq(
@@ -118,6 +136,18 @@ class VariantArgumentBoundsTest extends AnyFunSuite {
                           m.contains("outside -2^262143 to 2^262143 - 1") ||
                               m.contains("more than 65536")
                       ),
+                      s"failed for another reason: $e"
+                    )
+        }
+
+    for (variant, vm) <- vms; (name, term) <- writeBitsOverInput do
+        test(s"writeBits over 4096 bytes $name in variant $variant") {
+            term.evaluateDebug(using vm) match
+                case _: Result.Success => assert(!bounds(variant), "expected the bound to fail it")
+                case Result.Failure(e, _, _, _) =>
+                    assert(bounds(variant), s"failed: $e")
+                    assert(
+                      messages(e).exists(_.contains("writeBits: input too long")),
                       s"failed for another reason: $e"
                     )
         }
