@@ -36,10 +36,13 @@
   compiler does, so it gets a new script hash and address, and runs only from protocol version 12.
   Update pinned hashes of such scripts, and evaluate them on a VM of 12, for example by overriding
   `plutusVM` in `ScalusTest`. Scripts compiled for earlier protocol versions do not change.
-- The UPLC optimizer keeps an unused call of a builtin that the target's variant bounds, such as
-  `addInteger` from protocol version 11, where it removed it. A script compiled for protocol
-  version 11 or 12 can get new bytes, so a new script hash and address, and can spend more: an
-  unused `x + 1` in `List.foreach` is now evaluated. Update the hashes and budgets that tests pin.
+- The UPLC optimizer keeps an unused call of a builtin that a variant the script can run under
+  bounds, such as `addInteger` (D, E), where it removed it. The ledger runs a script under the
+  variant of the current protocol version, so this covers scripts compiled for earlier protocol
+  versions too. A compiled script can get new bytes, so a new script hash and address, and can
+  spend more: an unused `x + 1` in `List.foreach` is now evaluated. Update the hashes and budgets
+  that tests pin. The one-argument `apply` of the optimizers, `Inliner` and `EtaReduce` count a
+  builtin total only if it is total in every variant; `apply(term, options)` uses the script's.
   `DefaultFun.isTotal` now means total in every variant; `BuiltinSemanticsVariant.isTotal` gives
   the totality in one.
 - `BuiltinSemanticsVariant` has two new cases, F and G, so a `match` on it that lists every case
@@ -49,7 +52,8 @@
 ### Added
 
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
-  `Options.builtinSemanticsVariant` the variant its builtins run under.
+  `Options.builtinSemanticsVariants` the variants it can run under. `V3Optimizer` takes its CSE,
+  CCE and regrouping settings from them too, so `PlutusV3.withOptions` changes them.
 - `BuiltinSemanticsVariant.isTotal(fun)` and `TermAnalysis.isPure(variant)`: totality and purity
   in one builtin semantics variant.
 - Plutus Core 1.2.0 (plutus 1.71): a `case` on `Data` evaluates only in a program of 1.2.0 at

@@ -1440,8 +1440,9 @@ enum DefaultFun extends Enum[DefaultFun]:
       *     max size of 40000 entries), `UnValueData` (invalid Data structure)
       *   - Side effect: `Trace` (logging must not be eliminated)
       */
-    def isTotal: Boolean =
+    def isTotal: Boolean = {
         totalForAnyArgumentSize && !hasBoundedIntegerArgument && !hasBoundedByteStringArgument
+    }
 
     /** Whether an integer argument of this builtin is a `CInteger` in the variants that bound them,
       * as `CardanoBuiltins.cInteger` reads it.

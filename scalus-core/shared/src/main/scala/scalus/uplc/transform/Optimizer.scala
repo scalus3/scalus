@@ -60,9 +60,10 @@ trait Optimizer {
       *
       * Whether a rewrite keeps the semantics can depend on the machine the script runs on: a
       * builtin application that one builtin semantics variant runs on any argument can fail in
-      * another (see `BuiltinSemanticsVariant.isTotal`). An optimizer with such rewrites overrides
-      * this method and takes the variant from `options.builtinSemanticsVariant`; the default
-      * ignores the options.
+      * another (see `BuiltinSemanticsVariant.isTotal`). The ledger runs a script under the variant
+      * of the current protocol version, so under that of its protocol version and every later one:
+      * `options.builtinSemanticsVariants`. An optimizer with such rewrites overrides this method
+      * and keeps a rewrite only if it holds in each of them; the default ignores the options.
       *
       * @param term
       *   The UPLC term to optimize

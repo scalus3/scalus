@@ -182,30 +182,39 @@ class InlinerTest extends AnyFunSuite {
         assert(Inliner(term) == expected)
     }
 
-    test("an unused builtin application is dead code only in the variants where it is total") {
+    test("an unused builtin application is dead code only where it is total in every variant") {
         // (λx. (λy. ()) [addInteger x 1]): D and E bound the integer arguments, so there the
         // application can fail and must stay; in C and G it cannot, so it goes
+        import BuiltinSemanticsVariant.*
         val unit = Const(Constant.Unit)
         val term = λ("x")(λ("y")(unit) $ (AddInteger $ vr"x" $ 1))
         val removed = λ("x")(unit)
-        def inlineIn(variant: Option[BuiltinSemanticsVariant]) =
-            new Inliner(new scalus.uplc.eval.Log(), variant).apply(term)
-        assert(inlineIn(Some(BuiltinSemanticsVariant.C)) == removed)
-        assert(inlineIn(Some(BuiltinSemanticsVariant.G)) == removed)
-        assert(inlineIn(Some(BuiltinSemanticsVariant.E)) == term)
-        assert(inlineIn(None) == term) // without a variant, as in the strictest one
-        // the optimizers take the variant from the options of the script
+        def inlineIn(variants: Option[Set[BuiltinSemanticsVariant]]) =
+            new Inliner(new scalus.uplc.eval.Log(), variants).apply(term)
+        assert(inlineIn(Some(Set(C))) == removed)
+        assert(inlineIn(Some(Set(G))) == removed)
+        assert(inlineIn(Some(Set(E))) == term)
+        assert(inlineIn(Some(Set(C, E, G))) == term) // total in C and G, not in E
+        assert(inlineIn(None) == term) // without variants, as in every one
+        // the optimizers take the variants from the options of the script: those of its protocol
+        // version and of every later one, as the ledger runs it under the current one
         import scalus.cardano.ledger.{Language, MajorProtocolVersion}
         def options(protocolVersion: MajorProtocolVersion) = scalus.compiler.Options(
           targetLanguage = Language.PlutusV3,
           targetProtocolVersion = protocolVersion
         )
-        assert(new Inliner().apply(term, options(MajorProtocolVersion.plominPV)) == removed)
-        assert(new Inliner().apply(term, options(MajorProtocolVersion.vanRossemPV)) == term)
+        val pv10 = options(MajorProtocolVersion.plominPV) // C, and then E and G
+        val pv11 = options(MajorProtocolVersion.vanRossemPV) // E and G
+        val pv12 = options(MajorProtocolVersion.dijkstraPV) // G
+        assert(new Inliner().apply(term, pv10) == term)
+        assert(new Inliner().apply(term, pv11) == term)
+        assert(new Inliner().apply(term, pv12) == removed)
+        // variants given to the constructor win over the options
+        assert(new Inliner(new scalus.uplc.eval.Log(), Some(Set(C))).apply(term, pv11) == removed)
         def adds(t: Term) = t.toString.contains("AddInteger")
-        assert(!adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.plominPV))))
-        assert(adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.vanRossemPV))))
-        assert(!adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.dijkstraPV))))
+        assert(adds(new V3Optimizer().apply(term, pv10)))
+        assert(adds(new V3Optimizer().apply(term, pv11)))
+        assert(!adds(new V3Optimizer().apply(term, pv12)))
     }
 
     test("should not eliminate Force of builtin as dead code") {

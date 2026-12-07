@@ -47,6 +47,10 @@ import scalus.uplc.{BuiltinSemanticsVariant, NamedDeBruijn, Term}
   *
   * @param logger
   *   Logger for tracking inlining operations (defaults to new Log())
+  * @param variants
+  *   the builtin semantics variants the term can run under: a builtin counts as total only if it is
+  *   total in each of them. `None` takes them from the options of `apply(term, options)`, and
+  *   without options counts a builtin total only if it is total in every variant.
   *
   * @see
   *   [[TermAnalysis.isPure]] for purity analysis used in dead code elimination
@@ -55,11 +59,14 @@ import scalus.uplc.{BuiltinSemanticsVariant, NamedDeBruijn, Term}
   */
 class Inliner(
     logger: Logger = new Log(),
-    variant: Option[BuiltinSemanticsVariant] = None
+    variants: Option[Set[BuiltinSemanticsVariant]] = None
 ) extends Optimizer:
 
-    /** Kept so the pre-`variant` one-argument constructor stays binary-compatible. */
+    /** Kept so the pre-`variants` one-argument constructor stays binary-compatible. */
     def this(logger: Logger) = this(logger, None)
+
+    /** The variants whose totality of builtins dead code elimination uses; empty for every one */
+    private val totalIn: Set[BuiltinSemanticsVariant] = variants.getOrElse(Set.empty)
 
     private var sizeOf = CommonSubexpressionElimination.cachedTermBits()
 
@@ -75,11 +82,13 @@ class Inliner(
             freeVarsCache = new FreeVarsCache()
     }
 
-    /** Inlines with the totality of builtins in `options.builtinSemanticsVariant`: dead code
-      * elimination keeps an unused builtin application that can fail on that machine.
+    /** Inlines with the totality of builtins in the variants given to the constructor, or else in
+      * `options.builtinSemanticsVariants`: dead code elimination keeps an unused builtin
+      * application that can fail under one of them.
       */
     override def apply(term: Term, options: Options): Term =
-        new Inliner(logger, options.builtinSemanticsVariant).apply(term)
+        if variants.isDefined then apply(term)
+        else new Inliner(logger, Some(options.builtinSemanticsVariants)).apply(term)
 
     def logs: Seq[String] = logger.getLogs.toSeq
 
@@ -266,13 +275,13 @@ class Inliner(
                     // function spine. Finish deferred values and reprice any removed uses.
                     val finalBody =
                         if deferLambdaBody && !(initialOcc == OccurrenceInfo.Zero && inlinedArg
-                                .isPureIn(variant)) &&
+                                .isPureIn(totalIn)) &&
                             !shouldInline(inlinedArg, initialOcc)
                         then finishDeferred(body, bodyConstants)
                         else body
                     val occInfo =
                         if finalBody eq body then initialOcc else analyzeOccurrence(finalBody, name)
-                    if occInfo == OccurrenceInfo.Zero && inlinedArg.isPureIn(variant) then
+                    if occInfo == OccurrenceInfo.Zero && inlinedArg.isPureIn(totalIn) then
                         logger.log(s"Eliminating dead code: $name")
                         finalBody
                     else if shouldInline(inlinedArg, occInfo) then

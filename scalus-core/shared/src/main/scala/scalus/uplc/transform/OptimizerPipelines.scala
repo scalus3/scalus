@@ -16,22 +16,25 @@ class V1V2Optimizer extends Optimizer {
     @volatile private var lastLogs: Seq[String] = Vector.empty
 
     /** Optimizes with a builtin counted as total only if it is total in every variant. */
-    def apply(term: Term): Term = optimize(term, None)
+    def apply(term: Term): Term = optimize(term, Set.empty)
 
-    /** Optimizes with the totality of builtins in `options.builtinSemanticsVariant`. */
+    /** Optimizes with a builtin counted as total only if it is total in each of
+      * `options.builtinSemanticsVariants`, the variants the script can run under.
+      */
     override def apply(term: Term, options: Options): Term =
-        optimize(term, options.builtinSemanticsVariant)
+        optimize(term, options.builtinSemanticsVariants)
 
-    private def optimize(term: Term, variant: Option[BuiltinSemanticsVariant]): Term = {
+    /** `variants` empty for every variant */
+    private def optimize(term: Term, variants: Set[BuiltinSemanticsVariant]): Term = {
         val logger = Log()
-        try run(term, logger, variant)
+        try run(term, logger, variants)
         finally lastLogs = logger.getLogs.toVector
     }
 
-    private def run(term: Term, logger: Log, variant: Option[BuiltinSemanticsVariant]): Term = {
+    private def run(term: Term, logger: Log, variants: Set[BuiltinSemanticsVariant]): Term = {
         val builtinsExtractor = new ForcedBuiltinsExtractor(logger)
-        val inliner = new Inliner(logger, variant)
-        val etaReduce = new EtaReduce(logger, variant)
+        val inliner = new Inliner(logger, Some(variants))
+        val etaReduce = new EtaReduce(logger, Some(variants))
         val strictIf = new StrictIf(logger)
 
         // Run eta-reduce/inline passes 3 times to handle patterns created by inlining
@@ -63,25 +66,53 @@ class V3Optimizer(
 
     @volatile private var lastLogs: Seq[String] = Vector.empty
 
-    /** Optimizes with a builtin counted as total only if it is total in every variant. */
-    def apply(term: Term): Term = optimize(term, None)
+    /** Optimizes with the settings of the constructor, and with a builtin counted as total only if
+      * it is total in every variant.
+      */
+    def apply(term: Term): Term =
+        optimize(term, Set.empty, cseIterations, cceEnabled, letChainRegroup)
 
-    /** Optimizes with the totality of builtins in `options.builtinSemanticsVariant`. */
+    /** Optimizes with the settings of `options` (`cseIterations`, `cceEnabled`, `letChainRegroup`),
+      * not those of the constructor, and with a builtin counted as total only if it is total in
+      * each of `options.builtinSemanticsVariants`, the variants the script can run under. So a
+      * script whose options change after it was compiled (`PlutusV3.withOptions`) is optimized as
+      * they say.
+      */
     override def apply(term: Term, options: Options): Term =
-        optimize(term, options.builtinSemanticsVariant)
+        optimize(
+          term,
+          options.builtinSemanticsVariants,
+          options.cseIterations,
+          options.cceEnabled,
+          options.letChainRegroup
+        )
 
-    private def optimize(term: Term, variant: Option[BuiltinSemanticsVariant]): Term = {
+    /** `variants` empty for every variant */
+    private def optimize(
+        term: Term,
+        variants: Set[BuiltinSemanticsVariant],
+        cseIterations: Int,
+        cceEnabled: Boolean,
+        letChainRegroup: Boolean
+    ): Term = {
         val logger = Log()
-        try run(term, logger, variant)
+        try run(term, logger, variants, cseIterations, cceEnabled, letChainRegroup)
         finally lastLogs = logger.getLogs.toVector
     }
 
-    private def run(term: Term, logger: Log, variant: Option[BuiltinSemanticsVariant]): Term = {
+    private def run(
+        term: Term,
+        logger: Log,
+        variants: Set[BuiltinSemanticsVariant],
+        cseIterations: Int,
+        cceEnabled: Boolean,
+        letChainRegroup: Boolean
+    ): Term = {
         val caseConstr = new CaseConstrApply(logger)
         val regrouper = new LetChainRegroup(logger)
         val builtinsExtractor = new ForcedBuiltinsExtractor(logger)
-        val inliner = new Inliner(logger, variant)
-        val etaReduce = new EtaReduce(logger, variant)
+        val inliner = new Inliner(logger, Some(variants))
+        val etaReduce = new EtaReduce(logger, Some(variants))
         val strictIf = new StrictIf(logger)
         val cse = new CommonSubexpressionElimination(logger)
         val cce = new CommonContextExtraction(logger)
