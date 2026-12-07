@@ -1402,7 +1402,9 @@ enum DefaultFun extends Enum[DefaultFun]:
       */
     case ScaleValue
 
-    /** Whether this builtin is total, i.e. guaranteed to succeed for all well-typed inputs.
+    /** Whether this builtin is total in every builtin semantics variant, i.e. guaranteed to succeed
+      * for all well-typed inputs whatever the variant. `BuiltinSemanticsVariant.isTotal` gives the
+      * totality in one variant; use this where the variant is not known.
       *
       * Total builtins never throw [[scalus.uplc.eval.BuiltinException]] regardless of argument
       * values. This is used by [[scalus.uplc.transform.TermAnalysis.isPure]] to treat saturated
@@ -1421,22 +1423,60 @@ enum DefaultFun extends Enum[DefaultFun]:
       *   - Invalid inputs: `Bls12_381_G1_hashToGroup`, `Bls12_381_G2_hashToGroup`,
       *     `Bls12_381_G1_multiScalarMul`, `Bls12_381_G2_multiScalarMul`
       *   - Modular arithmetic: `ExpModInteger`
-      *   - Bounds of the van Rossem (PV11) semantics variants D and E: `ConstrData` (index outside
-      *     0 to 2^64 - 1), `ShiftByteString` and `RotateByteString` (amount outside Int64),
+      *   - Argument bounds, in the variants that have them: an integer outside -2^262143 to
+      *     2^262143 - 1 in D and E (`AddInteger`, `SubtractInteger`, `MultiplyInteger`,
+      *     `LessThanInteger`, `LessThanEqualsInteger`), and a bytestring of more than 65536 bytes
+      *     in D to G (`AppendByteString`, `SliceByteString`, the bytestring comparisons, the
+      *     hashes, `ByteStringToInteger`, the bitwise logical operations, `CountSetBits`,
+      *     `FindFirstSetBit`), as `CardanoBuiltins` checks them (Plutus `CInteger`, `CByteString`).
+      *     They are total in the other variants.
+      *   - The other forms of the variants D to G: `ConstrData` (index outside 0 to 2^64 - 1),
+      *     `ShiftByteString` and `RotateByteString` (amount outside Int64),
       *     `Bls12_381_G1_scalarMul` and `Bls12_381_G2_scalarMul` (scalar outside 512 bytes). They
-      *     are total before PV11, but this table does not know the variant.
+      *     are total in A to C, but count as partial in every variant, as they did before the
+      *     totality knew the variant, so the optimization for those variants did not change.
       *   - Value operations: `InsertCoin` (name/symbol length, quantity overflow), `UnionValue`,
       *     `ScaleValue` (amount overflow), `ValueContains` (negative amounts), `ValueData` (exceeds
       *     max size of 40000 entries), `UnValueData` (invalid Data structure)
       *   - Side effect: `Trace` (logging must not be eliminated)
       */
-    def isTotal: Boolean = this match
-        // Integer arithmetic - total
+    def isTotal: Boolean =
+        totalForAnyArgumentSize && !hasBoundedIntegerArgument && !hasBoundedByteStringArgument
+
+    /** Whether an integer argument of this builtin is a `CInteger` in the variants that bound them,
+      * as `CardanoBuiltins.cInteger` reads it.
+      */
+    private[uplc] def hasBoundedIntegerArgument: Boolean = this match
+        case AddInteger | SubtractInteger | MultiplyInteger | DivideInteger | QuotientInteger |
+            RemainderInteger | ModInteger | LessThanInteger | LessThanEqualsInteger |
+            ConsByteString =>
+            true
+        case _ => false
+
+    /** Whether a bytestring argument of this builtin is a `CByteString` in the variants that bound
+      * them, as `CardanoBuiltins.cByteString` reads it.
+      */
+    private[uplc] def hasBoundedByteStringArgument: Boolean = this match
+        case AppendByteString | ConsByteString | SliceByteString | IndexByteString |
+            EqualsByteString | LessThanByteString | LessThanEqualsByteString | Sha2_256 | Sha3_256 |
+            Blake2b_256 | Blake2b_224 | Keccak_256 | Ripemd_160 | VerifyEd25519Signature |
+            VerifySchnorrSecp256k1Signature | DecodeUtf8 | Bls12_381_G1_hashToGroup |
+            Bls12_381_G2_hashToGroup | ByteStringToInteger | AndByteString | OrByteString |
+            XorByteString | ComplementByteString | ReadBit | CountSetBits | FindFirstSetBit =>
+            true
+        case _ => false
+
+    /** Whether this builtin succeeds on every well-typed input of any size: the totality of the
+      * variants without argument bounds, A to C, with the other forms of D to G counted as partial
+      * (see [[isTotal]]).
+      */
+    private[uplc] def totalForAnyArgumentSize: Boolean = this match
+        // Integer arithmetic - total (D and E bound the arguments)
         case AddInteger | SubtractInteger | MultiplyInteger          => true
         case EqualsInteger | LessThanInteger | LessThanEqualsInteger => true
         // Integer division - division by zero
         case DivideInteger | QuotientInteger | RemainderInteger | ModInteger => false
-        // ByteString operations - total
+        // ByteString operations - total (D to G bound the arguments)
         case AppendByteString | SliceByteString | LengthOfByteString          => true
         case EqualsByteString | LessThanByteString | LessThanEqualsByteString => true
         // ByteString operations - partial (out of range / invalid encoding)
@@ -1462,7 +1502,7 @@ enum DefaultFun extends Enum[DefaultFun]:
         case MkPairData | MkNilData | MkNilPairData => true
         // Data destructors - partial (wrong Data variant)
         case UnConstrData | UnMapData | UnListData | UnIData | UnBData => false
-        // Hash functions - total
+        // Hash functions - total (D to G bound the input)
         case Sha2_256 | Sha3_256 | Blake2b_256 | Keccak_256 | Blake2b_224 | Ripemd_160 => true
         // Crypto verification - partial (invalid key/signature lengths)
         case VerifyEd25519Signature | VerifyEcdsaSecp256k1Signature |
@@ -1471,7 +1511,7 @@ enum DefaultFun extends Enum[DefaultFun]:
         // Integer/ByteString conversion
         case ByteStringToInteger => true
         case IntegerToByteString => false // negative integer or doesn't fit
-        // Bitwise logical operations - total
+        // Bitwise logical operations - total (D to G bound the inputs)
         case AndByteString | OrByteString | XorByteString | ComplementByteString => true
         case CountSetBits | FindFirstSetBit                                      => true
         // Bitwise shifts - partial from PV11 (amount outside Int64)

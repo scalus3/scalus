@@ -3,6 +3,7 @@ package scalus.compiler
 import scalus.uplc.builtin.Data
 import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.compiler.sir.{Module, SIR, SIRDefaultOptions, SIRType, TargetLoweringBackend}
+import scalus.uplc.BuiltinSemanticsVariant
 import scalus.utils.Macros
 
 case class Options(
@@ -68,6 +69,20 @@ case class Options(
     def loweringProtocolVersion: MajorProtocolVersion =
         if targetLanguage == Language.PlutusV4 then Language.PlutusV4.introducedInVersion
         else targetProtocolVersion
+
+    /** The builtin semantics variant of a [[targetLanguage]] script at [[loweringProtocolVersion]],
+      * or `None` if the language does not exist at that protocol version. The optimizers take the
+      * totality of builtins from it (`Optimizer.apply(term, options)`): without a variant, a
+      * builtin counts as total only if it is total in every variant.
+      */
+    def builtinSemanticsVariant: Option[BuiltinSemanticsVariant] = {
+        val protocolVersion = loweringProtocolVersion
+        if protocolVersion >= targetLanguage.introducedInVersion then
+            Some(
+              BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(protocolVersion, targetLanguage)
+            )
+        else None
+    }
 }
 
 object Options {

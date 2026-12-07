@@ -1,7 +1,8 @@
 package scalus.uplc.transform
 
 import scalus.*
-import scalus.uplc.Term
+import scalus.compiler.Options
+import scalus.uplc.{BuiltinSemanticsVariant, Term}
 import scalus.uplc.eval.Log
 
 /** The optimization pipeline for Plutus V1 and V2.
@@ -14,16 +15,23 @@ import scalus.uplc.eval.Log
 class V1V2Optimizer extends Optimizer {
     @volatile private var lastLogs: Seq[String] = Vector.empty
 
-    def apply(term: Term): Term = {
+    /** Optimizes with a builtin counted as total only if it is total in every variant. */
+    def apply(term: Term): Term = optimize(term, None)
+
+    /** Optimizes with the totality of builtins in `options.builtinSemanticsVariant`. */
+    override def apply(term: Term, options: Options): Term =
+        optimize(term, options.builtinSemanticsVariant)
+
+    private def optimize(term: Term, variant: Option[BuiltinSemanticsVariant]): Term = {
         val logger = Log()
-        try run(term, logger)
+        try run(term, logger, variant)
         finally lastLogs = logger.getLogs.toVector
     }
 
-    private def run(term: Term, logger: Log): Term = {
+    private def run(term: Term, logger: Log, variant: Option[BuiltinSemanticsVariant]): Term = {
         val builtinsExtractor = new ForcedBuiltinsExtractor(logger)
-        val inliner = new Inliner(logger)
-        val etaReduce = new EtaReduce(logger)
+        val inliner = new Inliner(logger, variant)
+        val etaReduce = new EtaReduce(logger, variant)
         val strictIf = new StrictIf(logger)
 
         // Run eta-reduce/inline passes 3 times to handle patterns created by inlining
@@ -55,18 +63,25 @@ class V3Optimizer(
 
     @volatile private var lastLogs: Seq[String] = Vector.empty
 
-    def apply(term: Term): Term = {
+    /** Optimizes with a builtin counted as total only if it is total in every variant. */
+    def apply(term: Term): Term = optimize(term, None)
+
+    /** Optimizes with the totality of builtins in `options.builtinSemanticsVariant`. */
+    override def apply(term: Term, options: Options): Term =
+        optimize(term, options.builtinSemanticsVariant)
+
+    private def optimize(term: Term, variant: Option[BuiltinSemanticsVariant]): Term = {
         val logger = Log()
-        try run(term, logger)
+        try run(term, logger, variant)
         finally lastLogs = logger.getLogs.toVector
     }
 
-    private def run(term: Term, logger: Log): Term = {
+    private def run(term: Term, logger: Log, variant: Option[BuiltinSemanticsVariant]): Term = {
         val caseConstr = new CaseConstrApply(logger)
         val regrouper = new LetChainRegroup(logger)
         val builtinsExtractor = new ForcedBuiltinsExtractor(logger)
-        val inliner = new Inliner(logger)
-        val etaReduce = new EtaReduce(logger)
+        val inliner = new Inliner(logger, variant)
+        val etaReduce = new EtaReduce(logger, variant)
         val strictIf = new StrictIf(logger)
         val cse = new CommonSubexpressionElimination(logger)
         val cce = new CommonContextExtraction(logger)

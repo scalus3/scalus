@@ -1,5 +1,6 @@
 package scalus.uplc.transform
 
+import scalus.compiler.Options
 import scalus.uplc.Term
 
 /** Base trait for UPLC term optimizers.
@@ -53,6 +54,24 @@ trait Optimizer {
       *   The optimized UPLC term, semantically equivalent to the input
       */
     def apply(term: Term): Term
+
+    /** Applies the optimization to a UPLC term of a script compiled with `options`: its language is
+      * `options.targetLanguage` and its protocol version `options.loweringProtocolVersion`.
+      *
+      * Whether a rewrite keeps the semantics can depend on the machine the script runs on: a
+      * builtin application that one builtin semantics variant runs on any argument can fail in
+      * another (see `BuiltinSemanticsVariant.isTotal`). An optimizer with such rewrites overrides
+      * this method and takes the variant from `options.builtinSemanticsVariant`; the default
+      * ignores the options.
+      *
+      * @param term
+      *   The UPLC term to optimize
+      * @param options
+      *   The options the script is compiled with, for its language and protocol version
+      * @return
+      *   The optimized UPLC term, semantically equivalent to the input on that machine
+      */
+    def apply(term: Term, options: Options): Term = apply(term)
 
     /** Returns the log messages from optimization operations.
       *

@@ -84,10 +84,14 @@ object UplcPipeline {
                   intrinsicModules = IntrinsicResolver.intrinsicModulesFor(options.valueBuiltins),
                   supportModules = IntrinsicResolver.defaultSupportModules
                 ).lower()
+        // the options of the script being lowered: `language` may differ from
+        // `options.targetLanguage` (a PlutusV1 script compiled with the default options), and the
+        // optimizers take the language and protocol version from them
+        val target = options.copy(targetLanguage = language)
         val optimized =
             if options.uplcOptimizers.nonEmpty then
-                options.uplcOptimizers.foldLeft(uplc)((term, opt) => opt(term))
-            else if options.optimizeUplc then optimizer(uplc)
+                options.uplcOptimizers.foldLeft(uplc)((term, opt) => opt(term, target))
+            else if options.optimizeUplc then optimizer(uplc, target)
             else uplc
         // Give every still-position-less node a source location, so profiling and source-traces can
         // attribute the cost of generated/optimized spines (the UPLC optimizer rebuilds Apply/Case/

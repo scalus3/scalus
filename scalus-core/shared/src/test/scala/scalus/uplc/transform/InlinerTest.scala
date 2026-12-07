@@ -182,6 +182,32 @@ class InlinerTest extends AnyFunSuite {
         assert(Inliner(term) == expected)
     }
 
+    test("an unused builtin application is dead code only in the variants where it is total") {
+        // (λx. (λy. ()) [addInteger x 1]): D and E bound the integer arguments, so there the
+        // application can fail and must stay; in C and G it cannot, so it goes
+        val unit = Const(Constant.Unit)
+        val term = λ("x")(λ("y")(unit) $ (AddInteger $ vr"x" $ 1))
+        val removed = λ("x")(unit)
+        def inlineIn(variant: Option[BuiltinSemanticsVariant]) =
+            new Inliner(new scalus.uplc.eval.Log(), variant).apply(term)
+        assert(inlineIn(Some(BuiltinSemanticsVariant.C)) == removed)
+        assert(inlineIn(Some(BuiltinSemanticsVariant.G)) == removed)
+        assert(inlineIn(Some(BuiltinSemanticsVariant.E)) == term)
+        assert(inlineIn(None) == term) // without a variant, as in the strictest one
+        // the optimizers take the variant from the options of the script
+        import scalus.cardano.ledger.{Language, MajorProtocolVersion}
+        def options(protocolVersion: MajorProtocolVersion) = scalus.compiler.Options(
+          targetLanguage = Language.PlutusV3,
+          targetProtocolVersion = protocolVersion
+        )
+        assert(new Inliner().apply(term, options(MajorProtocolVersion.plominPV)) == removed)
+        assert(new Inliner().apply(term, options(MajorProtocolVersion.vanRossemPV)) == term)
+        def adds(t: Term) = t.toString.contains("AddInteger")
+        assert(!adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.plominPV))))
+        assert(adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.vanRossemPV))))
+        assert(!adds(new V3Optimizer().apply(term, options(MajorProtocolVersion.dijkstraPV))))
+    }
+
     test("should not eliminate Force of builtin as dead code") {
         // (λx. 100) (Force AddInteger)
         // Forcing a builtin (not delayed) will error

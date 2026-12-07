@@ -139,6 +139,25 @@ class VariantArgumentBoundsTest extends AnyFunSuite {
         for (variant, vm) <- vms do assert(vm.semanticVariant == variant)
     }
 
+    /** The builtin a case applies */
+    private def builtinOf(term: Term): DefaultFun = term match
+        case Term.Apply(f, _, _)  => builtinOf(f)
+        case Term.Force(t, _)     => builtinOf(t)
+        case Term.Builtin(fun, _) => fun
+        case other                => fail(s"not a builtin application: $other")
+
+    test("each bounded builtin is not total in the variants that bound it, for the optimizer") {
+        // `BuiltinSemanticsVariant.isTotal` lets the optimizer drop an unused application of a total
+        // builtin, so it must not call a builtin total where an argument over its bound fails it
+        for (variant, _) <- vms do
+            for (name, term) <- integerBounded if boundsIntegers(variant) do
+                assert(!variant.isTotal(builtinOf(term)), s"$name in $variant")
+            for (name, term) <- byteStringBounded if boundsByteStrings(variant) do
+                assert(!variant.isTotal(builtinOf(term)), s"$name in $variant")
+            for (name, term) <- writeBitsOverInput if boundsByteStrings(variant) do
+                assert(!variant.isTotal(builtinOf(term)), s"writeBits $name in $variant")
+    }
+
     for
         (variant, vm) <- vms
         (cases, bounds) <- List(
