@@ -70,19 +70,17 @@ case class Options(
         if targetLanguage == Language.PlutusV4 then Language.PlutusV4.introducedInVersion
         else targetProtocolVersion
 
-    /** The builtin semantics variant of a [[targetLanguage]] script at [[loweringProtocolVersion]],
-      * or `None` if the language does not exist at that protocol version. The optimizers take the
-      * totality of builtins from it (`Optimizer.apply(term, options)`): without a variant, a
-      * builtin counts as total only if it is total in every variant.
+    /** The builtin semantics variants a [[targetLanguage]] script compiled for
+      * [[loweringProtocolVersion]] can run under: that of the protocol version and of every later
+      * one, as the ledger evaluates a script under the variant current at the time
+      * (`BuiltinSemanticsVariant.fromProtocolAndPlutusVersionOn`). The optimizers count a builtin
+      * as total only if it is total in each of them (`Optimizer.apply(term, options)`).
       */
-    def builtinSemanticsVariant: Option[BuiltinSemanticsVariant] = {
-        val protocolVersion = loweringProtocolVersion
-        if protocolVersion >= targetLanguage.introducedInVersion then
-            Some(
-              BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(protocolVersion, targetLanguage)
-            )
-        else None
-    }
+    def builtinSemanticsVariants: Set[BuiltinSemanticsVariant] =
+        BuiltinSemanticsVariant.fromProtocolAndPlutusVersionOn(
+          loweringProtocolVersion,
+          targetLanguage
+        )
 }
 
 object Options {

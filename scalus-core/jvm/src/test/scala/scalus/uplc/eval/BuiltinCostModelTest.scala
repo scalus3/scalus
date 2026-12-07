@@ -48,6 +48,21 @@ class BuiltinCostModelTest extends AnyFunSuite:
         )
     }
 
+    test("a script runs under the variant of its protocol version and of every later one") {
+        import BuiltinSemanticsVariant.*
+        def on(pv: MajorProtocolVersion, language: Language) =
+            BuiltinSemanticsVariant.fromProtocolAndPlutusVersionOn(pv, language)
+        assert(on(MajorProtocolVersion.plominPV, Language.PlutusV3) == Set(C, E, G))
+        assert(on(MajorProtocolVersion.vanRossemPV, Language.PlutusV3) == Set(E, G))
+        assert(on(MajorProtocolVersion.dijkstraPV, Language.PlutusV3) == Set(G))
+        assert(on(MajorProtocolVersion(13), Language.PlutusV3) == Set(G))
+        assert(on(MajorProtocolVersion.vasilPV, Language.PlutusV2) == Set(A, B, D, F))
+        assert(on(MajorProtocolVersion.changPV, Language.PlutusV1) == Set(B, D, F))
+        // before the language exists: from the protocol version that introduces it
+        assert(on(MajorProtocolVersion.vanRossemPV, Language.PlutusV4) == Set(G))
+        assert(on(MajorProtocolVersion.vasilPV, Language.PlutusV3) == Set(C, E, G))
+    }
+
     test("a model that predates a builtin prices it out rather than inventing a cost") {
         // Was: the missing van Rossem parameters were filled from the Plutus reference model, so a
         // script could use those builtins at a plausible cost. plutus instead pads with maxBound,

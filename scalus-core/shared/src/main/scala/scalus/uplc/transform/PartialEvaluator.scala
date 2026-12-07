@@ -27,7 +27,14 @@ object PartialEvaluator {
     /** Default budget cap for partial evaluation attempts. */
     val DefaultMaxBudget: ExUnits = ExUnits(memory = 1_000_000, steps = 1_000_000_000)
 
-    private lazy val vm: PlutusVM = PlutusVM.makePlutusV3VM()
+    /** The machine that folds, of builtin semantics variant E (PlutusV3 at van Rossem, PV11), the
+      * strictest: it bounds both integer and bytestring arguments, so what folds here succeeds,
+      * with the same result, in every variant a script can run under. Not the machine of mainnet's
+      * current protocol version: at protocol version 12 (variant G) it would fold calls over the
+      * integer bounds of D and E.
+      */
+    private lazy val vm: PlutusVM =
+        PlutusVM.makePlutusV3VM(scalus.cardano.ledger.MajorProtocolVersion.vanRossemPV)
 
     /** Try to partially evaluate a closed term.
       *

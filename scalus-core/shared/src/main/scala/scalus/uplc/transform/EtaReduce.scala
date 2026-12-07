@@ -41,6 +41,13 @@ import scalus.uplc.internal.TermTraversal.mapChildren
   * index 0): there, two distinct binders may share a name, and name-based scoping would conflate
   * them.
   *
+  * @param logger
+  *   Logger for tracking eta-reductions (defaults to new Log())
+  * @param variants
+  *   the builtin semantics variants the term can run under: a builtin counts as total only if it is
+  *   total in each of them. `None` takes them from the options of `apply(term, options)`, and
+  *   without options counts a builtin total only if it is total in every variant.
+  *
   * @see
   *   [[https://en.wikipedia.org/wiki/Lambda_calculus#%CE%B7-reduction Eta reduction]]
   * @see
@@ -48,11 +55,14 @@ import scalus.uplc.internal.TermTraversal.mapChildren
   */
 class EtaReduce(
     logger: Logger = new Log(),
-    variant: Option[BuiltinSemanticsVariant] = None
+    variants: Option[Set[BuiltinSemanticsVariant]] = None
 ) extends Optimizer:
 
-    /** Kept so the pre-`variant` one-argument constructor stays binary-compatible. */
+    /** Kept so the pre-`variants` one-argument constructor stays binary-compatible. */
     def this(logger: Logger) = this(logger, None)
+
+    /** The variants whose totality of builtins the purity checks use; empty for every one */
+    private val totalIn: Set[BuiltinSemanticsVariant] = variants.getOrElse(Set.empty)
 
     /** Applies eta-reduction optimization to a term.
       *
@@ -63,9 +73,12 @@ class EtaReduce(
       */
     def apply(term: Term): Term = etaReduce(term)
 
-    /** Eta-reduces with the totality of builtins in `options.builtinSemanticsVariant` */
+    /** Eta-reduces with the totality of builtins in the variants given to the constructor, or else
+      * in `options.builtinSemanticsVariants`.
+      */
     override def apply(term: Term, options: Options): Term =
-        new EtaReduce(logger, options.builtinSemanticsVariant).apply(term)
+        if variants.isDefined then apply(term)
+        else new EtaReduce(logger, Some(options.builtinSemanticsVariants)).apply(term)
 
     /** Returns the accumulated logs from optimization operations.
       *
@@ -85,7 +98,7 @@ class EtaReduce(
     private def etaReduce(term: Term, arities: Map[String, Int]): Term = term match
         case LamAbs(name1, Term.Apply(f, Term.Var(name2, _), _), ann)
             if name1 == name2.name && !f.freeVars.contains(name1) &&
-                (f.isPureIn(variant) || valueArity(f, arities - name1) >= 1) =>
+                (f.isPureIn(totalIn) || valueArity(f, arities - name1) >= 1) =>
             logger.log(s"Eta-reducing term: ${f.show}")
             etaReduce(f, arities - name1)
         case lam @ LamAbs(name, body, ann) =>
@@ -110,7 +123,7 @@ class EtaReduce(
                     LamAbs(x, body1, lann) match
                         case LamAbs(n1, Term.Apply(g, Term.Var(n2, _), _), _)
                             if n1 == n2.name && !g.freeVars.contains(n1) &&
-                                (g.isPureIn(variant) || valueArity(g, arities) >= 1) =>
+                                (g.isPureIn(totalIn) || valueArity(g, arities) >= 1) =>
                             logger.log(s"Eta-reducing term: ${g.show}")
                             g
                         case reduced =>
@@ -176,7 +189,7 @@ class EtaReduce(
                 def distinctNames = names.toSet.size == n
                 def fDoesNotCapture = { val fv = f.freeVars; !names.exists(fv.contains) }
                 def aritySufficient =
-                    valueArity(f, arities -- names) >= n || (n == 1 && f.isPureIn(variant))
+                    valueArity(f, arities -- names) >= n || (n == 1 && f.isPureIn(totalIn))
                 if fieldsMatch && distinctNames && fDoesNotCapture && aritySufficient
                 then Some(f)
                 else None
@@ -197,10 +210,10 @@ class EtaReduce(
     private def valueArity(term: Term, arities: Map[String, Int]): Int = term match
         // let-binding: the value arity of the body with x bound to the value of rhs.
         // Requires rhs to be pure: the let itself must evaluate without effects.
-        case Apply(LamAbs(x, body, _), rhs, _) if rhs.isPureIn(variant) =>
+        case Apply(LamAbs(x, body, _), rhs, _) if rhs.isPureIn(totalIn) =>
             valueArity(body, arities.updated(x, valueArity(rhs, arities)))
         // applying one pure argument to a term of arity n >= 2 yields a value of arity n - 1
-        case Apply(f, arg, _) if arg.isPureIn(variant) =>
+        case Apply(f, arg, _) if arg.isPureIn(totalIn) =>
             val n = valueArity(f, arities)
             if n >= 2 then n - 1 else 0
         // a lambda is a value; applying one argument evaluates its body, which is safe for

@@ -40,10 +40,11 @@ enum BuiltinSemanticsVariant:
       * bound is total here. `addInteger` is total in A to C, F and G but not in D and E, and
       * `sha2_256` in A to C but not in D to G.
       */
-    def isTotal(fun: DefaultFun): Boolean =
+    def isTotal(fun: DefaultFun): Boolean = {
         fun.totalForAnyArgumentSize &&
-            !(ensurableInteger && fun.hasBoundedIntegerArgument) &&
-            !(ensurableByteString && fun.hasBoundedByteStringArgument)
+        !(ensurableInteger && fun.hasBoundedIntegerArgument) &&
+        !(ensurableByteString && fun.hasBoundedByteStringArgument)
+    }
 
 object BuiltinSemanticsVariant:
 
@@ -83,3 +84,25 @@ object BuiltinSemanticsVariant:
                 throw new IllegalArgumentException(
                   s"Unsupported protocol version and Plutus language combination $protocolVersion $plutusLedgerLanguage"
                 )
+
+    /** The variants a script of `plutusLedgerLanguage` compiled for `protocolVersion` can run
+      * under.
+      *
+      * The ledger evaluates a script under the variant of the protocol version current at the time,
+      * not of the one it was compiled for, and the protocol version only grows. So the script runs
+      * under the variant of `protocolVersion` and of every later protocol version known here (from
+      * the one that introduces the language, if `protocolVersion` is earlier). Never empty.
+      */
+    def fromProtocolAndPlutusVersionOn(
+        protocolVersion: MajorProtocolVersion,
+        plutusLedgerLanguage: Language
+    ): Set[BuiltinSemanticsVariant] = {
+        val introduced = plutusLedgerLanguage.introducedInVersion
+        val first = if protocolVersion >= introduced then protocolVersion else introduced
+        val last =
+            if first >= MajorProtocolVersion.dijkstraPV then first
+            else MajorProtocolVersion.dijkstraPV
+        (first.version to last.version)
+            .map(v => fromProtocolAndPlutusVersion(MajorProtocolVersion(v), plutusLedgerLanguage))
+            .toSet
+    }

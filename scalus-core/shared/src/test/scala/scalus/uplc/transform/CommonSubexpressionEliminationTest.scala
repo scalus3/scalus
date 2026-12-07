@@ -431,6 +431,17 @@ class CommonSubexpressionEliminationTest
         )
     }
 
+    test("V3Optimizer.apply(term, options) takes the CSE iterations from the options") {
+        // λx. add(mul(x, 2), mul(x, 2)): CSE binds mul(x, 2) once
+        val mulX2 = MultiplyInteger $ vr"x" $ (2: Term)
+        val term = λ("x")(AddInteger $ mulX2 $ mulX2)
+        val optimizer = new V3Optimizer(cseIterations = 2)
+        val withCse = scalus.compiler.Options(cseIterations = 2)
+        val withoutCse = scalus.compiler.Options(cseIterations = 0)
+        assert(optimizer(term, withoutCse) == new V3Optimizer(cseIterations = 0)(term, withoutCse))
+        assert(optimizer(term, withCse) != optimizer(term, withoutCse))
+    }
+
     test("V3Optimizer with CSE disabled (0 iterations) preserves semantics") {
         val mulXY = MultiplyInteger $ vr"x" $ vr"y"
         val term = λ("x", "y")(AddInteger $ mulXY $ mulXY) $ 3 $ 4
