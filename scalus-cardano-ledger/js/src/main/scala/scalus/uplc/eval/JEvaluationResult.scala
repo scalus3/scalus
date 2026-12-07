@@ -57,10 +57,12 @@ trait JExUnitsLike extends js.Object {
 @TsName("EvaluationError")
 trait JEvaluationError extends js.Object {
 
-    /** `SCRIPT_FAILURE`: the script failed, for example by evaluating `error`. `BUILTIN_FAILURE`: a
-      * builtin rejected its arguments. `INVALID_RETURN_VALUE`: a Plutus V3 script returned
-      * something other than unit. `OUT_OF_BUDGET`: the script spent more than `maxBudget`.
-      * `INTERNAL_ERROR`: a defect in Scalus.
+    /** `SCRIPT_FAILURE`: the script failed, for example by evaluating `error`, or it did not run
+      * because its language may not declare its Plutus Core version at the protocol version; then
+      * the budget is zero. `BUILTIN_FAILURE`: a builtin rejected its arguments.
+      * `INVALID_RETURN_VALUE`: a Plutus V3 script returned something other than unit.
+      * `OUT_OF_BUDGET`: the script spent more than `maxBudget`. `INTERNAL_ERROR`: a defect in
+      * Scalus.
       */
     @TsType(
       "\"SCRIPT_FAILURE\" | \"BUILTIN_FAILURE\" | \"INVALID_RETURN_VALUE\" | \"OUT_OF_BUDGET\" | \"INTERNAL_ERROR\""
