@@ -26,7 +26,8 @@
   script evaluation, fail before they run a script whose Plutus Core version its language may not
   declare at the protocol version, as Plutus does: a PlutusV1 or V2 script of 1.1.0 fails below
   protocol version 11, and one of 1.2.0 below 12. To run such a term anyway, use
-  `evaluateDeBruijnedTerm`.
+  `evaluateDeBruijnedTerm`. In JavaScript, `evaluator.evaluateScript` and
+  `PlutusVM.evaluateScript` report such a script as a `SCRIPT_FAILURE` that spent nothing.
 - A script compiled for protocol version 12 or later declares Plutus Core 1.2.0, as the Plutus
   compiler does, so it gets a new script hash and address, and runs only from protocol version 12.
   Update pinned hashes of such scripts, and evaluate them on a VM of 12, for example by overriding
