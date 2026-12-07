@@ -40,7 +40,8 @@ their complexity.
 
 ## Scope
 
-- The JIT MUST implement builtin semantics variant E. `[SC-1]`
+- The JIT MUST implement builtin semantics variant E at protocol version 11 and G at 12. G is E
+  without the bounds on integer arguments, and costs as E. `[SC-1]`
 - The JIT MUST implement the machines of protocol versions 11 (van Rossem) and 12 (Dijkstra). One
   compile MUST generate the code of one of them, the one chosen by its `protocolVersion`
   (`[EV-12]`). `[SC-2]`
@@ -220,7 +221,8 @@ of PV12.
   `MajorProtocolVersion`, 11 (van Rossem) by default. It MUST throw `IllegalArgumentException` for
   a version other than 11 or 12. The generated code MUST be the code of that version only, and
   MUST NOT read a protocol version when it runs. `[EV-12]`
-- Every `evaluate` MUST reject a `PlutusVM` whose `semanticVariant` is not `E`. `[EV-1]`
+- Every `evaluate` MUST reject a `PlutusVM` whose `semanticVariant` is not the variant of the
+  protocol version the script was compiled for: `E` at 11, `G` at 12. `[EV-1]`
 - Every `evaluate` MUST reject a `PlutusVM` whose `protocolVersion` is not the `protocolVersion`
   the script was compiled for, with an `IllegalArgumentException` that names both versions.
   `[EV-2]`

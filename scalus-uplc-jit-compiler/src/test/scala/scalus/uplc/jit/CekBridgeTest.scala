@@ -53,8 +53,9 @@ class CekBridgeTest extends AnyFunSuite {
         import scalus.cardano.ledger.MajorProtocolVersion
         assert(CekBridge.variantFor(MajorProtocolVersion.vanRossemPV) == E)
         assert(CekBridge.variantFor(MajorProtocolVersion.dijkstraPV) == G)
-        assertThrows[IllegalArgumentException](
-          CekBridge.builtinsFor(v3, BuiltinSemanticsVariant.C)
-        )
+        // before van Rossem, the PlutusV3 variant is C, which the bridge does not run
+        val pv10 = CekBridge.variantFor(MajorProtocolVersion.plominPV)
+        assert(pv10 == BuiltinSemanticsVariant.C)
+        assertThrows[IllegalArgumentException](CekBridge.builtinsFor(v3, pv10))
     }
 }

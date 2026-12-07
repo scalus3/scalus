@@ -1,6 +1,6 @@
 package scalus.uplc.jit
 
-import scalus.cardano.ledger.MajorProtocolVersion
+import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.uplc.builtin.platform
 import scalus.uplc.eval.*
 import scalus.uplc.{BuiltinRuntime, BuiltinSemanticsVariant, CardanoBuiltins, DefaultFun, Term}
@@ -32,14 +32,18 @@ import scala.util.control.NonFatal
   */
 object CekBridge {
 
-    /** The builtin semantics variant the JIT implements at `protocolVersion`: E at van Rossem
-      * (PV11), G from Dijkstra (PV12), the variant of PlutusV3 and V4 there
-      * (`BuiltinSemanticsVariant.fromProtocolAndPlutusVersion`). G is E without the bounds on
-      * integer arguments; no builtin with a [[BuiltinImpls]] method depends on them.
+    /** The builtin semantics variant of a PlutusV3 machine at `protocolVersion`
+      * (`BuiltinSemanticsVariant.fromProtocolAndPlutusVersion`), which is that of V4 too where V4
+      * exists. The JIT implements two of them: E at van Rossem (PV11) and G from Dijkstra (PV12); G
+      * is E without the bounds on integer arguments, and no builtin with a [[BuiltinImpls]] method
+      * depends on them. For an earlier protocol version this gives C, which [[builtinsFor]]
+      * rejects.
+      *
+      * @throws IllegalArgumentException
+      *   before Chang (PV9), where PlutusV3 does not exist
       */
     def variantFor(protocolVersion: MajorProtocolVersion): BuiltinSemanticsVariant =
-        if protocolVersion >= MajorProtocolVersion.dijkstraPV then BuiltinSemanticsVariant.G
-        else BuiltinSemanticsVariant.E
+        BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(protocolVersion, Language.PlutusV3)
 
     /** The runtimes of all builtins for one cost model and variant, indexed by
       * `DefaultFun.ordinal`.

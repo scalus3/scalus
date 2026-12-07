@@ -4,9 +4,9 @@ import org.scalatest.funsuite.AnyFunSuite
 import scalus.uplc.builtin.{platform, ByteString, PlatformSpecific}
 import scalus.uplc.eval.{BuiltinException, CekValue, NoLogger, PlutusVM}
 
-/** Plutus semantics variants D and E (`ensurable`) denote `bls12_381_G{1,2}_scalarMul` with
-  * `scalarMulE`, which rejects a scalar outside the signed 4096-bit range. Variants A, B and C use
-  * the unbounded `scalarMul`.
+/** Plutus semantics variants D to G (`ensurable` in plutus 1.70, `ensurableByteString` in 1.73)
+  * denote `bls12_381_G{1,2}_scalarMul` with `scalarMulE`, which rejects a scalar outside the signed
+  * 4096-bit range. Variants A, B and C use the unbounded `scalarMul`.
   */
 class BLS12_381ScalarMulBoundTest extends AnyFunSuite {
     private val costModel = PlutusVM.makePlutusV3VM().machineParams.builtinCostModel

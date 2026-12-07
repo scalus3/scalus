@@ -47,11 +47,13 @@ script](/docs/smart-contracts/evaluating-script)).
 
 ## Scope
 
-- Plutus V3 and V4 scripts, with builtin semantics variant E, at protocol version 11 (van Rossem)
-  or 12 (Dijkstra). For other scripts, use the CEK machine.
+- Plutus V3 scripts at protocol version 11 (van Rossem, builtin semantics variant E), and Plutus V3
+  and V4 scripts at protocol version 12 (Dijkstra, variant G). For other scripts, use the CEK
+  machine.
 - A compile generates code for one protocol version, 11 by default. Every evaluation checks that
-  its `PlutusVM` is a Plutus V3 or V4 machine with semantics variant E and the protocol version of
-  the compile. Any other machine throws `IllegalArgumentException` before the script runs.
+  its `PlutusVM` is a Plutus V3 or V4 machine with the protocol version of the compile and its
+  semantics variant, E at 11 and G at 12. Any other machine throws `IllegalArgumentException`
+  before the script runs.
 - The JIT does not know the language of a script. Do not give it a Plutus V1 or V2 script: it would
   evaluate the script with the rules and costs of the V3 machine, with no error.
 - JVM only, and only in a Scala 3.3 (LTS) project. The JIT runs the Scala 3.3 compiler at run

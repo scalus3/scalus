@@ -113,12 +113,13 @@ object UplcCompiler {
       * which no evaluator catches.
       *
       * `protocolVersion` is the machine the code is generated for: van Rossem (11, the default) or
-      * Dijkstra (12); any other throws `IllegalArgumentException` ([SC-2]). The two differ only in
+      * Dijkstra (12); any other throws `IllegalArgumentException` ([SC-2]). The two differ in
       * `case` on `Data`, which code for 11 rejects and code for 12 performs ([SC-3]) when
       * `plutusCoreVersion`, the version of the program `term` is from, is 1.2.0 or later
-      * ([[scalus.uplc.PlutusCoreVersion.casesOnData]]). The default is 11 because mainnet runs it
-      * and `PlutusVM` takes it as its own default. The result evaluates only with a `vm` of the
-      * same protocol version ([EV-2]).
+      * ([[scalus.uplc.PlutusCoreVersion.casesOnData]]), and in the builtin semantics variant, E at
+      * 11 and G at 12, which has no bounds on integer arguments ([[CekBridge.variantFor]]). The
+      * default is 11 because mainnet runs it and `PlutusVM` takes it as its own default. The result
+      * evaluates only with a `vm` of the same protocol version ([EV-2]).
       *
       * Needs no machine (no `PlutusVM`, [EV-11]): the compiled code reads the step and builtin
       * costs from the machine parameters of each evaluation. Safe to call from any thread: the

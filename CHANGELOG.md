@@ -68,11 +68,8 @@
 
 ### Changed
 
-- From protocol version 12, scripts run under builtin semantics variants F (PlutusV1, V2) and G
-  (V3, V4), as in Plutus 1.71 to 1.73, instead of D and E. F and G are D and E without the bounds
-  on integer arguments: an integer outside -2^262143 to 2^262143 - 1 no longer fails the integer
-  builtins there. The bytestring bounds stay, and F and G cost as D and E. The JIT runs variant G
-  at protocol version 12.
+- From protocol version 12, builtins run under `BuiltinSemanticsVariant` F (PlutusV1, V2) and G
+  (V3, V4), as in Plutus 1.71: D and E without the bounds on integer arguments, in the JIT too.
 - `CommonSubexpressionElimination` is about 100 times faster on large scripts: 14 ms instead of
   2.1 s on a 7,400-node validator, 18 ms instead of 13.5 s on the stablecoin use case. Each pass
   extracts all candidates that do not nest with a better one, and keys compare as ints.
