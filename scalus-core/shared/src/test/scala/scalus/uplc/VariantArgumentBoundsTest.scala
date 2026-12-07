@@ -15,11 +15,10 @@ import scalus.uplc.eval.{PlutusVM, Result}
   *
   * Each case has one argument just over its bound and valid other arguments. For A to E the
   * expected outcome is that of `uplc evaluate -S <variant>` of plutus 1.70.0.0, the version of the
-  * production node. For F and G, which plutus 1.71 added, it follows the source of plutus
-  * 1.73.0.0, where the integer bounds are `ensurableInteger` (D and E) and the others
-  * `ensurableByteString` (D to G).
-  * Every integer case fails in D and E, every bytestring and `writeBits` case in D to G, and the
-  * cases marked unbounded, and the values at the bounds, succeed in every variant.
+  * production node. For F and G, which plutus 1.71 added, it follows the source of plutus 1.73.0.0,
+  * where the integer bounds are `ensurableInteger` (D and E) and the others `ensurableByteString`
+  * (D to G). Every integer case fails in D and E, every bytestring and `writeBits` case in D to G,
+  * and the cases marked unbounded, and the values at the bounds, succeed in every variant.
   */
 class VariantArgumentBoundsTest extends AnyFunSuite {
 
