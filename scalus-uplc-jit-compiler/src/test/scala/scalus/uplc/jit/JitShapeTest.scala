@@ -41,7 +41,7 @@ class JitShapeTest extends AnyFunSuite {
     // Variant E (PlutusV3 at PV11), the scope of the JIT.
     private val vm = PlutusVM.makePlutusV3VM(params, MajorProtocolVersion.vanRossemPV)
 
-    // Dijkstra (PV12): the CEK machine of the same variant, plus case on Data.
+    // Dijkstra (PV12): variant G, which is E without the integer bounds, plus case on Data.
     private val dijkstraVM = PlutusVM.makePlutusV3VM(params, MajorProtocolVersion.dijkstraPV)
 
     /** Compiles `term` for the protocol version of `vm` and runs it with its machine parameters:

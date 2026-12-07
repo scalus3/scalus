@@ -234,7 +234,7 @@ object BuiltinEmitter {
     private def callBridge(bn: DefaultFun, args: List[Expr[UplcValue]])(using
         ctx: GenCtx,
         q: Quotes
-    ): Expr[UplcValue] =
+    ): Expr[UplcValue] = {
         // compile time: the variant, a constant in generated code
         val variant: Expr[BuiltinSemanticsVariant] = ctx.semanticVariant match
             case BuiltinSemanticsVariant.E => '{ BuiltinSemanticsVariant.E }
@@ -250,4 +250,5 @@ object BuiltinEmitter {
               Array[AnyRef](${ Varargs(args) }*)
             )
         }
+    }
 }

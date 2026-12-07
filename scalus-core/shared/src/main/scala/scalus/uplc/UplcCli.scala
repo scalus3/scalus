@@ -38,7 +38,7 @@ object UplcCli:
     private def uplc(cmd: String): ProcessBuilder = Process(cmd, None, "LC_ALL" -> "C.UTF-8")
 
     /** Evaluates a UPLC program using the Cardano `uplc` CLI using the builtin semantics variant
-      * 'B'.
+      * 'C'.
       *
       * @param program
       *   the UPLC program
@@ -50,9 +50,18 @@ object UplcCli:
       *
       * @param program
       *   the UPLC program
+      * @throws IllegalArgumentException
+      *   for variant F or G: the `uplc` that `flake.nix` pins, of plutus 1.70.0.0, knows A to E
+      *   only
       */
     def evalFlat(program: Program, semanticsVariant: BuiltinSemanticsVariant): UplcEvalResult =
         import cats.implicits.toShow
+        require(
+          semanticsVariant != BuiltinSemanticsVariant.F &&
+              semanticsVariant != BuiltinSemanticsVariant.G,
+          s"builtin semantics variant $semanticsVariant needs the uplc of plutus 1.71 or later; " +
+              "the one flake.nix pins, of plutus 1.70.0.0, knows A to E"
+        )
         val flat = program.flatEncoded
 
         // val cmdPrint =
