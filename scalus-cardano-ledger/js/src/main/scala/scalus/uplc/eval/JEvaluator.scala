@@ -21,8 +21,10 @@ object JEvaluator {
       * why, together with the budget it spent and the traces it emitted. A Plutus V3 script must
       * return unit (CIP-117); V1 and V2 may return anything, as in the ledger.
       *
-      * The script is not checked against the language and protocol you name: a builtin that
-      * protocol never had still runs. Whether a chain would accept the script is
+      * Before the script runs, it is checked as the ledger checks it: the language you name must
+      * allow the Plutus Core version the script declares at the protocol version you name.
+      * Otherwise the result is a `SCRIPT_FAILURE` that spent nothing. Nothing else is checked: a
+      * builtin that protocol never had still runs. Whether a chain would accept the script is
       * `Script.isWellFormed`'s question.
       *
       * It builds the machine from `options` on every call. To evaluate many scripts with the same

@@ -70,23 +70,29 @@ class JEvaluatorTest extends AnyFunSuite {
         assert(badSecond.message.startsWith("args[1]"), badSecond.message)
     }
 
-    test("a script is not vetted against the language and protocol it is run under") {
-        // Nothing here decides whether a chain would admit the script. A program a node would
-        // refuse outright still runs, and still reports what it cost. Admission is
-        // `Script.isWellFormed`'s question, and it is asked somewhere else.
-        val v1AtPv10 = js.Dynamic
+    test("a script is checked for the Plutus Core version it declares, and for nothing else") {
+        // As the ledger does before it runs a script, the version the program declares must be
+        // one its language may declare at the protocol version. Nothing else here decides whether
+        // a chain would admit the script: that is `Script.isWellFormed`'s question.
+        def v1At(protocolMajorVersion: Int) = js.Dynamic
             .literal(
               plutusVersion = "PlutusV1",
-              protocolMajorVersion = 10,
+              protocolMajorVersion = protocolMajorVersion,
               costModel = JEvaluationOptions.mainnet("PlutusV1").costModel
             )
             .asInstanceOf[JEvaluationOptions]
+        val v1AtPv10 = v1At(10)
 
-        // UPLC 1.1.0 under a protocol that only ever had 1.0.0.
-        val pv11Program = ().asTerm.plutusV3
-        val ranAnyway = JEvaluator.evaluateScript(pv11Program.doubleCborHex, js.Array(), v1AtPv10)
-        assert(ranAnyway.isSuccess)
-        assert(ranAnyway.budget.steps > js.BigInt(0))
+        // UPLC 1.1.0: a V1 script may declare it from protocol version 11, not at 10.
+        val v110Program = ().asTerm.plutusV3
+        val refused = JEvaluator.evaluateScript(v110Program.doubleCborHex, js.Array(), v1AtPv10)
+        assert(!refused.isSuccess)
+        assert(error(refused).code == "SCRIPT_FAILURE")
+        assert(refused.budget.memory == js.BigInt(0))
+        assert(refused.budget.steps == js.BigInt(0))
+        assert(
+          JEvaluator.evaluateScript(v110Program.doubleCborHex, js.Array(), v1At(11)).isSuccess
+        )
 
         // A builtin that protocol never had, in a branch the machine never reaches.
         val unavailableInDeadBranch =
