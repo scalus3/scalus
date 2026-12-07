@@ -105,12 +105,20 @@ follow yet.
     skips them at every version, after [plutus
     #7965](https://github.com/IntersectMBO/plutus/issues/7965);
   - builtin semantics variants F (V1, V2) and G (V3, V4) from protocol version 12 (plutus
-    `cd50b6dff1`, 1.71), where Scalus uses D and E. F and G drop the integer bounds that D and E
-    enforce (`ensurableInteger`); plutus master after 1.73 also drops the bytestring bounds
-    (`b0393e61e0`, [plutus #8059](https://github.com/IntersectMBO/plutus/pull/8059));
+    `cd50b6dff1`, 1.71), where Scalus used D and E. Done, as in plutus 1.73: F and G are D and E
+    without the integer bounds (`ensurableInteger`, D and E only). They keep the bytestring bounds
+    and the other forms that D and E introduced (`ensurableByteString`, D to G), and they cost as
+    D and E. The JIT runs G at protocol version 12. Plutus master after 1.73 (`b0393e61e0`,
+    [plutus #8059](https://github.com/IntersectMBO/plutus/pull/8059)) does not drop the bytestring
+    bounds: it removes the `ensurableByteString` switch, so every variant, A to G, bounds
+    bytestring arguments and takes those forms. It is unreleased and has no changelog entry;
+    Scalus follows 1.73 until a release does. Found on the way: from D on, `writeBits` fails on an
+    input of more than 4096 bytes, which Scalus did not check at protocol version 11; fixed on its
+    own first;
   - the index type of `constrData` in each variant: an `Integer` in A to C, a `Word64` in D to G (in
     1.73; plutus master after 1.73 uses `Word64` in every variant, with no changelog yet).
-    [#421](https://github.com/scalus3/scalus/issues/421) fixed A to E; this step adds F and G;
+    [#421](https://github.com/scalus3/scalus/issues/421) fixed A to E; F and G came with the
+    variants;
   - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`, `policies`,
     `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model parameters. The
     plutus source still calls batch 7 "not yet approved for release";

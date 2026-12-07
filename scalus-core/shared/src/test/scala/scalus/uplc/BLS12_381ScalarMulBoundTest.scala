@@ -88,7 +88,13 @@ class BLS12_381ScalarMulBoundTest extends AnyFunSuite {
     }
 
     for group <- groups do {
-        for variant <- Seq(BuiltinSemanticsVariant.D, BuiltinSemanticsVariant.E) do {
+        for variant <- Seq(
+              BuiltinSemanticsVariant.D,
+              BuiltinSemanticsVariant.E,
+              BuiltinSemanticsVariant.F,
+              BuiltinSemanticsVariant.G
+            )
+        do {
             test(s"${group.name}.scalarMul rejects an out-of-bounds scalar in variant $variant") {
                 for scalar <- Seq(ub + 1, lb - 1) do {
                     val e = intercept[BuiltinException](scalarMul(variant, group, scalar))

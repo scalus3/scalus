@@ -46,7 +46,10 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
     protected lazy val plutusVM: PlutusVM =
         PlutusVM.makePlutusV3VM(referenceParams, MajorProtocolVersion.vanRossemPV)
 
-    /** The VM at Dijkstra (PV12). makePlutusV3VM derives the same variant E from it. */
+    /** The VM at Dijkstra (PV12). makePlutusV3VM derives variant G from it, which differs from the
+      * corpus's variant E only in the bounds on integer arguments, which the cases run on it (see
+      * [[needsDijkstra]]) do not reach; G costs as E.
+      */
     protected lazy val dijkstraVM: PlutusVM =
         PlutusVM.makePlutusV3VM(referenceParams, MajorProtocolVersion.dijkstraPV)
 

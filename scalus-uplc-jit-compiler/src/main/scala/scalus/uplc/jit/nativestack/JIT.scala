@@ -15,11 +15,12 @@ import scala.quoted.*
   * Generated code counts the depth of these calls and throws [[StackThresholdException]] at its
   * `maxDepth`; `UplcCompiler.Compiled.withFallback` then evaluates the term with the CEK machine.
   *
-  * Scope: builtin semantics variant E and the machine of protocol version 11 (van Rossem) or 12
-  * (Dijkstra); see [[UplcCompiler]]. One compile generates code for one of them, chosen by the
-  * `protocolVersion` of [[jitUplc]]: the two machines differ only in `case` on `Data`, and the
-  * generator emits the code of that version only (see [[genCaseDispatch]]). The generated code
-  * never reads a protocol version.
+  * Scope: the machine of protocol version 11 (van Rossem, builtin semantics variant E) or 12
+  * (Dijkstra, variant G); see [[UplcCompiler]]. One compile generates code for one of them, chosen
+  * by the `protocolVersion` of [[jitUplc]]: the two machines differ in `case` on `Data`, for which
+  * the generator emits the code of that version only (see [[genCaseDispatch]]), and in the bounds
+  * on integer arguments, which only bridged builtins have: their calls name the variant (see
+  * [[GenCtx]]). The generated code never reads a protocol version.
   */
 object JIT {
 
@@ -77,6 +78,10 @@ object JIT {
         // Plutus `defaultCaserBuiltinFor`): case on Data from Dijkstra (PV12) on, in a program of
         // Plutus Core 1.2.0.
         val caseOnData = PlutusCoreVersion.casesOnData(plutusCoreVersion, protocolVersion)
+
+        // compile time: the builtin semantics variant of the protocol version, E or G, which the
+        // bridged builtins run with
+        val semanticVariant = CekBridge.variantFor(protocolVersion)
 
         // Number of terms generated so far into the JVM method being generated. Each LamAbs and
         // Delay body is a method of its own; inlined let-bindings extend the current one.
@@ -241,7 +246,15 @@ object JIT {
                     ${
                         // compile time: the context of the whole generation, see GenCtx
                         given GenCtx =
-                            GenCtx('logger, 'budget, 'params, 'consts, pool, caseOnData)
+                            GenCtx(
+                              'logger,
+                              'budget,
+                              'params,
+                              'consts,
+                              pool,
+                              caseOnData,
+                              semanticVariant
+                            )
                         given NativeCtx = NativeCtx('nativeStackContext)
                         genCode(term, Map.empty)
                     }

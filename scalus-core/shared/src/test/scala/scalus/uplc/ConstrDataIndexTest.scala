@@ -10,8 +10,9 @@ import scalus.uplc.eval.{PlutusVM, Result}
   *
   * Plutus takes the index as an `Integer` in variants A, B and C (protocol versions up to 10) and
   * as a `Word64` in D and E (protocol version 11): `toBuiltinMeaning semvar ConstrData` in
-  * `PlutusCore/Default/Builtins.hs`, plutus 1.70.0.0. The expected bytes below are the output of
-  * `uplc evaluate -S <variant>` of plutus 1.70.0.0 on
+  * `PlutusCore/Default/Builtins.hs`, plutus 1.70.0.0. F and G (protocol version 12, plutus 1.71 to
+  * 1.73) take it as D and E do, under `ensurableByteString`. The expected bytes below are the
+  * output of `uplc evaluate -S <variant>` of plutus 1.70.0.0 on
   * `(program 1.0.0 [ (builtin serialiseData) [ (builtin constrData) (con integer i) (con (list data) [I 1]) ] ])`,
   * and `None` is an evaluation failure.
   */
@@ -23,7 +24,7 @@ class ConstrDataIndexTest extends AnyFunSuite {
 
     private val wordIndexed = "d866821bffffffffffffffff9f01ff"
 
-    /** The index, its `serialiseData` bytes in variants A to C, and in D and E */
+    /** The index, its `serialiseData` bytes in variants A to C, and in D to G */
     private val cases: Seq[(BigInt, String, Option[String])] = Seq(
       (BigInt(-1), "d86682209f01ff", None),
       (BigInt(0), "d8799f01ff", Some("d8799f01ff")),
@@ -40,11 +41,14 @@ class ConstrDataIndexTest extends AnyFunSuite {
       BuiltinSemanticsVariant.B -> PlutusVM.makePlutusV2VM(MajorProtocolVersion.changPV),
       BuiltinSemanticsVariant.C -> PlutusVM.makePlutusV3VM(MajorProtocolVersion.changPV),
       BuiltinSemanticsVariant.D -> PlutusVM.makePlutusV2VM(MajorProtocolVersion.vanRossemPV),
-      BuiltinSemanticsVariant.E -> PlutusVM.makePlutusV3VM(MajorProtocolVersion.vanRossemPV)
+      BuiltinSemanticsVariant.E -> PlutusVM.makePlutusV3VM(MajorProtocolVersion.vanRossemPV),
+      BuiltinSemanticsVariant.F -> PlutusVM.makePlutusV2VM(MajorProtocolVersion.dijkstraPV),
+      BuiltinSemanticsVariant.G -> PlutusVM.makePlutusV3VM(MajorProtocolVersion.dijkstraPV)
     )
 
     private def word64Indexed(variant: BuiltinSemanticsVariant): Boolean =
-        variant == BuiltinSemanticsVariant.D || variant == BuiltinSemanticsVariant.E
+        variant == BuiltinSemanticsVariant.D || variant == BuiltinSemanticsVariant.E ||
+            variant == BuiltinSemanticsVariant.F || variant == BuiltinSemanticsVariant.G
 
     private def serialiseConstr(index: BigInt): Term = {
         Program

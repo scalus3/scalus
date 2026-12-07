@@ -1,6 +1,6 @@
 package scalus.uplc.jit
 
-import scalus.uplc.{DefaultFun, Meaning, Term}
+import scalus.uplc.{BuiltinSemanticsVariant, DefaultFun, Meaning, Term}
 import scalus.uplc.eval.*
 
 import scala.annotation.tailrec
@@ -55,7 +55,7 @@ object BuiltinEmitter {
       * {{{
       * JitBudget.spendBuiltin(budget, params)
       * ((a: UplcValue) => ((a: UplcValue) =>                                 // each `a` its own
-      *     CekBridge.call(CekBridge.builtinsFor(params), 0, logger, budget, Array[AnyRef](a, a))
+      *     CekBridge.call(CekBridge.builtinsFor(params, E), 0, logger, budget, Array[AnyRef](a, a))
       * ): BuiltinLamValue): BuiltinLamValue
       * }}}
       * The Builtin step is the one `Cek.scala` `computeCek` spends for a `Builtin` term. The
@@ -139,7 +139,7 @@ object BuiltinEmitter {
       * (Apply, Force, Builtin) and calls `BuiltinImpls.headList`. For a bridged builtin,
       * `[(builtin appendString) s1 s2]` (ordinal 24), the last line is
       * {{{
-      * CekBridge.call(CekBridge.builtinsFor(params), 24, logger, budget, Array[AnyRef](v, v))
+      * CekBridge.call(CekBridge.builtinsFor(params, E), 24, logger, budget, Array[AnyRef](v, v))
       * }}}
       *
       * The steps are spent in CEK order (`Cek.scala` `computeCek`): the CEK machine spends the
@@ -182,7 +182,7 @@ object BuiltinEmitter {
       * (hand-written) and `AppendString` (bridged) on references `v1`, `v2` it generates:
       * {{{
       * BuiltinImpls.headList(logger, budget, params, v1)                                 // callImpl
-      * CekBridge.call(CekBridge.builtinsFor(params), 24, logger, budget, Array(v1, v2)) // callBridge
+      * CekBridge.call(CekBridge.builtinsFor(params, E), 24, logger, budget, Array(v1, v2)) // callBridge
       * }}}
       */
     def callBuiltin(bn: DefaultFun, args: List[Expr[UplcValue]])(using
@@ -224,9 +224,10 @@ object BuiltinEmitter {
       *
       * For `AppendString` (ordinal 24) and arguments `a1`, `a2` it generates:
       * {{{
-      * CekBridge.call(CekBridge.builtinsFor(params), 24, logger, budget, Array[AnyRef](a1, a2))
+      * CekBridge.call(CekBridge.builtinsFor(params, E), 24, logger, budget, Array[AnyRef](a1, a2))
       * }}}
-      * `CekBridge.builtinsFor(params)` is a cached lookup (usually a volatile read and a reference
+      * with `E` the variant of the compile, `BuiltinSemanticsVariant.E` or `G` ([[GenCtx]]).
+      * `CekBridge.builtinsFor` is a cached lookup (usually a volatile read and a reference
       * compare); it is not a prologue `val`, which every lambda of the script would capture and so
       * add to the constant pool of the generated class. The bridge spends the CEK cost.
       */
@@ -234,9 +235,15 @@ object BuiltinEmitter {
         ctx: GenCtx,
         q: Quotes
     ): Expr[UplcValue] =
+        // compile time: the variant, a constant in generated code
+        val variant: Expr[BuiltinSemanticsVariant] = ctx.semanticVariant match
+            case BuiltinSemanticsVariant.E => '{ BuiltinSemanticsVariant.E }
+            case BuiltinSemanticsVariant.G => '{ BuiltinSemanticsVariant.G }
+            case other =>
+                throw IllegalStateException(s"the JIT implements variants E and G, not $other")
         '{
             CekBridge.call(
-              CekBridge.builtinsFor(${ ctx.params }),
+              CekBridge.builtinsFor(${ ctx.params }, $variant),
               ${ Expr(bn.ordinal) },
               ${ ctx.logger },
               ${ ctx.budget },

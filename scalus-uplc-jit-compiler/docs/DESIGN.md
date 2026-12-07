@@ -8,9 +8,10 @@ its measurements are in `docs/superpowers/specs/2026-10-19-uplc-jit-simplificati
 
 ## Scope
 
-Builtin semantics variant E and the machine of protocol version 11 (van Rossem): PlutusV3 at PV11.
-`case` on a constructor, bool, integer, unit, list or pair; `case` on `Data` fails, as on the CEK
-machine before PV12. Evaluate other scripts with the CEK machine.
+PlutusV3 and V4 at protocol version 11 (van Rossem, builtin semantics variant E) or 12 (Dijkstra,
+variant G), one of them per compile. `case` on a constructor, bool, integer, unit, list or pair;
+`case` on `Data` fails at PV11 and evaluates at PV12 in a program of Plutus Core 1.2.0, as on the
+CEK machine. Evaluate other scripts with the CEK machine.
 
 ## Use
 

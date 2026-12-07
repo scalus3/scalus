@@ -16,11 +16,13 @@ import scala.util.control.NonFatal
   * runs through [[CekBridge]].
   *
   * Each method is a copy of the `CardanoBuiltins` runtime of the same name in `Builtin.scala`, of
-  * builtin semantics variant E: it matches the same cases, throws the same errors, and spends what
-  * the CEK costing function computes, before the builtin runs, as `Cek.scala` `evalBuiltinApp`
-  * does. So a wrong argument is costed first and fails after, as in the CEK machine. An argument is
-  * a [[UplcValue]]: a constant is the `Constant` the CEK machine holds in `VCon`, and anything else
-  * has memory usage 1, as `MemoryUsage.memoryUsage` gives a `CekValue` that is not a `VCon`.
+  * builtin semantics variant E, which is that of variant G too: G differs from E only in the bounds
+  * on integer arguments, which no builtin here has. It matches the same cases, throws the same
+  * errors, and spends what the CEK costing function computes, before the builtin runs, as
+  * `Cek.scala` `evalBuiltinApp` does. So a wrong argument is costed first and fails after, as in
+  * the CEK machine. An argument is a [[UplcValue]]: a constant is the `Constant` the CEK machine
+  * holds in `VCon`, and anything else has memory usage 1, as `MemoryUsage.memoryUsage` gives a
+  * `CekValue` that is not a `VCon`.
   *
   * The bridge cannot run a polymorphic builtin: an argument can be a function, which has no
   * `CekValue` form, and its result can be one of its arguments. An override is allowed only for a

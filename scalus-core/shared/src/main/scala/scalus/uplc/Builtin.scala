@@ -62,38 +62,56 @@ class CardanoBuiltins(
     ) =
         BuiltinRuntime(t, f, ArraySeq.empty, costFunction)
 
-    /** Whether this is a van Rossem (PV11) variant, D or E. Plutus calls this `ensurable`. */
-    private val ensurable =
-        semanticVariant == BuiltinSemanticsVariant.D || semanticVariant == BuiltinSemanticsVariant.E
+    /** Plutus `ensurableInteger`: variants D and E, of protocol version 11, unlift some integer
+      * arguments as `CInteger`. Variants F and G, of protocol version 12, do not.
+      */
+    private val ensurableInteger = semanticVariant match
+        case BuiltinSemanticsVariant.D | BuiltinSemanticsVariant.E => true
+        case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B | BuiltinSemanticsVariant.C |
+            BuiltinSemanticsVariant.F | BuiltinSemanticsVariant.G =>
+            false
+
+    /** Plutus `ensurableByteString`: variants D to G, of protocol version 11 and later, unlift some
+      * bytestring arguments as `CByteString`, and take the other forms of the builtins that
+      * protocol version 11 changed, gated the same way: `Int` shift amounts, a `Word64`
+      * `constrData` index, bounded `scalarMul` scalars and `writeBits` inputs. Their strings cost
+      * by byte length too, which Plutus selects per variant, for the same variants.
+      */
+    private val ensurableByteString = semanticVariant match
+        case BuiltinSemanticsVariant.D | BuiltinSemanticsVariant.E | BuiltinSemanticsVariant.F |
+            BuiltinSemanticsVariant.G =>
+            true
+        case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B | BuiltinSemanticsVariant.C =>
+            false
 
     private def stringCostingFun[M <: CostModel](
         costFunction: DefaultCostingFun[M],
         argIndices: Int*
     ): CostingFun =
-        if ensurable then StringByByteLengthCostingFun(costFunction, argIndices*)
+        if ensurableByteString then StringByByteLengthCostingFun(costFunction, argIndices*)
         else costFunction
 
-    /** Van Rossem (PV11) variants D/E unlift the shiftByteString/rotateByteString amount as a
-      * machine `Int`, so an amount outside the Int64 range fails evaluation. Pre-van-Rossem
-      * variants (A/B/C) keep it as an unbounded Integer (a shift larger than the bit length yields
-      * all-zeroes; a rotation is reduced modulo the bit length). Matches Plutus `ensurable`-gated
+    /** Variants D to G unlift the shiftByteString/rotateByteString amount as a machine `Int`, so an
+      * amount outside the Int64 range fails evaluation. Variants A to C keep it as an unbounded
+      * Integer (a shift larger than the bit length yields all-zeroes; a rotation is reduced modulo
+      * the bit length). Matches Plutus `ensurableByteString`-gated
       * `ShiftByteString`/`RotateByteString` denotations.
       */
     private val Int64Min = BigInt(Long.MinValue)
     private val Int64Max = BigInt(Long.MaxValue)
 
     private def requireInt64ShiftAmount(name: String, amount: BigInt): BigInt =
-        if ensurable && (amount < Int64Min || amount > Int64Max) then
+        if ensurableByteString && (amount < Int64Min || amount > Int64Max) then
             throw new BuiltinException(s"$name: shift amount out of Int64 range: $amount")
         else amount
 
-    /** Van Rossem (PV11) variants D/E unlift some integer arguments as Plutus `CInteger` and some
-      * bytestring arguments as `CByteString` (`PlutusCore.Default.Universe.Cardano`): an integer
-      * outside -2^262143 to 2^262143 - 1, or a bytestring longer than 65536 bytes, fails the
-      * builtin. Which arguments is the `ensurable` branch of `toBuiltinMeaning` in Plutus
-      * `PlutusCore/Default/Builtins.hs`: those of the integer arithmetic and comparisons (not
-      * `equalsInteger`) and of most bytestring builtins. Results are not checked. Pre-van-Rossem
-      * variants (A/B/C) take any integer and bytestring.
+    /** Variants D and E unlift some integer arguments as Plutus `CInteger`, and variants D to G
+      * some bytestring arguments as `CByteString` (`PlutusCore.Default.Universe.Cardano`): an
+      * integer outside -2^262143 to 2^262143 - 1, or a bytestring longer than 65536 bytes, fails
+      * the builtin. Which arguments are the `ensurableInteger` and `ensurableByteString` branches
+      * of `toBuiltinMeaning` in Plutus `PlutusCore/Default/Builtins.hs`: those of the integer
+      * arithmetic and comparisons (not `equalsInteger`) and of most bytestring builtins. Results
+      * are not checked. Variants A to C take any integer and bytestring, and F and G any integer.
       */
     private val IntegerBoundBits = 262143
 
@@ -103,38 +121,38 @@ class CardanoBuiltins(
     private def cInteger(fun: DefaultFun, value: CekValue): BigInt = {
         val i = value.asInteger
         // -2^262143 and 2^262143 - 1 have bit length 262143, anything beyond has more
-        if ensurable && i.bitLength > IntegerBoundBits then
+        if ensurableInteger && i.bitLength > IntegerBoundBits then
             throw new BuiltinException(
               s"$fun: an integer argument is outside -2^262143 to 2^262143 - 1"
             )
         i
     }
 
-    /** The bytestring argument `value` of `fun`, a `CByteString` in variants D and E */
+    /** The bytestring argument `value` of `fun`, a `CByteString` in variants D to G */
     private def cByteString(fun: DefaultFun, value: CekValue): ByteString = {
         val bs = value.asByteString
-        if ensurable && bs.size > MaxBoundByteString then
+        if ensurableByteString && bs.size > MaxBoundByteString then
             throw new BuiltinException(
               s"$fun: a bytestring argument has ${bs.size} bytes, more than $MaxBoundByteString"
             )
         bs
     }
 
-    /** Van Rossem (PV11) variants D/E unlift the `constrData` index as a `Word64`, so an index
-      * outside 0 to 2^64 - 1 fails evaluation. Pre-van-Rossem variants (A/B/C) take any Integer, a
-      * negative one included. Matches Plutus `ensurable`-gated `ConstrData` denotation.
+    /** Variants D to G unlift the `constrData` index as a `Word64`, so an index outside 0 to 2^64 -
+      * 1 fails evaluation. Variants A to C take any Integer, a negative one included. Matches
+      * Plutus `ensurableByteString`-gated `ConstrData` denotation.
       */
     private val Word64Max = (BigInt(1) << 64) - 1
 
     private def requireWord64ConstrIndex(index: BigInt): BigInt = {
-        if ensurable && (index.signum < 0 || index > Word64Max) then
+        if ensurableByteString && (index.signum < 0 || index > Word64Max) then
             throw new BuiltinException(s"constrData: index out of Word64 range: $index")
         else index
     }
 
-    /** Van Rossem (PV11) variants D/E fail `writeBits` on an input of more than 4096 bytes
-      * (`Bitwise.maximumInputLength`), before they look at the indexes. Pre-van-Rossem variants
-      * (A/B/C) take any input. Matches Plutus `ensurable`-gated `WriteBits` denotation.
+    /** Variants D to G fail `writeBits` on an input of more than 4096 bytes
+      * (`Bitwise.maximumInputLength`), before they look at the indexes. Variants A to C take any
+      * input. Matches Plutus `ensurableByteString`-gated `WriteBits` denotation.
       */
     private val WriteBitsMaxInputLength = 4096
 
@@ -147,12 +165,11 @@ class CardanoBuiltins(
         if scalars.exists(s => s < MsmScalarLb || s > MsmScalarUb) then
             throw new BuiltinException(s"Scalar exceeds 512-byte bound for $group.multiScalarMul")
 
-    /** Van Rossem (PV11) variants D/E apply the same 512-byte bound to
-      * `bls12_381_G{1,2}_scalarMul`. Variants A/B/C accept any scalar. Matches Plutus
-      * `ensurable`-gated `scalarMulE`.
+    /** Variants D to G apply the same 512-byte bound to `bls12_381_G{1,2}_scalarMul`. Variants A to
+      * C accept any scalar. Matches Plutus `ensurableByteString`-gated `scalarMulE`.
       */
     private def requireScalarMulScalarInBounds(group: String, scalar: BigInt): Unit =
-        if ensurable && (scalar < MsmScalarLb || scalar > MsmScalarUb) then
+        if ensurableByteString && (scalar < MsmScalarLb || scalar > MsmScalarUb) then
             throw new BuiltinException(s"Scalar exceeds 512-byte bound for $group.scalarMul")
 
     import TypeScheme.*
@@ -282,15 +299,17 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.Integer ->: DefaultUni.ByteString ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
-              // a `CInteger` in variant D, a `Word8` in E (checked below), any integer before
+              // a `CInteger` in variant D, a `Word8` in C, E and G (checked below), any
+              // integer in A, B and F
               val char = cInteger(DefaultFun.ConsByteString, args(0))
               val byteString = cByteString(DefaultFun.ConsByteString, args(1))
               val result = semanticVariant match
                   case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B |
-                      BuiltinSemanticsVariant.D =>
+                      BuiltinSemanticsVariant.D | BuiltinSemanticsVariant.F =>
                       // essentially, char % 256
                       ByteString.unsafeFromArray(char.toByte +: byteString.bytes)
-                  case BuiltinSemanticsVariant.C | BuiltinSemanticsVariant.E =>
+                  case BuiltinSemanticsVariant.C | BuiltinSemanticsVariant.E |
+                      BuiltinSemanticsVariant.G =>
                       if char < 0 || char > 255 then
                           throw new BuiltinException(s"consByteString: invalid byte value: $char")
                       ByteString.unsafeFromArray(char.toByte +: byteString.bytes)
@@ -1194,7 +1213,7 @@ class CardanoBuiltins(
                   case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(1))
               }
               val bit = args(2).asBool
-              if ensurable && byteString.size > WriteBitsMaxInputLength then
+              if ensurableByteString && byteString.size > WriteBitsMaxInputLength then
                   throw new BuiltinException(
                     s"writeBits: input too long (maximum is $WriteBitsMaxInputLength bytes)\n" +
                         s"Length: ${byteString.size}"

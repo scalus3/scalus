@@ -3,7 +3,7 @@ package scalus.uplc.jit
 import scalus.cardano.ledger.{Language, MajorProtocolVersion, Word64}
 import scalus.uplc.eval.*
 import scalus.uplc.jit.nativestack.StackThresholdException
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DeBruijn, PlutusCoreVersion, Program, Term}
+import scalus.uplc.{Constant, DeBruijn, PlutusCoreVersion, Program, Term}
 
 /** Evaluates a UPLC term on the calling thread, as the CEK machine of `vm` does: the same result
   * term, the same exception and the same spent budget.
@@ -86,9 +86,9 @@ final class FunctionResultError(value: String)
   * A staged JIT: it compiles a UPLC script to JVM bytecode with Scala 3 staging when the script is
   * loaded, and the JVM's JIT compiles that bytecode to machine code.
   *
-  * Scope: builtin semantics variant E at protocol version 11 or 12 (spec [SC-1], [SC-2]). A compile
-  * generates code for one protocol version, 11 by default ([SC-3], [EV-12]); every evaluation
-  * checks that its `vm` is a variant-E machine of that version ([EV-1], [EV-2]).
+  * Scope: builtin semantics variant E at protocol version 11 and G at 12 (spec [SC-1], [SC-2]). A
+  * compile generates code for one protocol version, 11 by default ([SC-3], [EV-12]); every
+  * evaluation checks that its `vm` is a machine of that version and its variant ([EV-1], [EV-2]).
   *
   * {{{
   * given PlutusVM = PlutusVM.makePlutusV3VM(MajorProtocolVersion.vanRossemPV)
@@ -346,10 +346,10 @@ object UplcCompiler {
         toTerm(value).getOrElse(throw new FunctionResultError(JitRuntime.describe(value)))
 
     /** Rejects a machine other than the one the code was compiled for ([EV-1], [EV-2]): PlutusV3 or
-      * V4, builtin semantics variant E, and the protocol version `compiledFor` of the compile. Code
-      * for PV11 rejects `case` on `Data` and code for PV12 performs it in a program of Plutus Core
-      * 1.2.0, so running either with a machine of the other version would give the result of the
-      * wrong machine.
+      * V4, the protocol version `compiledFor` of the compile, and its builtin semantics variant, E
+      * at PV11 and G from PV12 ([[CekBridge.variantFor]]). Code for PV11 rejects `case` on `Data`
+      * and code for PV12 performs it in a program of Plutus Core 1.2.0, so running either with a
+      * machine of the other version would give the result of the wrong machine.
       */
     private def checkScope(vm: PlutusVM, compiledFor: MajorProtocolVersion): Unit = {
         require(
@@ -357,13 +357,15 @@ object UplcCompiler {
           s"the JIT implements PlutusV3 and V4, not ${vm.language}"
         )
         require(
-          vm.semanticVariant == BuiltinSemanticsVariant.E,
-          s"the JIT implements builtin semantics variant E, not ${vm.semanticVariant}"
-        )
-        require(
           vm.protocolVersion == compiledFor,
           s"the script was JIT-compiled for protocol version ${compiledFor.version}, " +
               s"but the vm has protocol version ${vm.protocolVersion.version}"
+        )
+        val variant = CekBridge.variantFor(compiledFor)
+        require(
+          vm.semanticVariant == variant,
+          s"the JIT implements builtin semantics variant $variant at protocol version " +
+              s"${compiledFor.version}, not ${vm.semanticVariant}"
         )
     }
 

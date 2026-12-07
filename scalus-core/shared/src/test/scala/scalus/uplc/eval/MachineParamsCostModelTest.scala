@@ -169,7 +169,9 @@ class MachineParamsCostModelTest extends AnyFunSuite {
               (Language.PlutusV2, MajorProtocolVersion.changPV, BuiltinSemanticsVariant.B),
               (Language.PlutusV3, MajorProtocolVersion.changPV, BuiltinSemanticsVariant.C),
               (Language.PlutusV2, MajorProtocolVersion.vanRossemPV, BuiltinSemanticsVariant.D),
-              (Language.PlutusV3, MajorProtocolVersion.vanRossemPV, BuiltinSemanticsVariant.E)
+              (Language.PlutusV3, MajorProtocolVersion.vanRossemPV, BuiltinSemanticsVariant.E),
+              (Language.PlutusV2, MajorProtocolVersion.dijkstraPV, BuiltinSemanticsVariant.F),
+              (Language.PlutusV3, MajorProtocolVersion.dijkstraPV, BuiltinSemanticsVariant.G)
             )
         do
             assert(

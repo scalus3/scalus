@@ -25,13 +25,21 @@ class BuiltinCostModelTest extends AnyFunSuite:
             Language.PlutusV2
           ) == BuiltinSemanticsVariant.D
         )
-        // PlutusV4 exists from Dijkstra (PV12) on and is variant E there
-        assert(
-          BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(
-            MajorProtocolVersion.dijkstraPV,
-            Language.PlutusV4
-          ) == BuiltinSemanticsVariant.E
-        )
+        // from Dijkstra (PV12): F for PlutusV1 and V2, G for V3 and for V4, which exists only there
+        for (language, variant) <- List(
+              Language.PlutusV1 -> BuiltinSemanticsVariant.F,
+              Language.PlutusV2 -> BuiltinSemanticsVariant.F,
+              Language.PlutusV3 -> BuiltinSemanticsVariant.G,
+              Language.PlutusV4 -> BuiltinSemanticsVariant.G
+            )
+        do
+            assert(
+              BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(
+                MajorProtocolVersion.dijkstraPV,
+                language
+              ) == variant,
+              language
+            )
         assertThrows[IllegalArgumentException](
           BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(
             MajorProtocolVersion.vanRossemPV,
@@ -153,6 +161,29 @@ class BuiltinCostModelTest extends AnyFunSuite:
         assert(pv11Builtins.AppendString.costFunction.calculateCost(text, empty).steps == 2L)
         assert(pv11Builtins.EqualsString.costFunction.calculateCost(text, text).steps == 2L)
         assert(pv11Builtins.EncodeUtf8.costFunction.calculateCost(text).steps == 2L)
+
+        // and from Dijkstra (PV12), variant G
+        val pv12Builtins = new CardanoBuiltins(
+          BuiltinCostModel.fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.G),
+          platform,
+          BuiltinSemanticsVariant.G
+        )
+        assert(pv12Builtins.AppendString.costFunction.calculateCost(text, empty).steps == 2L)
+        assert(pv12Builtins.EqualsString.costFunction.calculateCost(text, text).steps == 2L)
+        assert(pv12Builtins.EncodeUtf8.costFunction.calculateCost(text).steps == 2L)
+    }
+
+    test("variants F and G (Dijkstra, PV12) cost as D and E (van Rossem, PV11)") {
+        // plutus gives F and G the cost models of D and E (`ExBudgetingDefaults`), so one set of
+        // cost model parameters prices a script the same at both protocol versions
+        val costModels = CardanoInfo.mainnet.protocolParams.costModels
+        for language <- List(Language.PlutusV1, Language.PlutusV2, Language.PlutusV3) do
+            val pv11 =
+                MachineParams.fromCostModels(costModels, language, MajorProtocolVersion.vanRossemPV)
+            val pv12 =
+                MachineParams.fromCostModels(costModels, language, MajorProtocolVersion.dijkstraPV)
+            assert(pv12.builtinCostModel == pv11.builtinCostModel, language)
+            assert(pv12.machineCosts == pv11.machineCosts, language)
     }
 
     test("BuiltinCostModel from Cardano Protocol Parameters") {
