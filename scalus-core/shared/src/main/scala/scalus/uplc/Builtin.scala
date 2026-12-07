@@ -62,27 +62,11 @@ class CardanoBuiltins(
     ) =
         BuiltinRuntime(t, f, ArraySeq.empty, costFunction)
 
-    /** Plutus `ensurableInteger`: variants D and E, of protocol version 11, unlift some integer
-      * arguments as `CInteger`. Variants F and G, of protocol version 12, do not.
-      */
-    private val ensurableInteger = semanticVariant match
-        case BuiltinSemanticsVariant.D | BuiltinSemanticsVariant.E => true
-        case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B | BuiltinSemanticsVariant.C |
-            BuiltinSemanticsVariant.F | BuiltinSemanticsVariant.G =>
-            false
+    /** See [[BuiltinSemanticsVariant.ensurableInteger]]: variants D and E */
+    private val ensurableInteger = semanticVariant.ensurableInteger
 
-    /** Plutus `ensurableByteString`: variants D to G, of protocol version 11 and later, unlift some
-      * bytestring arguments as `CByteString`, and take the other forms of the builtins that
-      * protocol version 11 changed, gated the same way: `Int` shift amounts, a `Word64`
-      * `constrData` index, bounded `scalarMul` scalars and `writeBits` inputs. Their strings cost
-      * by byte length too, which Plutus selects per variant, for the same variants.
-      */
-    private val ensurableByteString = semanticVariant match
-        case BuiltinSemanticsVariant.D | BuiltinSemanticsVariant.E | BuiltinSemanticsVariant.F |
-            BuiltinSemanticsVariant.G =>
-            true
-        case BuiltinSemanticsVariant.A | BuiltinSemanticsVariant.B | BuiltinSemanticsVariant.C =>
-            false
+    /** See [[BuiltinSemanticsVariant.ensurableByteString]]: variants D to G */
+    private val ensurableByteString = semanticVariant.ensurableByteString
 
     private def stringCostingFun[M <: CostModel](
         costFunction: DefaultCostingFun[M],

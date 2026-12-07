@@ -1,11 +1,12 @@
 package scalus.uplc.transform
 
 import scalus.*
+import scalus.compiler.Options
 import scalus.uplc.Term.*
 import scalus.uplc.eval.{Log, Logger}
 import scalus.uplc.internal.TermTraversal.{foreachChild, foreachChildIndexed, mapChildren}
-import scalus.uplc.transform.TermAnalysis.{freeVars, isPure, isValueForm}
-import scalus.uplc.{NamedDeBruijn, Term}
+import scalus.uplc.transform.TermAnalysis.{freeVars, isPureIn, isValueForm}
+import scalus.uplc.{BuiltinSemanticsVariant, NamedDeBruijn, Term}
 
 /** Optimizer that performs function inlining, beta-reduction, and dead code elimination.
   *
@@ -52,7 +53,14 @@ import scalus.uplc.{NamedDeBruijn, Term}
   * @see
   *   [[Optimizer]] for the base optimizer trait
   */
-class Inliner(logger: Logger = new Log()) extends Optimizer:
+class Inliner(
+    logger: Logger = new Log(),
+    variant: Option[BuiltinSemanticsVariant] = None
+) extends Optimizer:
+
+    /** Kept so the pre-`variant` one-argument constructor stays binary-compatible. */
+    def this(logger: Logger) = this(logger, None)
+
     private var sizeOf = CommonSubexpressionElimination.cachedTermBits()
 
     /** Free variables per term node, for one pass; see [[FreeVarsCache]]. */
@@ -66,6 +74,12 @@ class Inliner(logger: Logger = new Log()) extends Optimizer:
             sizeOf = CommonSubexpressionElimination.cachedTermBits()
             freeVarsCache = new FreeVarsCache()
     }
+
+    /** Inlines with the totality of builtins in `options.builtinSemanticsVariant`: dead code
+      * elimination keeps an unused builtin application that can fail on that machine.
+      */
+    override def apply(term: Term, options: Options): Term =
+        new Inliner(logger, options.builtinSemanticsVariant).apply(term)
 
     def logs: Seq[String] = logger.getLogs.toSeq
 
@@ -251,13 +265,14 @@ class Inliner(logger: Logger = new Log()) extends Optimizer:
                     // Retained bindings enclose their body rather than returning it as the
                     // function spine. Finish deferred values and reprice any removed uses.
                     val finalBody =
-                        if deferLambdaBody && !(initialOcc == OccurrenceInfo.Zero && inlinedArg.isPure) &&
+                        if deferLambdaBody && !(initialOcc == OccurrenceInfo.Zero && inlinedArg
+                                .isPureIn(variant)) &&
                             !shouldInline(inlinedArg, initialOcc)
                         then finishDeferred(body, bodyConstants)
                         else body
                     val occInfo =
                         if finalBody eq body then initialOcc else analyzeOccurrence(finalBody, name)
-                    if occInfo == OccurrenceInfo.Zero && inlinedArg.isPure then
+                    if occInfo == OccurrenceInfo.Zero && inlinedArg.isPureIn(variant) then
                         logger.log(s"Eliminating dead code: $name")
                         finalBody
                     else if shouldInline(inlinedArg, occInfo) then

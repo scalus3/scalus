@@ -16,6 +16,35 @@ import scalus.cardano.ledger.*
 enum BuiltinSemanticsVariant:
     case A, B, C, D, E, F, G
 
+    /** Plutus `ensurableInteger`: variants D and E, of protocol version 11, unlift some integer
+      * arguments as `CInteger`, which fails on an integer outside -2^262143 to 2^262143 - 1.
+      * Variants F and G, of protocol version 12, do not.
+      */
+    private[uplc] def ensurableInteger: Boolean = this match
+        case D | E             => true
+        case A | B | C | F | G => false
+
+    /** Plutus `ensurableByteString`: variants D to G, of protocol version 11 and later, unlift some
+      * bytestring arguments as `CByteString`, which fails on a bytestring of more than 65536 bytes,
+      * and take the other forms of the builtins that protocol version 11 changed, gated the same
+      * way: `Int` shift amounts, a `Word64` `constrData` index, bounded `scalarMul` scalars and
+      * `writeBits` inputs. Their strings cost by byte length too, which Plutus selects per variant,
+      * for the same variants.
+      */
+    private[uplc] def ensurableByteString: Boolean = this match
+        case D | E | F | G => true
+        case A | B | C     => false
+
+    /** Whether `fun` is total in this variant, i.e. guaranteed to succeed for all well-typed
+      * inputs: `DefaultFun.isTotal`, except that a builtin whose arguments this variant does not
+      * bound is total here. `addInteger` is total in A to C, F and G but not in D and E, and
+      * `sha2_256` in A to C but not in D to G.
+      */
+    def isTotal(fun: DefaultFun): Boolean =
+        fun.totalForAnyArgumentSize &&
+            !(ensurableInteger && fun.hasBoundedIntegerArgument) &&
+            !(ensurableByteString && fun.hasBoundedByteStringArgument)
+
 object BuiltinSemanticsVariant:
 
     def fromProtocolAndPlutusVersion(

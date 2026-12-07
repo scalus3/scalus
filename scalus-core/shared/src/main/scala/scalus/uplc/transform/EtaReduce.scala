@@ -2,9 +2,10 @@ package scalus.uplc.transform
 
 import scalus.*
 import scalus.cardano.ledger.Word64
+import scalus.compiler.Options
 import scalus.uplc.Term.*
-import scalus.uplc.transform.TermAnalysis.{freeVars, isPure}
-import scalus.uplc.Term
+import scalus.uplc.transform.TermAnalysis.{freeVars, isPureIn}
+import scalus.uplc.{BuiltinSemanticsVariant, Term}
 import scalus.uplc.eval.{Log, Logger}
 import scalus.uplc.internal.TermTraversal.mapChildren
 
@@ -45,7 +46,14 @@ import scalus.uplc.internal.TermTraversal.mapChildren
   * @see
   *   [[TermAnalysis.isPure]] for purity semantics
   */
-class EtaReduce(logger: Logger = new Log()) extends Optimizer:
+class EtaReduce(
+    logger: Logger = new Log(),
+    variant: Option[BuiltinSemanticsVariant] = None
+) extends Optimizer:
+
+    /** Kept so the pre-`variant` one-argument constructor stays binary-compatible. */
+    def this(logger: Logger) = this(logger, None)
+
     /** Applies eta-reduction optimization to a term.
       *
       * @param term
@@ -54,6 +62,10 @@ class EtaReduce(logger: Logger = new Log()) extends Optimizer:
       *   The optimized term
       */
     def apply(term: Term): Term = etaReduce(term)
+
+    /** Eta-reduces with the totality of builtins in `options.builtinSemanticsVariant` */
+    override def apply(term: Term, options: Options): Term =
+        new EtaReduce(logger, options.builtinSemanticsVariant).apply(term)
 
     /** Returns the accumulated logs from optimization operations.
       *
@@ -73,7 +85,7 @@ class EtaReduce(logger: Logger = new Log()) extends Optimizer:
     private def etaReduce(term: Term, arities: Map[String, Int]): Term = term match
         case LamAbs(name1, Term.Apply(f, Term.Var(name2, _), _), ann)
             if name1 == name2.name && !f.freeVars.contains(name1) &&
-                (f.isPure || valueArity(f, arities - name1) >= 1) =>
+                (f.isPureIn(variant) || valueArity(f, arities - name1) >= 1) =>
             logger.log(s"Eta-reducing term: ${f.show}")
             etaReduce(f, arities - name1)
         case lam @ LamAbs(name, body, ann) =>
@@ -98,7 +110,7 @@ class EtaReduce(logger: Logger = new Log()) extends Optimizer:
                     LamAbs(x, body1, lann) match
                         case LamAbs(n1, Term.Apply(g, Term.Var(n2, _), _), _)
                             if n1 == n2.name && !g.freeVars.contains(n1) &&
-                                (g.isPure || valueArity(g, arities) >= 1) =>
+                                (g.isPureIn(variant) || valueArity(g, arities) >= 1) =>
                             logger.log(s"Eta-reducing term: ${g.show}")
                             g
                         case reduced =>
@@ -164,7 +176,7 @@ class EtaReduce(logger: Logger = new Log()) extends Optimizer:
                 def distinctNames = names.toSet.size == n
                 def fDoesNotCapture = { val fv = f.freeVars; !names.exists(fv.contains) }
                 def aritySufficient =
-                    valueArity(f, arities -- names) >= n || (n == 1 && f.isPure)
+                    valueArity(f, arities -- names) >= n || (n == 1 && f.isPureIn(variant))
                 if fieldsMatch && distinctNames && fDoesNotCapture && aritySufficient
                 then Some(f)
                 else None
@@ -185,10 +197,10 @@ class EtaReduce(logger: Logger = new Log()) extends Optimizer:
     private def valueArity(term: Term, arities: Map[String, Int]): Int = term match
         // let-binding: the value arity of the body with x bound to the value of rhs.
         // Requires rhs to be pure: the let itself must evaluate without effects.
-        case Apply(LamAbs(x, body, _), rhs, _) if rhs.isPure =>
+        case Apply(LamAbs(x, body, _), rhs, _) if rhs.isPureIn(variant) =>
             valueArity(body, arities.updated(x, valueArity(rhs, arities)))
         // applying one pure argument to a term of arity n >= 2 yields a value of arity n - 1
-        case Apply(f, arg, _) if arg.isPure =>
+        case Apply(f, arg, _) if arg.isPureIn(variant) =>
             val n = valueArity(f, arities)
             if n >= 2 then n - 1 else 0
         // a lambda is a value; applying one argument evaluates its body, which is safe for

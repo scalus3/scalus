@@ -112,13 +112,28 @@ class TermAnalysisTest extends AnyFunSuite:
 
     // Saturated builtins - total vs partial
     test("Saturated total builtin application is pure") {
-        // AddInteger is total - can never fail
-        assert((AddInteger $ 1 $ 2).isPure)
-        // MultiplyInteger is total
-        assert((MultiplyInteger $ 3 $ 4).isPure)
-        // EqualsByteString is total
+        // in variant C, which bounds no argument, these are total - they can never fail
+        val c = BuiltinSemanticsVariant.C
+        assert((AddInteger $ 1 $ 2).isPure(c))
+        assert((MultiplyInteger $ 3 $ 4).isPure(c))
         val bs = Const(Constant.ByteString(hex"deadbeef"))
-        assert((EqualsByteString $ bs $ bs).isPure)
+        assert((EqualsByteString $ bs $ bs).isPure(c))
+        // EqualsInteger is total in every variant
+        assert((EqualsInteger $ 1 $ 2).isPure)
+    }
+
+    test("a saturated builtin is pure only in the variants that do not bound its arguments") {
+        import BuiltinSemanticsVariant.*
+        val add = AddInteger $ vr"x" $ 1 // a CInteger argument: bounded in D and E
+        val hash = Sha2_256 $ vr"b" // a CByteString argument: bounded in D to G
+        for v <- List(A, B, C, F, G) do assert(add.isPure(v), v)
+        for v <- List(D, E) do assert(!add.isPure(v), v)
+        for v <- List(A, B, C) do assert(hash.isPure(v), v)
+        for v <- List(D, E, F, G) do assert(!hash.isPure(v), v)
+        // without a variant: pure only if pure in every variant
+        assert(!add.isPure)
+        assert(!hash.isPure)
+        assert((EqualsInteger $ vr"x" $ 1).isPure)
     }
 
     test("Saturated partial builtin application is impure") {
@@ -145,8 +160,8 @@ class TermAnalysisTest extends AnyFunSuite:
         // x's static type is unknown; the analysis assumes the program is well-typed
         // (optimizer input is lowered from typed SIR), so only provably ill-typed
         // constants make a saturated total builtin impure
-        assert((AddInteger $ vr"x" $ 1).isPure)
-        assert((AddInteger $ vr"x" $ vr"y").isPure)
+        assert((AddInteger $ vr"x" $ 1).isPure(BuiltinSemanticsVariant.C))
+        assert((AddInteger $ vr"x" $ vr"y").isPure(BuiltinSemanticsVariant.C))
     }
 
     test("Saturated total builtin with opaque type-variable args stays pure") {
@@ -382,18 +397,28 @@ class TermAnalysisTest extends AnyFunSuite:
     // isTotal tests
     // ========================================================================
 
-    test("Arithmetic builtins are total") {
-        val totalArithmetic = List(
-          AddInteger,
-          SubtractInteger,
-          MultiplyInteger,
-          EqualsInteger,
-          LessThanInteger,
-          LessThanEqualsInteger
-        )
-        totalArithmetic.foreach { bn =>
-            assert(bn.isTotal, s"$bn should be total")
-        }
+    /** Whether `variant` bounds integer arguments: D and E */
+    private def boundsIntegers(variant: BuiltinSemanticsVariant): Boolean =
+        variant == BuiltinSemanticsVariant.D || variant == BuiltinSemanticsVariant.E
+
+    /** Whether `variant` bounds bytestring arguments: D to G */
+    private def boundsByteStrings(variant: BuiltinSemanticsVariant): Boolean =
+        variant.ordinal >= BuiltinSemanticsVariant.D.ordinal
+
+    test("Arithmetic builtins are total, except where D and E bound their integer arguments") {
+        assert(EqualsInteger.isTotal)
+        val bounded =
+            List(
+              AddInteger,
+              SubtractInteger,
+              MultiplyInteger,
+              LessThanInteger,
+              LessThanEqualsInteger
+            )
+        for bn <- bounded do
+            assert(!bn.isTotal, s"$bn is not total in every variant")
+            for v <- BuiltinSemanticsVariant.values do
+                assert(v.isTotal(bn) == !boundsIntegers(v), s"$bn in $v")
     }
 
     test("Division builtins are partial") {
@@ -404,11 +429,12 @@ class TermAnalysisTest extends AnyFunSuite:
         }
     }
 
-    test("Hash builtins are total") {
-        val totalHash = List(Sha2_256, Sha3_256, Blake2b_256, Keccak_256, Blake2b_224, Ripemd_160)
-        totalHash.foreach { bn =>
-            assert(bn.isTotal, s"$bn should be total")
-        }
+    test("Hash builtins are total, except where D to G bound their input") {
+        val hashes = List(Sha2_256, Sha3_256, Blake2b_256, Keccak_256, Blake2b_224, Ripemd_160)
+        for bn <- hashes do
+            assert(!bn.isTotal, s"$bn is not total in every variant")
+            for v <- BuiltinSemanticsVariant.values do
+                assert(v.isTotal(bn) == !boundsByteStrings(v), s"$bn in $v")
     }
 
     test("Crypto verification builtins are partial") {
@@ -483,9 +509,11 @@ class TermAnalysisTest extends AnyFunSuite:
           CountSetBits,
           FindFirstSetBit
         )
-        totalBitwise.foreach { bn =>
-            assert(bn.isTotal, s"$bn should be total")
-        }
+        // total, except where D to G bound their bytestring inputs
+        for bn <- totalBitwise do
+            assert(!bn.isTotal, s"$bn is not total in every variant")
+            for v <- BuiltinSemanticsVariant.values do
+                assert(v.isTotal(bn) == !boundsByteStrings(v), s"$bn in $v")
         // from PV11 the shift and rotation amounts must fit Int64
         val partialBitwise = List(ReadBit, WriteBits, ShiftByteString, RotateByteString)
         partialBitwise.foreach { bn =>

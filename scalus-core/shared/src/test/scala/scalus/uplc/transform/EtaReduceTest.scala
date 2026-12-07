@@ -152,12 +152,18 @@ class EtaReduceTest extends AnyFunSuite:
           )
         )
 
-    // Saturated total builtin is now pure, so eta-reduction applies
-    test("(lam x [[(builtin addInteger) 1 2] x]) reduces (saturated total builtin is pure)"):
-        val saturatedTotal = Builtin(AddInteger) $ 1 $ 2
-        assert(
-          etaReduce(λ("x")(saturatedTotal $ vr"x")) == saturatedTotal
-        )
+    // A saturated builtin total in the variant is pure, so eta-reduction applies
+    test("(lam x [[(builtin addInteger) 1 2] x]) reduces where addInteger is total"):
+        val saturated = Builtin(AddInteger) $ 1 $ 2
+        val term = λ("x")(saturated $ vr"x")
+        def reduceIn(variant: Option[scalus.uplc.BuiltinSemanticsVariant]) =
+            new EtaReduce(new scalus.uplc.eval.Log(), variant).apply(term)
+        // C and G do not bound integer arguments
+        assert(reduceIn(Some(scalus.uplc.BuiltinSemanticsVariant.C)) == saturated)
+        assert(reduceIn(Some(scalus.uplc.BuiltinSemanticsVariant.G)) == saturated)
+        // E does, and without a variant every variant counts
+        assert(reduceIn(Some(scalus.uplc.BuiltinSemanticsVariant.E)) == term)
+        assert(reduceIn(None) == term)
 
     // Saturated partial builtin is impure, so eta-reduction does NOT apply
     test(

@@ -1,6 +1,6 @@
 package scalus.uplc.transform
 
-import scalus.uplc.{DefaultFun, DefaultUni, Meaning, NamedDeBruijn, Term, TypeScheme}
+import scalus.uplc.{BuiltinSemanticsVariant, DefaultFun, DefaultUni, Meaning, NamedDeBruijn, Term, TypeScheme}
 import scalus.uplc.Term.*
 
 import scalus.uplc.internal.TermTraversal
@@ -122,11 +122,15 @@ object TermAnalysis:
       * argument; any other shape is conservatively considered impure because applying a non-lambda
       * value fails at runtime.
       */
-    private def isPureWhenAppliedTo(branch: Term, argCount: Int): Boolean =
-        if argCount == 0 then branch.isPure
+    private def isPureWhenAppliedTo(
+        branch: Term,
+        argCount: Int,
+        total: DefaultFun => Boolean
+    ): Boolean =
+        if argCount == 0 then isPureWith(branch, total)
         else
             branch match
-                case LamAbs(_, body, _) => isPureWhenAppliedTo(body, argCount - 1)
+                case LamAbs(_, body, _) => isPureWhenAppliedTo(body, argCount - 1, total)
                 case _                  => false
 
     extension (term: Term)
@@ -292,60 +296,78 @@ object TermAnalysis:
           * @see
           *   [[https://github.com/IntersectMBO/plutus/blob/441b76d9e9745dfedb2afc29920498bdf632f162/plutus-core/plutus-ir/src/PlutusIR/Purity.hs#L272 Plutus IR Purity]]
           */
-        def isPure: Boolean = term match
-            case Apply(LamAbs(_, body, _), a, _) if a.isPure && body.isPure => true
-            // Check if this is a partially applied builtin with pure arguments
-            case app @ Apply(_, _, _) =>
-                extractBuiltinInfo(app) match
-                    case Some((bn, numForces, numApplies, appliedArgs)) =>
-                        val ts = Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme
-                        // All type args must be forced before value args are applied
-                        // (numApplies >= 1 here): under- or over-forcing errors at runtime
-                        numForces == ts.numTypeVars
-                        // Applying the result of a saturated builtin to more args errors
-                        && numApplies <= ts.arity
-                        // Saturated builtins compute: pure only if the builtin is total AND
-                        // the arguments are known well-typed (totality says nothing about
-                        // ill-typed input, which fails at unlifting)
-                        && (numApplies < ts.arity ||
-                            (bn.isTotal && argsConformToScheme(ts, appliedArgs)))
-                        // All applied arguments must themselves be pure
-                        && appliedArgs.forall(_.isPure)
-                    case None => false
-            // (lam x [(lam ...) x]) can be eta-reduced to (lam ...)
-            case LamAbs(_, _, _) => true
-            // we had (lam x [(delay t) x]), it can be eta-reduced to (delay t)
-            case Delay(_, _) => true
-            // (lam x [(const ..) x]) can be eta-reduced to (const ..)
-            case Const(_, _) => true
-            // (lam x [(var f) x]) can be eta-reduced to (var f)
-            case Var(_, _) => true // variables are pure
-            // (lam x [(error) x]) can't be eta-reduced to (error)
-            case Error(_) => false
-            case Force(Force(Builtin(bn, _), _), _)
-                if Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme.numTypeVars >= 2 =>
-                true // this is pure
-            case Force(Builtin(bn, _), _)
-                if Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme.numTypeVars >= 1 =>
-                true // this is pure
-            // (force (delay x)) → x per the spec, so it is exactly as pure as x
-            case Force(Delay(x, _), _) => x.isPure
-            // force can halt the evaluation if the argument is not delayed
-            // (lam x [(force t) x]) can't be eta-reduced in general
-            // e.g. (lam x [(force (error)) x]) can't be eta-reduced to (force (error))
-            // because (force (error)) will halt the evaluation and (lam x [(force (error)) x]) will not
-            case Force(_, _) => false
-            // (lam x [(builtin ..) x]) can be eta-reduced to (builtin ..)
-            case Builtin(_, _)      => true
-            case Constr(_, args, _) => args.forall(_.isPure)
-            // (case (constr i V…) U1…Un) → [U_{i+1} V…] when 0 ≤ i ≤ n−1, errors otherwise.
-            // Pure only when the scrutinee is a literal in-range Constr with pure args and the
-            // selected branch tolerates being applied to them; any other scrutinee may fail.
-            case Case(scrut, cases, _) =>
-                scrut match
-                    case Constr(tag, args, _) =>
-                        val i = tag.toLong
-                        0 <= i && i < cases.length
-                        && args.forall(_.isPure)
-                        && isPureWhenAppliedTo(cases(i.toInt), args.length)
-                    case _ => false
+        def isPure: Boolean = isPureWith(term, _.isTotal)
+
+        /** As [[isPure]], with the totality of the builtins in `variant` (its `isTotal`): a
+          * saturated builtin application may be pure in one variant and not in another, which
+          * bounds its arguments. Without a variant, a builtin counts as total only if it is total
+          * in every variant.
+          */
+        def isPure(variant: BuiltinSemanticsVariant): Boolean =
+            isPureWith(term, variant.isTotal)
+
+        /** [[isPure]] in `variant`, or in every variant if there is none */
+        private[transform] def isPureIn(variant: Option[BuiltinSemanticsVariant]): Boolean =
+            variant match
+                case Some(v) => term.isPure(v)
+                case None    => term.isPure
+
+    /** The analysis of [[isPure]], with `total` telling which builtins are total */
+    private def isPureWith(term: Term, total: DefaultFun => Boolean): Boolean = term match
+        case Apply(LamAbs(_, body, _), a, _) if isPureWith(a, total) && isPureWith(body, total) =>
+            true
+        // Check if this is a partially applied builtin with pure arguments
+        case app @ Apply(_, _, _) =>
+            extractBuiltinInfo(app) match
+                case Some((bn, numForces, numApplies, appliedArgs)) =>
+                    val ts = Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme
+                    // All type args must be forced before value args are applied
+                    // (numApplies >= 1 here): under- or over-forcing errors at runtime
+                    numForces == ts.numTypeVars
+                    // Applying the result of a saturated builtin to more args errors
+                    && numApplies <= ts.arity
+                    // Saturated builtins compute: pure only if the builtin is total AND
+                    // the arguments are known well-typed (totality says nothing about
+                    // ill-typed input, which fails at unlifting)
+                    && (numApplies < ts.arity ||
+                        (total(bn) && argsConformToScheme(ts, appliedArgs)))
+                    // All applied arguments must themselves be pure
+                    && appliedArgs.forall(isPureWith(_, total))
+                case None => false
+        // (lam x [(lam ...) x]) can be eta-reduced to (lam ...)
+        case LamAbs(_, _, _) => true
+        // we had (lam x [(delay t) x]), it can be eta-reduced to (delay t)
+        case Delay(_, _) => true
+        // (lam x [(const ..) x]) can be eta-reduced to (const ..)
+        case Const(_, _) => true
+        // (lam x [(var f) x]) can be eta-reduced to (var f)
+        case Var(_, _) => true // variables are pure
+        // (lam x [(error) x]) can't be eta-reduced to (error)
+        case Error(_) => false
+        case Force(Force(Builtin(bn, _), _), _)
+            if Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme.numTypeVars >= 2 =>
+            true // this is pure
+        case Force(Builtin(bn, _), _)
+            if Meaning.allBuiltins.getBuiltinRuntime(bn).typeScheme.numTypeVars >= 1 =>
+            true // this is pure
+        // (force (delay x)) → x per the spec, so it is exactly as pure as x
+        case Force(Delay(x, _), _) => isPureWith(x, total)
+        // force can halt the evaluation if the argument is not delayed
+        // (lam x [(force t) x]) can't be eta-reduced in general
+        // e.g. (lam x [(force (error)) x]) can't be eta-reduced to (force (error))
+        // because (force (error)) will halt the evaluation and (lam x [(force (error)) x]) will not
+        case Force(_, _) => false
+        // (lam x [(builtin ..) x]) can be eta-reduced to (builtin ..)
+        case Builtin(_, _)      => true
+        case Constr(_, args, _) => args.forall(isPureWith(_, total))
+        // (case (constr i V…) U1…Un) → [U_{i+1} V…] when 0 ≤ i ≤ n−1, errors otherwise.
+        // Pure only when the scrutinee is a literal in-range Constr with pure args and the
+        // selected branch tolerates being applied to them; any other scrutinee may fail.
+        case Case(scrut, cases, _) =>
+            scrut match
+                case Constr(tag, args, _) =>
+                    val i = tag.toLong
+                    0 <= i && i < cases.length
+                    && args.forall(isPureWith(_, total))
+                    && isPureWhenAppliedTo(cases(i.toInt), args.length, total)
+                case _ => false

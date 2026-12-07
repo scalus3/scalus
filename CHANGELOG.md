@@ -36,12 +36,22 @@
   compiler does, so it gets a new script hash and address, and runs only from protocol version 12.
   Update pinned hashes of such scripts, and evaluate them on a VM of 12, for example by overriding
   `plutusVM` in `ScalusTest`. Scripts compiled for earlier protocol versions do not change.
+- The UPLC optimizer keeps an unused call of a builtin that the target's variant bounds, such as
+  `addInteger` from protocol version 11, where it removed it. A script compiled for protocol
+  version 11 or 12 can get new bytes, so a new script hash and address, and can spend more: an
+  unused `x + 1` in `List.foreach` is now evaluated. Update the hashes and budgets that tests pin.
+  `DefaultFun.isTotal` now means total in every variant; `BuiltinSemanticsVariant.isTotal` gives
+  the totality in one.
 - `BuiltinSemanticsVariant` has two new cases, F and G, so a `match` on it that lists every case
   needs them. `fromProtocolAndPlutusVersion` gives F for PlutusV1 and V2 and G for V3 and V4 from
   protocol version 12, where it gave D and E. The JIT's `CekBridge.builtinsFor` takes the variant.
 
 ### Added
 
+- `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
+  `Options.builtinSemanticsVariant` the variant its builtins run under.
+- `BuiltinSemanticsVariant.isTotal(fun)` and `TermAnalysis.isPure(variant)`: totality and purity
+  in one builtin semantics variant.
 - Plutus Core 1.2.0 (plutus 1.71): a `case` on `Data` evaluates only in a program of 1.2.0 at
   protocol version 12. `PlutusCoreVersion` names the versions, the versions each language may
   declare at a protocol version (`availableIn`), and the rule for `case` on `Data`. The flat
@@ -103,6 +113,8 @@
   comparison builtins fail on an integer argument outside -2^262143 to 2^262143 - 1, and most
   bytestring builtins on a bytestring argument of more than 65536 bytes, as in Plutus (`CInteger`,
   `CByteString`). Scalus ran them, so a script could pass in Scalus and fail on chain.
+- The UPLC optimizer no longer removes an unused call of a builtin that the target's variant
+  bounds, such as `addInteger` (D, E) or `sha2_256` (D to G); Plutus fails it over the bound.
 - From protocol version 11 (variants D and E), `writeBits` fails on an input of more than 4096
   bytes, before it looks at the indexes, as in Plutus. Scalus ran it.
 - At protocol version 12, a `case` on `Data` in a program of 1.1.0 fails, as in Plutus 1.71, where

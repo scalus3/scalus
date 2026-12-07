@@ -627,27 +627,27 @@ object ListTestBudgets extends BudgetTable {
     )
     pin(
       "drop - empty drop 1 / (list: List[BigInt]) => list.drop(1) @ Nil",
-      Pin.Eval(memory = 3_033, steps = 533_870, size = 44, fee = 874)
+      Pin.Eval(memory = 3_033, steps = 533_870, size = 46, fee = 904)
     )
     pin(
       "drop - single drop 1 / (list: List[BigInt]) => list.drop(1) @ Cons(1,Nil)",
-      Pin.Eval(memory = 3_839, steps = 879_789, size = 44, fee = 945)
+      Pin.Eval(memory = 4_139, steps = 927_789, size = 46, fee = 996)
     )
     pin(
       "drop - two drop 1 / (list: List[BigInt]) => list.drop(1) @ Cons(1,Cons(2,Nil))",
-      Pin.Eval(memory = 3_839, steps = 879_789, size = 44, fee = 945)
+      Pin.Eval(memory = 4_139, steps = 927_789, size = 46, fee = 996)
     )
     pin(
       "drop - two drop 2 / (list: List[BigInt]) => list.drop(2) @ Cons(1,Cons(2,Nil))",
-      Pin.Eval(memory = 3_839, steps = 881_746, size = 44, fee = 946)
+      Pin.Eval(memory = 4_139, steps = 929_746, size = 46, fee = 996)
     )
     pin(
       "drop - two drop 0 / (list: List[BigInt]) => list.drop(0) @ Cons(1,Cons(2,Nil))",
-      Pin.Eval(memory = 2_833, steps = 501_870, size = 44, fee = 860)
+      Pin.Eval(memory = 2_833, steps = 501_870, size = 46, fee = 890)
     )
     pin(
       "drop - two drop -1 / (list: List[BigInt]) => list.drop(-1) @ Cons(1,Cons(2,Nil))",
-      Pin.Eval(memory = 2_833, steps = 501_870, size = 44, fee = 860)
+      Pin.Eval(memory = 2_833, steps = 501_870, size = 46, fee = 890)
     )
     pin(
       "dropRight - empty drop 1 / (list: List[BigInt]) => list.dropRight(1) @ Nil",
@@ -855,14 +855,14 @@ object ListTestBudgets extends BudgetTable {
     )
     pin(
       "foreach / (list: List[BigInt]) => list.foreach(_ + 1) @ Nil",
-      Pin.Eval(memory = 2_432, steps = 394_033, size = 40, fee = 769)
+      Pin.Eval(memory = 2_432, steps = 394_033, size = 44, fee = 829)
     )
     pin(
       "foreach / (list: List[BigInt]) => list.foreach(_ + 1) @ Cons(1,Nil)",
-      Pin.Eval(memory = 4_564, steps = 750_777, size = 40, fee = 918)
+      Pin.Eval(memory = 4_966, steps = 915_985, size = 44, fee = 1_013)
     )
     pin(
       "foreach / (list: List[BigInt]) => list.foreach(_ + 1) @ Cons(1,Cons(2,Nil))",
-      Pin.Eval(memory = 6_696, steps = 1_107_521, size = 40, fee = 1_067)
+      Pin.Eval(memory = 7_500, steps = 1_437_937, size = 44, fee = 1_197)
     )
 }
