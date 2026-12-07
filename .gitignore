@@ -13,6 +13,8 @@ it-data
 /.project
 /.settings
 .DS_Store
+# vim swap files
+*.sw[op]
 .metals
 .vscode
 metals.sbt
