@@ -3,7 +3,7 @@ package scalus.uplc.eval
 import io.bullet.borer.Cbor
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.address.Network
-import scalus.cardano.ledger.{CardanoInfo, ExUnits, JsSlotConfig, JsUtxo, Output, SlotConfig, TransactionInput, TransactionOutput, Value}
+import scalus.cardano.ledger.{CardanoInfo, ExUnits, JsSlotConfig, JsUtxo, MajorProtocolVersion, Output, SlotConfig, TransactionInput, TransactionOutput, Value}
 import scalus.testing.kit.Party.Alice
 import scalus.uplc.*
 import scalus.uplc.Constant.given
@@ -74,24 +74,61 @@ class JEvaluatorTest extends AnyFunSuite {
         // As the ledger does before it runs a script, the version the program declares must be
         // one its language may declare at the protocol version. Nothing else here decides whether
         // a chain would admit the script: that is `Script.isWellFormed`'s question.
-        def v1At(protocolMajorVersion: Int) = js.Dynamic
-            .literal(
-              plutusVersion = "PlutusV1",
-              protocolMajorVersion = protocolMajorVersion,
-              costModel = JEvaluationOptions.mainnet("PlutusV1").costModel
-            )
-            .asInstanceOf[JEvaluationOptions]
-        val v1AtPv10 = v1At(10)
+        def at(language: String, protocolMajorVersion: Int): JEvaluationOptions = {
+            js.Dynamic
+                .literal(
+                  plutusVersion = language,
+                  protocolMajorVersion = protocolMajorVersion,
+                  costModel = JEvaluationOptions.mainnet(language).costModel
+                )
+                .asInstanceOf[JEvaluationOptions]
+        }
+        // The refusal of `result`: a script failure before the script ran, so it spent nothing.
+        def refusal(result: JEvaluationResult): JEvaluationError = {
+            assert(!result.isSuccess)
+            assert(result.budget.memory == js.BigInt(0))
+            assert(result.budget.steps == js.BigInt(0))
+            assert(result.logs.isEmpty)
+            val refused = error(result)
+            assert(refused.code == "SCRIPT_FAILURE", refused.message)
+            refused
+        }
+        val v1AtPv10 = at("PlutusV1", 10)
 
         // UPLC 1.1.0: a V1 script may declare it from protocol version 11, not at 10.
         val v110Program = ().asTerm.plutusV3
-        val refused = JEvaluator.evaluateScript(v110Program.doubleCborHex, js.Array(), v1AtPv10)
-        assert(!refused.isSuccess)
-        assert(error(refused).code == "SCRIPT_FAILURE")
-        assert(refused.budget.memory == js.BigInt(0))
-        assert(refused.budget.steps == js.BigInt(0))
+        val v110Refused =
+            refusal(JEvaluator.evaluateScript(v110Program.doubleCborHex, js.Array(), v1AtPv10))
+        assert(v110Refused.message.contains("Plutus Core 1.1.0"), v110Refused.message)
+        assert(v110Refused.message.contains("protocol version 10"), v110Refused.message)
         assert(
-          JEvaluator.evaluateScript(v110Program.doubleCborHex, js.Array(), v1At(11)).isSuccess
+          JEvaluator
+              .evaluateScript(v110Program.doubleCborHex, js.Array(), at("PlutusV1", 11))
+              .isSuccess
+        )
+
+        // UPLC 1.2.0, which a script compiled for protocol version 12 declares: a V3 script may
+        // declare it from 12, not at 11, the protocol of `EvaluationOptions.mainnet`. A `PlutusVM`
+        // checks the same.
+        val v120Program = Program.plutusV3(().asTerm, MajorProtocolVersion.dijkstraPV)
+        assert(v120Program.version == PlutusCoreVersion.v120)
+        val v120Refused = refusal(
+          JEvaluator.evaluateScript(v120Program.doubleCborHex, js.Array(), at("PlutusV3", 11))
+        )
+        assert(v120Refused.message.contains("Plutus Core 1.2.0"), v120Refused.message)
+        assert(v120Refused.message.contains("protocol version 11"), v120Refused.message)
+        refusal(
+          new JPlutusVM(at("PlutusV3", 11)).evaluateScript(v120Program.doubleCborHex, js.Array())
+        )
+        assert(
+          JEvaluator
+              .evaluateScript(v120Program.doubleCborHex, js.Array(), at("PlutusV3", 12))
+              .isSuccess
+        )
+        assert(
+          new JPlutusVM(at("PlutusV3", 12))
+              .evaluateScript(v120Program.doubleCborHex, js.Array())
+              .isSuccess
         )
 
         // A builtin that protocol never had, in a branch the machine never reaches.

@@ -48,7 +48,9 @@ object JScalus {
 
     /** Evaluates a Plutus script on its own, with no transaction around it. The script runs on a
       * Plutus V3 machine with the mainnet cost models of the current mainnet protocol major version
-      * (11, van Rossem).
+      * (11, van Rossem). A script that declares Plutus Core 1.2.0, as one compiled for protocol
+      * version 12 does, fails there without running, as in the ledger; evaluate it with
+      * `evaluator.evaluateScript` at protocol version 12.
       *
       * This never throws. A script that fails, and a script whose hex cannot even be decoded, both
       * come back as a result with `isSuccess: false` and the message in `logs[0]`.

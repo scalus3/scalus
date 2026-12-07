@@ -486,7 +486,7 @@ carries extra keys is safe.
 | Field | Meaning |
 | --- | --- |
 | `plutusVersion` | `"PlutusV1"`, `"PlutusV2"` or `"PlutusV3"`; the bytes do not carry it |
-| `protocolMajorVersion` | Picks builtin semantics and costing rules |
+| `protocolMajorVersion` | Picks builtin semantics and costing rules, and the Plutus Core versions a script may declare |
 | `costModel` | That language's parameters, in protocol order |
 | `maxBudget` | Optional `{ memory, steps }`, as `number` or `bigint`: the most the script may spend |
 
@@ -494,6 +494,16 @@ There is no implicit default: the first three fields are required. `EvaluationOp
 fills them from the protocol parameters bundled with this release of Scalus, a snapshot rather
 than a live query, so pin your own parameters for reproducible tests and supply the target
 network's for production.
+
+**The protocol version decides which scripts run.** As in the ledger, a script runs only if its
+language may declare, at `protocolMajorVersion`, the Plutus Core version the script declares.
+A script compiled for protocol version 12 declares 1.2.0, which no language may declare below 12,
+so under `EvaluationOptions.mainnet(...)` (protocol version 11) it fails with `SCRIPT_FAILURE`
+without running. Evaluate it at the protocol version it was compiled for:
+
+```typescript
+const atPv12: EvaluationOptions = { ...options, protocolMajorVersion: 12 };
+```
 
 For custom parameters, pass a `ProtocolParams` handle rather than a plain object:
 
@@ -557,12 +567,12 @@ A script that fails is an outcome, not an exception: `isSuccess` is `false`, and
 const result = evaluator.evaluateScript(failingScript, [], options);
 result.error;   // { code: "SCRIPT_FAILURE", message: "..." }
 result.logs;    // the script's traces, and nothing else
-result.budget;  // what it spent before failing
+result.budget;  // what it spent before failing: zero if it did not run
 ```
 
 | `code` | Meaning |
 | --- | --- |
-| `SCRIPT_FAILURE` | The script failed, for example by evaluating `error` |
+| `SCRIPT_FAILURE` | The script failed, for example by evaluating `error`, or did not run because its language may not declare its Plutus Core version at `protocolMajorVersion` |
 | `BUILTIN_FAILURE` | A builtin rejected its arguments |
 | `INVALID_RETURN_VALUE` | A Plutus V3 script returned something other than unit |
 | `OUT_OF_BUDGET` | The script spent more than `maxBudget` |
@@ -594,7 +604,9 @@ Plutus V3 mainnet machine only.
 ### Migrating from the earlier entry points
 
 `applyDataArgToScript`, `evaluateScript`, `evaluateScriptProfile` and `evalPlutusScripts` still
-work exactly as before. All four are deprecated; three have a replacement in the explicit API:
+work as before, except that a script that declares Plutus Core 1.2.0, as one compiled for
+protocol version 12 does, fails without running: `evaluateScript` and `evaluateScriptProfile` run
+at protocol version 11. All four are deprecated; three have a replacement in the explicit API:
 
 | Was | Now |
 | --- | --- |
