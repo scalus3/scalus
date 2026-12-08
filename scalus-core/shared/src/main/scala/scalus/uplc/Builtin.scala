@@ -1467,6 +1467,121 @@ class CardanoBuiltins(
           builtinCostModel.scaleValue
         )
 
+    // Batch 7 (CIP-168), as plutus 1.73 defines them
+
+    /** The most indices `multiIndexArray` takes (Plutus `maximumIndexCount`) */
+    private val MaximumIndexCount = 1024
+
+    // [ forall a, array(a), list(integer) ] -> list(a)
+    val MultiIndexArray: BuiltinRuntime =
+        mkMeaning(
+          All(
+            "a",
+            (DefaultUni.ProtoArray $ "a") ->: DefaultUni.List(
+              Integer
+            ) ->: (DefaultUni.ProtoList $ "a")
+          ),
+          (_: Logger, args: Seq[CekValue]) =>
+              args(0) match
+                  case VCon(Constant.Array(tpe, arr)) =>
+                      val indices = args(1).asList.map {
+                          case Constant.Integer(i) => i
+                          case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(1))
+                      }
+                      // as Plutus, index by index: the count first, then the bounds
+                      val elements = indices.zipWithIndex.map { (idx, n) =>
+                          if n >= MaximumIndexCount then
+                              throw new BuiltinException(
+                                s"multiIndexArray: too many indices (maximum is $MaximumIndexCount)"
+                              )
+                          if idx < 0 || idx >= arr.length then
+                              throw new BuiltinException(
+                                s"multiIndexArray: index $idx out of bounds for array of length ${arr.length}"
+                              )
+                          arr(idx.toInt)
+                      }
+                      VCon(Constant.List(tpe, elements))
+                  case _ => throw new DeserializationError(DefaultFun.MultiIndexArray, args(0))
+          ,
+          builtinCostModel.multiIndexArray
+        )
+
+    // BuiltinValue -> list(bytestring)
+    val Policies: BuiltinRuntime =
+        mkMeaning(
+          DefaultUni.BuiltinValue ->: DefaultUni.List(DefaultUni.ByteString),
+          (_: Logger, args: Seq[CekValue]) =>
+              val value = args(0) match {
+                  case VCon(Constant.BuiltinValue(v)) => v
+                  case _ => throw new KnownTypeUnliftingError(DefaultUni.BuiltinValue, args(0))
+              }
+              VCon(
+                Constant.List(
+                  DefaultUni.ByteString,
+                  BuiltinValueOps.policies(value).map(Constant.ByteString(_))
+                )
+              )
+          ,
+          // Plutus costs it by `ValueOuterSize`
+          ValueMeasureCostingFun(builtinCostModel.policies, 0, BuiltinValueOps.valueOuterSize)
+        )
+
+    // BuiltinValue -> Integer
+    val AssetCount: BuiltinRuntime =
+        mkMeaning(
+          DefaultUni.BuiltinValue ->: Integer,
+          (_: Logger, args: Seq[CekValue]) =>
+              val value = args(0) match {
+                  case VCon(Constant.BuiltinValue(v)) => v
+                  case _ => throw new KnownTypeUnliftingError(DefaultUni.BuiltinValue, args(0))
+              }
+              VCon(asConstant(BuiltinValueOps.assetCount(value)))
+          ,
+          builtinCostModel.assetCount
+        )
+
+    /** The policy ids of the first argument of `keepPolicies` and `dropPolicies` */
+    private def policyIds(arg: CekValue): List[ByteString] =
+        arg.asList.map {
+            case Constant.ByteString(id) => id
+            case _ => throw new KnownTypeUnliftingError(DefaultUni.ByteString, arg)
+        }
+
+    /** The value argument of `keepPolicies` and `dropPolicies` */
+    private def policyFilterValue(arg: CekValue): scalus.uplc.builtin.BuiltinValue =
+        arg match
+            case VCon(Constant.BuiltinValue(v)) => v
+            case _ => throw new KnownTypeUnliftingError(DefaultUni.BuiltinValue, arg)
+
+    // list(bytestring) -> BuiltinValue -> BuiltinValue
+    val KeepPolicies: BuiltinRuntime =
+        mkMeaning(
+          DefaultUni.List(
+            DefaultUni.ByteString
+          ) ->: DefaultUni.BuiltinValue ->: DefaultUni.BuiltinValue,
+          (_: Logger, args: Seq[CekValue]) =>
+              val ids = policyIds(args(0))
+              val value = policyFilterValue(args(1))
+              VCon(Constant.BuiltinValue(BuiltinValueOps.keepPolicies(ids, value)))
+          ,
+          // Plutus costs the value by `ValueOuterDepth`
+          ValueMeasureCostingFun(builtinCostModel.keepPolicies, 1, BuiltinValueOps.valueOuterDepth)
+        )
+
+    // list(bytestring) -> BuiltinValue -> BuiltinValue
+    val DropPolicies: BuiltinRuntime =
+        mkMeaning(
+          DefaultUni.List(
+            DefaultUni.ByteString
+          ) ->: DefaultUni.BuiltinValue ->: DefaultUni.BuiltinValue,
+          (_: Logger, args: Seq[CekValue]) =>
+              val ids = policyIds(args(0))
+              val value = policyFilterValue(args(1))
+              VCon(Constant.BuiltinValue(BuiltinValueOps.dropPolicies(ids, value)))
+          ,
+          ValueMeasureCostingFun(builtinCostModel.dropPolicies, 1, BuiltinValueOps.valueOuterDepth)
+        )
+
     private inline def mkGetBuiltinRuntime: DefaultFun => BuiltinRuntime = ${
         Macros.mkGetBuiltinRuntime('this)
     }

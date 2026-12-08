@@ -38,7 +38,16 @@ class LanguageTest extends AnyFunSuite {
           atDijkstra == Builtins.findBuiltinsIntroducedIn(
             Language.PlutusV3,
             MajorProtocolVersion.vanRossemPV
-          )
+          ) ++ Builtins.Batches.batch7
         )
+    }
+
+    test("batch 7 is introduced at Dijkstra in every language") {
+        for language <- List(Language.PlutusV1, Language.PlutusV2, Language.PlutusV3) do
+            val before =
+                Builtins.findBuiltinsIntroducedIn(language, MajorProtocolVersion.vanRossemPV)
+            val at = Builtins.findBuiltinsIntroducedIn(language, MajorProtocolVersion.dijkstraPV)
+            assert(before.intersect(Builtins.Batches.batch7).isEmpty, language)
+            assert(at == before ++ Builtins.Batches.batch7, language)
     }
 }

@@ -24,9 +24,11 @@ class BuiltinImplsTest extends AnyFunSuite {
     private def hasImpl(bn: DefaultFun): Boolean =
         methods.exists(_.getName == BuiltinEmitter.implName(bn))
 
-    test("every polymorphic builtin has a method (15) [BI-10]") {
+    test(
+      "every polymorphic builtin has a method (16, multiIndexArray of batch 7 included) [BI-10]"
+    ) {
         val polymorphic = DefaultFun.values.filter(BuiltinEmitter.isPolymorphic).toList
-        assert(polymorphic.size == 15)
+        assert(polymorphic.size == 16)
         assert(polymorphic.filterNot(hasImpl).isEmpty)
     }
 

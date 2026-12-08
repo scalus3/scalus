@@ -234,7 +234,29 @@ val len = Builtins.lengthOfArray(array)  // 3
 // Access element by index (O(1))
 val first = Builtins.indexArray(array, BigInt(0))   // iData(10)
 val second = Builtins.indexArray(array, BigInt(1))  // iData(20)
+
+// Several elements at once, in the order of the indices (PV 12+, CIP-168)
+val some = Builtins.multiIndexArray(array, BuiltinList(BigInt(2), BigInt(0)))  // [iData(30), iData(10)]
 ```
+
+`multiIndexArray` fails on an index out of bounds or on more than 1024 indices.
+
+## Value Operations (PV 12+)
+
+The builtins of CIP-168 work on a
+`BuiltinValue` (CIP-153) by its policies: the currency symbols.
+
+```scala
+import scalus.uplc.builtin.{Builtins, BuiltinList, BuiltinValue}
+
+val ids = Builtins.policies(value)        // currency symbols, ascending
+val n = Builtins.assetCount(value)        // number of (currency symbol, token name) entries
+val mine = Builtins.keepPolicies(BuiltinList(policyId), value)  // only these policies
+val rest = Builtins.dropPolicies(BuiltinList(policyId), value)  // all but these policies
+```
+
+`keepPolicies` and `dropPolicies` ignore ids the value does not have, and fail on a list of more
+than 256 ids.
 
 ## Pair Operations
 

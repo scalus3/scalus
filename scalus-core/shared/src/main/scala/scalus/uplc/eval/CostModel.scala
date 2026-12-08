@@ -722,6 +722,29 @@ class ValueMaxDepthCostingFun[+M <: CostModel](delegate: DefaultCostingFun[M], v
     }
 }
 
+/** CostingFun wrapper that sizes the BuiltinValue argument at `valueArgIndex` by `measure`: Plutus
+  * `ValueOuterSize` ([[BuiltinValueOps.valueOuterSize]]) for `policies`, `ValueOuterDepth`
+  * ([[BuiltinValueOps.valueOuterDepth]]) for `keepPolicies` and `dropPolicies`.
+  */
+class ValueMeasureCostingFun[+M <: CostModel](
+    delegate: DefaultCostingFun[M],
+    valueArgIndex: Int,
+    measure: scalus.uplc.builtin.BuiltinValue => CostingInteger
+) extends CostingFun {
+    def calculateCost(args: CekValue*): ExUnits = {
+        val argsMem = args.zipWithIndex.map { case (arg, i) =>
+            if i == valueArgIndex then
+                arg match
+                    case CekValue.VCon(Constant.BuiltinValue(v)) => measure(v)
+                    case _                                       => MemoryUsage.memoryUsage(arg)
+            else MemoryUsage.memoryUsage(arg)
+        }
+        val cpu = delegate.cpu.calculateCost(argsMem)
+        val mem = delegate.memory.calculateCost(argsMem)
+        ExUnits(mem.toLong, cpu.toLong)
+    }
+}
+
 /** CostingFun wrapper that uses UTF-8 byte-length memory for String arguments. Matches Plutus
   * TextCostedByByteLength for the string builtins in builtin semantics variants D/E.
   */

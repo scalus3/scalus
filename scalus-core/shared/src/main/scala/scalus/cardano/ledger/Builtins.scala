@@ -184,6 +184,19 @@ object Builtins {
               DefaultFun.UnValueData,
               DefaultFun.ScaleValue
             )
+
+        /** Batch 7 (CIP-168), from protocol version 12 in every language, as plutus 1.73 has it.
+          * The plutus source still calls it "not yet approved for release": if the hard fork leaves
+          * it out, move it in [[builtinsIntroducedIn]].
+          */
+        val batch7: Set[DefaultFun] =
+            Set(
+              DefaultFun.MultiIndexArray,
+              DefaultFun.Policies,
+              DefaultFun.AssetCount,
+              DefaultFun.KeepPolicies,
+              DefaultFun.DropPolicies
+            )
     }
 
     private val builtinsIntroducedIn
@@ -196,13 +209,15 @@ object Builtins {
               Batches.batch2 ++ Batches.batch3 ++
                   Batches.batch4 ++ Batches.batch5 ++
                   Batches.batch6
-            )
+            ),
+            MajorProtocolVersion.dijkstraPV -> Batches.batch7
           ),
           Language.PlutusV2 -> SortedMap(
             MajorProtocolVersion.vasilPV -> (Batches.batch1 ++ Batches.batch2),
             MajorProtocolVersion.valentinePV -> Batches.batch3,
             MajorProtocolVersion.plominPV -> Batches.batch4b,
-            MajorProtocolVersion.vanRossemPV -> (Batches.batch4a ++ Batches.batch5 ++ Batches.batch6)
+            MajorProtocolVersion.vanRossemPV -> (Batches.batch4a ++ Batches.batch5 ++ Batches.batch6),
+            MajorProtocolVersion.dijkstraPV -> Batches.batch7
           ),
           Language.PlutusV3 -> SortedMap(
             MajorProtocolVersion.changPV -> (
@@ -210,13 +225,15 @@ object Builtins {
                   Batches.batch3 ++ Batches.batch4
             ),
             MajorProtocolVersion.plominPV -> Batches.batch5,
-            MajorProtocolVersion.vanRossemPV -> Batches.batch6
+            MajorProtocolVersion.vanRossemPV -> Batches.batch6,
+            MajorProtocolVersion.dijkstraPV -> Batches.batch7
           ),
           Language.PlutusV4 -> SortedMap(
             MajorProtocolVersion.dijkstraPV -> (
               Batches.batch1 ++ Batches.batch2 ++
                   Batches.batch3 ++ Batches.batch4 ++
-                  Batches.batch5 ++ Batches.batch6
+                  Batches.batch5 ++ Batches.batch6 ++
+                  Batches.batch7
             )
           )
         )

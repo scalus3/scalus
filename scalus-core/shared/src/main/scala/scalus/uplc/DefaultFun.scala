@@ -1402,6 +1402,62 @@ enum DefaultFun extends Enum[DefaultFun]:
       */
     case ScaleValue
 
+    // Batch 7 (CIP-168), from protocol version 12 (plutus 1.73)
+
+    /** The elements of an array at the given indices, in the order of the indices.
+      *
+      * '''Type:''' `forall a. Array a -> List Integer -> List a`
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if an index is out of bounds, or there are more than 1024 indices
+      * @since Plutus
+      *   V1 to V4, from protocol version 12 (CIP-168)
+      */
+    case MultiIndexArray
+
+    /** The currency symbols (policy ids) of a Value, in ascending order, including the empty one of
+      * lovelace if present.
+      *
+      * '''Type:''' `Value -> List ByteString`
+      *
+      * @since Plutus
+      *   V1 to V4, from protocol version 12 (CIP-168)
+      */
+    case Policies
+
+    /** The number of assets of a Value: its (currency symbol, token name) entries.
+      *
+      * '''Type:''' `Value -> Integer`
+      *
+      * @since Plutus
+      *   V1 to V4, from protocol version 12 (CIP-168)
+      */
+    case AssetCount
+
+    /** The Value restricted to the given currency symbols. Ids the Value does not have, including
+      * any longer than 32 bytes, are ignored.
+      *
+      * '''Type:''' `List ByteString -> Value -> Value`
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if the list has more than 256 ids, repeated ones included
+      * @since Plutus
+      *   V1 to V4, from protocol version 12 (CIP-168)
+      */
+    case KeepPolicies
+
+    /** The Value without the given currency symbols. Ids the Value does not have, including any
+      * longer than 32 bytes, are ignored.
+      *
+      * '''Type:''' `List ByteString -> Value -> Value`
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if the list has more than 256 ids, repeated ones included
+      * @since Plutus
+      *   V1 to V4, from protocol version 12 (CIP-168)
+      */
+    case DropPolicies
+
     /** Whether this builtin is total in every builtin semantics variant, i.e. guaranteed to succeed
       * for all well-typed inputs whatever the variant. `BuiltinSemanticsVariant.isTotal` gives the
       * totality in one variant; use this where the variant is not known.
@@ -1413,7 +1469,8 @@ enum DefaultFun extends Enum[DefaultFun]:
       * Partial builtins (isTotal = false) can fail at runtime, e.g.:
       *   - Division by zero: `DivideInteger`, `QuotientInteger`, `RemainderInteger`, `ModInteger`
       *   - Out-of-range byte: `ConsByteString`, `ReplicateByte`
-      *   - Index out of bounds: `IndexByteString`, `ReadBit`, `WriteBits`, `IndexArray`
+      *   - Index out of bounds: `IndexByteString`, `ReadBit`, `WriteBits`, `IndexArray`,
+      *     `MultiIndexArray` (also more than 1024 indices)
       *   - Invalid encoding: `DecodeUtf8`, `IntegerToByteString`
       *   - Wrong Data constructor: `UnConstrData`, `UnMapData`, `UnListData`, `UnIData`, `UnBData`,
       *     `UnValueData`
@@ -1437,7 +1494,8 @@ enum DefaultFun extends Enum[DefaultFun]:
       *     totality knew the variant, so the optimization for those variants did not change.
       *   - Value operations: `InsertCoin` (name/symbol length, quantity overflow), `UnionValue`,
       *     `ScaleValue` (amount overflow), `ValueContains` (negative amounts), `ValueData` (exceeds
-      *     max size of 40000 entries), `UnValueData` (invalid Data structure)
+      *     max size of 40000 entries), `UnValueData` (invalid Data structure), `KeepPolicies` and
+      *     `DropPolicies` (more than 256 policy ids)
       *   - Side effect: `Trace` (logging must not be eliminated)
       */
     def isTotal: Boolean = {
@@ -1545,6 +1603,10 @@ enum DefaultFun extends Enum[DefaultFun]:
         case ValueContains           => false // negative amounts
         case ValueData               => false // value exceeds maximum size (40000 entries)
         case UnValueData             => false // invalid Data structure
+        // Batch 7: index out of bounds, more than 1024 indices / more than 256 policy ids
+        case MultiIndexArray             => false
+        case Policies | AssetCount       => true
+        case KeepPolicies | DropPolicies => false
 
 object DefaultFun {
     given Flat[DefaultFun] with
@@ -1671,6 +1733,13 @@ object DefaultFun {
                 case UnValueData   => 99
                 case ScaleValue    => 100
 
+                // Batch 7 (CIP-168)
+                case MultiIndexArray => 101
+                case Policies        => 102
+                case AssetCount      => 103
+                case KeepPolicies    => 104
+                case DropPolicies    => 105
+
             encode.bits(7, code.toByte)
 
         def decode(decode: DecoderState): DefaultFun =
@@ -1779,6 +1848,12 @@ object DefaultFun {
                 case 98  => ValueData
                 case 99  => UnValueData
                 case 100 => ScaleValue
+                // Batch 7 (CIP-168)
+                case 101 => MultiIndexArray
+                case 102 => Policies
+                case 103 => AssetCount
+                case 104 => KeepPolicies
+                case 105 => DropPolicies
                 case c =>
                     throw new FlatDecodingError(
                       s"Invalid builtin function code: $c"

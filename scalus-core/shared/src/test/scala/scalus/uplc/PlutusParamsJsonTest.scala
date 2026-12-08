@@ -4,7 +4,8 @@ import org.scalatest.funsuite.AnyFunSuite
 import upickle.default.{read, write}
 
 class PlutusParamsJsonTest extends AnyFunSuite {
-    private val costs = (1L to 332L).toVector
+    // every parameter V1 and V2 have: 332 enacted on mainnet, and the 19 of batch 7
+    private val costs = (1L to PlutusV1Params.numberOfParams.toLong).toVector
     private val v1 = PlutusV1Params.fromSeq(costs)
     private val v2 = PlutusV2Params.fromSeq(costs)
 

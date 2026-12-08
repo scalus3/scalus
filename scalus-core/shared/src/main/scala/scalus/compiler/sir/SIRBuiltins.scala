@@ -642,6 +642,48 @@ object SIRBuiltins {
       AnnotationsDecl.empty
     )
 
+    // Batch 7 (CIP-168)
+    // multiIndexArray :: forall a. Array a -> List Integer -> List a
+    val multiIndexArray: SIR.Builtin = SIR.Builtin(
+      DefaultFun.MultiIndexArray,
+      SIRType.TypeLambda(
+        "multiIndexArray_A",
+        a =>
+            SIRType.BuiltinArray(a) ->: SIRType.BuiltinList(SIRType.Integer) ->: SIRType
+                .BuiltinList(a),
+        true
+      ),
+      AnnotationsDecl.empty
+    )
+
+    // policies :: BuiltinValue -> List ByteString
+    val policies: SIR.Builtin = SIR.Builtin(
+      DefaultFun.Policies,
+      SIRType.BuiltinValue ->: SIRType.BuiltinList(SIRType.ByteString),
+      AnnotationsDecl.empty
+    )
+
+    // assetCount :: BuiltinValue -> Integer
+    val assetCount: SIR.Builtin = SIR.Builtin(
+      DefaultFun.AssetCount,
+      SIRType.BuiltinValue ->: SIRType.Integer,
+      AnnotationsDecl.empty
+    )
+
+    // keepPolicies :: List ByteString -> BuiltinValue -> BuiltinValue
+    val keepPolicies: SIR.Builtin = SIR.Builtin(
+      DefaultFun.KeepPolicies,
+      SIRType.BuiltinList(SIRType.ByteString) ->: SIRType.BuiltinValue ->: SIRType.BuiltinValue,
+      AnnotationsDecl.empty
+    )
+
+    // dropPolicies :: List ByteString -> BuiltinValue -> BuiltinValue
+    val dropPolicies: SIR.Builtin = SIR.Builtin(
+      DefaultFun.DropPolicies,
+      SIRType.BuiltinList(SIRType.ByteString) ->: SIRType.BuiltinValue ->: SIRType.BuiltinValue,
+      AnnotationsDecl.empty
+    )
+
     def fromUplc(uplcFun: DefaultFun): SIR.Builtin =
         uplcFun match
             case DefaultFun.AddInteger                      => addInteger
@@ -748,4 +790,10 @@ object SIRBuiltins {
             case DefaultFun.ValueData     => valueData
             case DefaultFun.UnValueData   => unValueData
             case DefaultFun.ScaleValue    => scaleValue
+            // Batch 7 (CIP-168)
+            case DefaultFun.MultiIndexArray => multiIndexArray
+            case DefaultFun.Policies        => policies
+            case DefaultFun.AssetCount      => assetCount
+            case DefaultFun.KeepPolicies    => keepPolicies
+            case DefaultFun.DropPolicies    => dropPolicies
 }
