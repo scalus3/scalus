@@ -6,6 +6,10 @@
     # version of the latest production cardano-node. IOG caches `uplc` for Linux only, so on macOS a
     # bump compiles Plutus from source once (1-2 h).
     plutus.url = "github:IntersectMBO/plutus/1.70.0.0";
+    # The sources of a later plutus, for its conformance corpus and reference cost models only:
+    # `PlutusConformanceNextJvmTest` runs them at protocol version 12, the Dijkstra changes the
+    # production node does not have yet. Linked as `plutus-next`; nothing is built from it.
+    plutus-next = { url = "github:IntersectMBO/plutus/1.73.0.0"; flake = false; };
     # The C crypto libraries exactly as cardano-node 11.1.3 links them: its root iohkNix input
     # (iohk-nix 74bae4f8). Keep in step with CONTRIBUTING.md "Keeping crypto libraries in sync".
     sodium = { url = "github:input-output-hk/libsodium/dbb48cce5429cb6585c9034f002568964f1ce567"; flake = false; };
@@ -232,6 +236,8 @@
         shellHook = ''
           unlink plutus-conformance 2>/dev/null || true
           ln -s ${plutus}/plutus-conformance plutus-conformance
+          unlink plutus-next 2>/dev/null || true
+          ln -s ${inputs.plutus-next} plutus-next
         '' + shellHook;
       };
 
@@ -317,6 +323,8 @@
             shellHook = ''
               unlink plutus-conformance 2>/dev/null || true
               ln -s ${plutus}/plutus-conformance plutus-conformance
+              unlink plutus-next 2>/dev/null || true
+              ln -s ${inputs.plutus-next} plutus-next
               echo "${pkgs.secp256k1}"
               echo "${pkgs.libsodium}"
               echo "${pkgs.async-profiler}"

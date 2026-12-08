@@ -116,6 +116,10 @@ Do the steps in order. Each step tells you which file or command to use.
      the first shell after a bump compiles Plutus from source for 1-2 hours. Read the Plutus CHANGELOG
      for new builtins and cost model changes
      (`scalus-core/shared/src/main/resources/builtinCostModel*.json`).
+   - **The next Plutus**: the `plutus-next` input (sources only, linked as `plutus-next`) gives the
+     corpus and reference cost models of a later Plutus, which `PlutusConformanceNextJvmTest` runs
+     at the next protocol version. Keep it at the latest Plutus release; once the node reaches it,
+     the `plutus` input catches up and `plutus-next` moves on.
    - **cardano-ledger**: read the `cardano-ledger-conway` CHANGELOG for rule changes that the
      Emulator and `scalus.cardano.ledger.rules` must follow.
    - **Protocol parameters**: `CardanoInfo` bundles one parameter snapshot per network

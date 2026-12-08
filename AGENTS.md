@@ -76,9 +76,11 @@ these rules apply inside the worktree:
 
    ```bash
    ln -s "$(readlink /path/to/primary/checkout/plutus-conformance)" <worktree>/plutus-conformance
+   ln -s "$(readlink /path/to/primary/checkout/plutus-next)" <worktree>/plutus-next
    ```
 
-   It is git-ignored, so it won't show up in `git status`.
+   `plutus-next` is the source of a later plutus, whose corpus `PlutusConformanceNextJvmTest` runs at
+   protocol version 12. Both are git-ignored, so they won't show up in `git status`.
 
 2. **`sbt` starts a separate server for the worktree.** sbt names the server socket from a hash of
    the build directory (see `project/target/active.json`). The worktree has its own `target/`.

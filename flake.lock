@@ -787,6 +787,23 @@
         "type": "github"
       }
     },
+    "plutus-next": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796058608,
+        "narHash": "sha256-HLs9b+rbianet5Gtt18gyZnFqggS3IzAPr327f99zQY=",
+        "owner": "IntersectMBO",
+        "repo": "plutus",
+        "rev": "889179340895f53f3fbf00502d220fedfbb5b737",
+        "type": "github"
+      },
+      "original": {
+        "owner": "IntersectMBO",
+        "ref": "1.73.0.0",
+        "repo": "plutus",
+        "type": "github"
+      }
+    },
     "pre-commit-hooks": {
       "inputs": {
         "flake-compat": "flake-compat_2",
@@ -813,6 +830,7 @@
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",
         "plutus": "plutus",
+        "plutus-next": "plutus-next",
         "secp256k1": "secp256k1_2",
         "sodium": "sodium_2"
       }
