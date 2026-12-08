@@ -543,6 +543,11 @@ object PlutusVM {
       * `MajorProtocolVersion.dijkstraPV` to also enable case on `Data.Constr` in a program of
       * Plutus Core 1.2.0.
       *
+      * The default parameters are mainnet's cost models, which do not have the 19 parameters of the
+      * batch 7 builtins (`multiIndexArray`, `policies`, `assetCount`, `keepPolicies`,
+      * `dropPolicies`) until the chain enacts them: until then they cost more than any budget here.
+      * To run them, pass machine parameters whose cost model has them.
+      *
       * @param protocolVersion
       *   The target protocol version
       * @return

@@ -4,13 +4,14 @@
 
 ### Upgrading
 
-- `BuiltinCostModel` has five more costing functions, for the batch 7 builtins, so its
-  constructor, `apply` and `copy` take five more arguments: code that builds or copies a model by
-  its parameters must be recompiled (a recorded MiMa break); reading one from JSON or protocol
-  parameters is unchanged. `PlutusV1Params`, `PlutusV2Params` and `PlutusV3Params` have 19 more
-  parameters, after `scaleValue`'s: `numberOfParams` and `toSeq` count them, and a model of the
-  length mainnet enacts leaves them priced out. `DefaultFun` has five more cases, so a `match` on
-  it that lists every case needs them.
+- `BuiltinCostModel` has five more costing functions, for the batch 7 builtins: its constructor,
+  `apply` and `copy` take five more arguments (a recorded MiMa break). Recompile code that builds or
+  copies a model by its parameters; reading one from JSON or protocol parameters is unchanged.
+- `PlutusParams` and `PlutusV1Params`, `PlutusV2Params`, `PlutusV3Params` have 19 more parameters,
+  after `scaleValue`'s: `numberOfParams` and `toSeq` count them. Update code or tests that expect
+  the lengths mainnet enacts (332, 350); a model of those lengths prices batch 7 out.
+- `DefaultFun` has five more cases, the batch 7 builtins: add them to a `match` that lists every
+  case.
 - `scalus-plugin` is no longer published for Scala 3.3.8 and 3.8.4. Use Scala 3.3.9, 3.9.0 or
   3.10.1.
 - CSE now shares several candidates per pass, so its output can differ from 1.5.0: two `let`
@@ -58,10 +59,8 @@
 
 ### Added
 
-- The batch 7 builtins of CIP-168, as plutus 1.73 has them, available in PlutusV1 to V4 from
-  protocol version 12: `multiIndexArray`, `policies`, `assetCount`, `keepPolicies` and
-  `dropPolicies` (`DefaultFun`, flat tags 101 to 105), with their cost models, `Builtins` methods
-  for contracts and the JIT.
+- The batch 7 builtins of CIP-168 from protocol version 12, as plutus 1.73: `multiIndexArray`,
+  `policies`, `assetCount`, `keepPolicies` and `dropPolicies`, in the CEK machine, `Builtins` and the JIT.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
   `Options.builtinSemanticsVariants` the variants it can run under. `V3Optimizer` takes its CSE,
   CCE and regrouping settings from them too, so `PlutusV3.withOptions` changes them.

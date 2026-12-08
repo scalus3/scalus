@@ -258,6 +258,11 @@ val rest = Builtins.dropPolicies(BuiltinList(policyId), value)  // all but these
 `keepPolicies` and `dropPolicies` ignore ids the value does not have, and fail on a list of more
 than 256 ids.
 
+These five builtins have 19 cost model parameters that mainnet has not enacted yet. A machine built
+from mainnet's cost models, such as `PlutusVM.makePlutusV3VM(MajorProtocolVersion.dijkstraPV)`,
+prices them beyond any budget until it does: to evaluate them before that, build the machine from a
+cost model that has them.
+
 ## Pair Operations
 
 Operations on pairs (2-tuples).

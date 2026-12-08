@@ -11,7 +11,7 @@ import scalus.uplc.{Constant, DefaultFun, DefaultUni, Term}
 import scala.collection.mutable.ListBuffer
 import scala.util.control.NonFatal
 
-/** Hand-written builtins of the JIT: all 15 polymorphic builtins and the overrides
+/** Hand-written builtins of the JIT: all 16 polymorphic builtins and the overrides
   * ([[BuiltinEmitter.Overrides]]), hot monomorphic builtins written by hand. Every other builtin
   * runs through [[CekBridge]].
   *
@@ -361,11 +361,22 @@ object BuiltinImpls {
         run(MultiIndexArray) {
             a match
                 case Constant.Array(tpe, arr) =>
-                    val indices = asList(is).map {
-                        case Constant.Integer(i) => i
+                    // a `list integer`, by its type: a list of another type fails, empty or not
+                    val indices = is match
+                        case Constant.List(DefaultUni.Integer, elements) =>
+                            elements.map {
+                                case Constant.Integer(i) => i
+                                case _ =>
+                                    throw new KnownTypeUnliftingError(
+                                      DefaultUni.List(DefaultUni.Integer),
+                                      toCekValue(is)
+                                    )
+                            }
                         case _ =>
-                            throw new KnownTypeUnliftingError(DefaultUni.Integer, toCekValue(is))
-                    }
+                            throw new KnownTypeUnliftingError(
+                              DefaultUni.List(DefaultUni.Integer),
+                              toCekValue(is)
+                            )
                     // as Plutus, index by index: the count first, then the bounds
                     val elements = indices.zipWithIndex.map { (idx, n) =>
                         if n >= 1024 then
