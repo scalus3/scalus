@@ -6,7 +6,8 @@ import io.bullet.borer.derivation.key
 import org.typelevel.paiges.Doc
 import scalus.serialization.cbor.Cbor as ScalusCbor
 import scalus.uplc.builtin.{platform, ByteString}
-import scalus.uplc.{DeBruijnedProgram, Program, ProgramFlatCodec}
+import scalus.uplc.{DeBruijnedProgram, DefaultUni, Program, ProgramFlatCodec, Term}
+import scalus.uplc.internal.TermTraversal.exists
 import scalus.utils.{Pretty, Style}
 
 import scala.util.control.NonFatal
@@ -81,10 +82,8 @@ object PlutusScript {
       * The script must start with a definite-length CBOR byte string that holds exactly one
       * flat-encoded program and its padding, and the program may use only the builtins available to
       * the language in that protocol version. Bytes after the byte string are allowed in Plutus V1
-      * and V2 scripts and rejected in later languages.
-      *
-      * Not checked yet: the bounds that Plutus sets from protocol version 11 on, of 32 on the size
-      * of a constant's type and of 1024 on the fields of a `constr`.
+      * and V2 scripts and rejected in later languages. The type of a constant has at most 32 nodes,
+      * and a `constr` at most 1024 fields (see [[MaxConstantTypeSize]]).
       */
     def isWellFormed(
         script: ByteString,
@@ -105,8 +104,36 @@ object PlutusScript {
         val foundBuiltinsIntroducedIn =
             Builtins.findBuiltinsIntroducedIn(language, majorProtocolVersion)
 
-        collectedBuiltins.subsetOf(foundBuiltinsIntroducedIn)
+        collectedBuiltins.subsetOf(foundBuiltinsIntroducedIn) && withinDeserialisationBounds(term)
     }
+
+    /** The most nodes the type of a constant may have, counted as Plutus `defaultUniSize` counts
+      * them: one per type, so `integer` is 1, `list integer` 3 and `pair integer bool` 5.
+      *
+      * This bound and [[MaxConstrFields]] are those of the deserialiser of plutus-ledger-api
+      * (`maxHeaderSize`, `maxConstrFields`). Plutus 1.70 applies them from protocol version 11 and
+      * Plutus 1.72 at every protocol version (#7973), as no script on chain exceeds them; so does
+      * this check.
+      */
+    val MaxConstantTypeSize: Int = 32
+
+    /** The most fields a `constr` may have, see [[MaxConstantTypeSize]] */
+    val MaxConstrFields: Int = 1024
+
+    /** The size of a constant's type as Plutus `defaultUniSize` counts it */
+    private def typeSize(uni: DefaultUni): Int = uni match
+        case DefaultUni.Apply(f, a) => typeSize(f) + typeSize(a) + 1
+        case _                      => 1
+
+    /** Whether every constant and `constr` of `term` is within [[MaxConstantTypeSize]] and
+      * [[MaxConstrFields]]
+      */
+    private def withinDeserialisationBounds(term: Term): Boolean =
+        !term.exists {
+            case Term.Const(constant, _) => typeSize(constant.tpe) > MaxConstantTypeSize
+            case Term.Constr(_, args, _) => args.sizeIs > MaxConstrFields
+            case _                       => false
+        }
 
     /** The flat-encoded program of a `language` script: the content of the CBOR byte string that
       * `script` starts with.

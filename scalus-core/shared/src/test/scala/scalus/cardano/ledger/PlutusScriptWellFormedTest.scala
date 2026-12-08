@@ -3,11 +3,12 @@ package scalus.cardano.ledger
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.serialization.cbor.Cbor
 import scalus.uplc.builtin.ByteString
-import scalus.uplc.{DeBruijnedProgram, Program}
+import scalus.uplc.{Constant, DeBruijnedProgram, DefaultUni, Program, Term}
 
 /** [[PlutusScript.isWellFormed]] reads a script as `deserialiseScript` in plutus-ledger-api does.
   * Bytes after the script's CBOR byte string are allowed in Plutus V1 and V2 only; bytes after the
-  * program inside the byte string are allowed in no language.
+  * program inside the byte string are allowed in no language. A constant's type has at most 32
+  * nodes and a `constr` at most 1024 fields, at every protocol version (plutus 1.72).
   */
 class PlutusScriptWellFormedTest extends AnyFunSuite {
 
@@ -31,6 +32,27 @@ class PlutusScriptWellFormedTest extends AnyFunSuite {
         )
 
     private def withLastByte(b: Int): Array[Byte] = flat.updated(flat.length - 1, b.toByte)
+
+    /** A script of `term`, as a program of 1.1.0 */
+    private def scriptOf(term: Term): ByteString =
+        ByteString.fromArray(Cbor.encode(Program((1, 1, 0), term).flatEncoded))
+
+    /** For V1, V2, V3 and V4, whether a script of `term` is well formed in protocol version 12 */
+    private def wellFormedTerm(term: Term): List[Boolean] =
+        languages.map(PlutusScript.isWellFormed(scriptOf(term), _, MajorProtocolVersion.dijkstraPV))
+
+    /** The empty list of `list (list ... integer)`, `depth` lists deep: its type has
+      * `1 + 2 * depth` nodes
+      */
+    private def emptyNestedList(depth: Int): Term = {
+        val element = (1 until depth).foldLeft(DefaultUni.Integer: DefaultUni)((t, _) =>
+            DefaultUni.Apply(DefaultUni.ProtoList, t)
+        )
+        Term.Const(Constant.List(element, Nil))
+    }
+
+    private def constrOf(fields: Int): Term =
+        Term.Constr(Word64.Zero, List.fill(fields)(Term.Const(Constant.Unit)))
 
     private val all = List(true, true, true, true)
     private val none = List(false, false, false, false)
@@ -84,5 +106,30 @@ class PlutusScriptWellFormedTest extends AnyFunSuite {
             assertThrows[IllegalArgumentException](plutusScript.deBruijnedProgram)
         for plutusScript <- List(Script.PlutusV3(twice), Script.PlutusV4(twice)) do
             assertThrows[IllegalArgumentException](plutusScript.program)
+    }
+
+    test("the type of a constant may have at most 32 nodes") {
+        // every type has an odd number of nodes, so after 31 comes 33
+        assert(PlutusScript.MaxConstantTypeSize == 32)
+        assert(wellFormedTerm(emptyNestedList(15)) == all) // 31 nodes
+        assert(wellFormedTerm(emptyNestedList(16)) == none) // 33 nodes
+    }
+
+    test("a constr may have at most 1024 fields") {
+        assert(PlutusScript.MaxConstrFields == 1024)
+        assert(wellFormedTerm(constrOf(1024)) == all)
+        assert(wellFormedTerm(constrOf(1025)) == none)
+    }
+
+    test("the bounds hold before protocol version 11 too, as in Plutus 1.72") {
+        def v3At10(term: Term) =
+            PlutusScript.isWellFormed(
+              scriptOf(term),
+              Language.PlutusV3,
+              MajorProtocolVersion.plominPV
+            )
+        assert(v3At10(emptyNestedList(15)) && v3At10(constrOf(1024)))
+        assert(!v3At10(emptyNestedList(16)))
+        assert(!v3At10(constrOf(1025)))
     }
 }

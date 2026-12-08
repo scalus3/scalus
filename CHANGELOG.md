@@ -113,6 +113,9 @@
 
 ### Fixed
 
+- `PlutusScript.isWellFormed` rejects a script with a constant whose type has more than 32 nodes
+  or a `constr` with more than 1024 fields, as the ledger's deserialiser does (Plutus 1.70 from
+  protocol version 11, 1.72 at every one). Scalus accepted them.
 - From protocol version 11 (builtin semantics variants D and E), the integer arithmetic and
   comparison builtins fail on an integer argument outside -2^262143 to 2^262143 - 1, and most
   bytestring builtins on a bytestring argument of more than 65536 bytes, as in Plutus (`CInteger`,

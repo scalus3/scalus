@@ -125,8 +125,9 @@ follow yet.
   - the cost models of the Value builtins that 1.71 to 1.73 changed (`insertCoin`, `unionValue`,
     `scaleValue`, `unValueData`): find which protocol versions they apply to;
   - the bounds on the size of a constant's type (32) and on the fields of a `constr` (1024), which
-    plutus checks at deserialisation at every protocol version since 1.72.
-    `PlutusScript.isWellFormed` does not check them yet.
+    plutus checks at deserialisation from protocol version 11 in 1.70, and at every protocol
+    version since 1.72 (#7973). Done: `PlutusScript.isWellFormed` checks them at every protocol
+    version.
 - **Depends on:** nothing; it shares the newer test corpus with 0b. Do it before V4 scripts are
   evaluated (step 9).
 - **Done when:** the conformance cases for these items, from plutus 1.73 or the version the Dijkstra
