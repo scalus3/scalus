@@ -4,13 +4,8 @@ package utils
 import scala.collection.View
 
 object AllWitnessesScripts {
-    def allWitnessesScriptsMap(transaction: Transaction): Map[ScriptHash, Script] = {
-        val witnessSet = transaction.witnessSet
-        witnessSet.nativeScripts.toMap ++
-            witnessSet.plutusV1Scripts.toMap ++
-            witnessSet.plutusV2Scripts.toMap ++
-            witnessSet.plutusV3Scripts.toMap
-    }
+    def allWitnessesScriptsMap(transaction: Transaction): Map[ScriptHash, Script] =
+        transaction.witnessSet.scriptsByHash
 
     def allWitnessesScriptHashes(transaction: Transaction): Set[ScriptHash] =
         allWitnessesScriptsMap(transaction).keySet
@@ -26,12 +21,8 @@ object AllWitnessesScripts {
 
     def allWitnessesPlutusScriptsMap(
         transaction: Transaction
-    ): Map[ScriptHash, PlutusScript] = {
-        val witnessSet = transaction.witnessSet
-        witnessSet.plutusV1Scripts.toMap ++
-            witnessSet.plutusV2Scripts.toMap ++
-            witnessSet.plutusV3Scripts.toMap
-    }
+    ): Map[ScriptHash, PlutusScript] =
+        transaction.witnessSet.plutusScriptsByHash
 
     def allWitnessesPlutusScriptHashes(transaction: Transaction): Set[ScriptHash] =
         allWitnessesPlutusScriptsMap(transaction).keySet

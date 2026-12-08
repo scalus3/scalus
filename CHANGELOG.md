@@ -56,11 +56,27 @@
 - `BuiltinSemanticsVariant` has two new cases, F and G, so a `match` on it that lists every case
   needs them. `fromProtocolAndPlutusVersion` gives F for PlutusV1 and V2 and G for V3 and V4 from
   protocol version 12, where it gave D and E. The JIT's `CekBridge.builtinsFor` takes the variant.
+- `AuxiliaryData.AlonzoFormat` has a sixth field, `plutusV4Scripts`, empty by default. Code
+  compiled against 1.5.0 that builds or copies an `AlonzoFormat` fails with `NoSuchMethodError`
+  until it is recompiled, and a pattern that binds all five fields needs a sixth binder.
+- Witness sets and auxiliary data decode as the ledger decodes them, so bytes that decoded before
+  can fail: an unknown key, which was skipped, a repeated key, and from protocol version 9 an empty
+  Plutus-script map. From protocol version 12 a repeated key witness, bootstrap witness, native
+  script, datum or redeemer fails. The given decoder of `AuxiliaryData` is `AuxiliaryData.decoder`,
+  which takes the protocol version, 9 by default.
+- `TransactionWitnessSet.apply` and `copy` are overloaded, so an argument whose type came from the
+  parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
 
 ### Added
 
 - The batch 7 builtins of CIP-168 from protocol version 12, as plutus 1.73: `multiIndexArray`,
   `policies`, `assetCount`, `keepPolicies` and `dropPolicies`, in the CEK machine, `Builtins` and the JIT.
+- Plutus V4 scripts in transactions, from protocol version 12:
+  `TransactionWitnessSet.plutusV4Scripts` (key 8) and `AuxiliaryData.AlonzoFormat.plutusV4Scripts`
+  (key 5), with `getPlutusV4Scripts`. The TxBuilder attaches V4 scripts, `BlockfrostProvider` reads
+  `plutusV4` scripts, and `MetadataValidator` checks the V4 scripts of auxiliary data.
+- `TransactionWitnessSet.scriptsByHash` and `plutusScriptsByHash`: the scripts of every version
+  by hash.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
   `Options.builtinSemanticsVariants` the variants it can run under. `V3Optimizer` takes its CSE,
   CCE and regrouping settings from them too, so `PlutusV3.withOptions` changes them.
@@ -121,11 +137,16 @@
 
 ### Deprecated
 
+- The constructor, `apply` and `copy` of `TransactionWitnessSet` without `plutusV4Scripts`, and
+  `AuxiliaryData.given_Decoder_AuxiliaryData`, which reads at protocol version 9; kept for code
+  compiled against 1.5.0.
 - `UplcParser.stringChar`, `escapeSequence`, `decimalChar`, `octalChar`, `hexChar` and
   `unicodeChar`: they read a numeric escape as one `Char`. Use `UplcParser.stringLiteral`.
 
 ### Fixed
 
+- The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
+  the release script.
 - `PlutusScript.isWellFormed` rejects a script with a constant whose type has more than 32 nodes
   or a `constr` with more than 1024 fields, as the ledger's deserialiser does (Plutus 1.70 from
   protocol version 11, 1.72 at every one). Scalus accepted them.

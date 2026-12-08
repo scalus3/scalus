@@ -17,7 +17,8 @@ import scala.collection.immutable.*
   * allows make right CBOR serialization with tag 258.
   *
   * Important: This implementation throws an exception if duplicate keys are found in input during
-  * Conway protocol version (PV9+). Pre-Conway, duplicates are silently handled (last value wins).
+  * Conway protocol version (PV9+), and the decoder fails on an empty set from then on. Pre-Conway,
+  * duplicates are silently handled (last value wins).
   */
 opaque type TaggedSortedStrictMap[K, A] = SortedMap[K, A]
 object TaggedSortedStrictMap extends TaggedSeq:
@@ -46,9 +47,15 @@ object TaggedSortedStrictMap extends TaggedSeq:
 
     given [K, A: Encoder]: Encoder[TaggedSortedStrictMap[K, A]] = (w, a) => writeTagged(w, a.values)
 
+    /** From protocol version 9 an empty set fails decoding, as the ledger's `scriptDecoderV9` fails
+      * on an empty list of scripts.
+      */
     given [K: Ordering, A: Decoder](using
         pv: ProtocolVersion = ProtocolVersion.conwayPV
-    )(using K KeyOf A): Decoder[TaggedSortedStrictMap[K, A]] = r => from(readTagged(r))
+    )(using K KeyOf A): Decoder[TaggedSortedStrictMap[K, A]] =
+        if pv >= ProtocolVersion.conwayPV
+        then r => from(checkNonEmpty(readTagged(r)))
+        else r => from(readTagged(r))
 
     given [K, A](using p: Pretty[A]): Pretty[TaggedSortedStrictMap[K, A]] with
         def pretty(a: TaggedSortedStrictMap[K, A], style: Style): Doc =

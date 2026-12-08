@@ -103,6 +103,8 @@ object MetadataValidator extends STS.Validator {
             PlutusScript.isWellFormed(_, Language.PlutusV2, majorProtocolVersion)
         } && auxiliaryData.getPlutusV3Scripts.forall {
             PlutusScript.isWellFormed(_, Language.PlutusV3, majorProtocolVersion)
+        } && auxiliaryData.getPlutusV4Scripts.forall {
+            PlutusScript.isWellFormed(_, Language.PlutusV4, majorProtocolVersion)
         }
     }
 

@@ -39,11 +39,22 @@ object TaggedSortedSet extends TaggedSeq:
       * fails decoding. The given decoder drops repeats instead, which the witness set needs: the
       * ledger keeps its key and bootstrap witnesses lenient until protocol version 12
       * (`addrWitsSetDecoder` in Alonzo/TxWits.hs).
+      *
+      * Two elements repeat when the ordering finds them equal, as with the ledger's `Ord`: two
+      * bootstrap witnesses of one key repeat, whatever their signatures.
       */
     private[ledger] def readDistinct[A: Decoder: Ordering](r: Reader)(using
         pv: ProtocolVersion
     ): TaggedSortedSet[A] =
-        if pv >= ProtocolVersion.conwayPV then from(checkDuplicates(checkNonEmpty(readTagged(r))))
+        if pv >= ProtocolVersion.conwayPV then
+            val elements = checkNonEmpty(readTagged(r))
+            val set = from(elements)
+            if set.size != elements.size then
+                r.validationFailure(
+                  s"Final number of elements: ${set.size}" +
+                      s" does not match the total count that was decoded: ${elements.size}"
+                )
+            set
         else from(readTagged(r))
 
     given [A](using p: Pretty[A]): Pretty[TaggedSortedSet[A]] with

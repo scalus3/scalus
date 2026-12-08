@@ -191,6 +191,20 @@ follow yet.
   - MiMa reports no problem for `TransactionWitnessSet`. Its only problems for `AuxiliaryData`
     are those of `AlonzoFormat`, which are filtered and listed under Upgrading in the changelog
     ([01, MiMa in the Dijkstra release](01-ledger-model.md#mima-in-the-dijkstra-release)).
+- **Done.** Upstream had not changed `TxWits.hs`, `TxAuxData.hs` or `Binary/Golden.hs` since the
+  baseline. What differs from the design:
+  - `LedgerMap.readFields` reads both keyed maps, and step 3 can read the body with it.
+  - An empty redeemers map already failed, through the check of `Redeemers.Map`. `Redeemers.Array`
+    is still accepted at protocol version 12: step 2 rejects it, as planned.
+  - Repeated key and bootstrap witnesses are found by their ordering, as the ledger finds them by
+    `Ord`: two bootstrap witnesses of one key repeat, whatever they sign.
+  - Every Plutus key of the auxiliary data fails below the protocol version of its language, as
+    the ledger's `guardPlutus` makes it, not only key 5.
+  - The accessors are `scriptsByHash` and `plutusScriptsByHash`. `AllWitnessesScripts` uses them;
+    the two `Pretty` instances still list the scripts by version, to keep their order.
+  - The old given of `AuxiliaryData` stays as the deprecated `given_Decoder_AuxiliaryData`, which
+    reads at protocol version 9. `StepError.UnsupportedPlutusVersion` is no longer emitted and
+    stays for binary compatibility.
 
 ### 2. Redeemer tag, native script, envelope and certificates
 

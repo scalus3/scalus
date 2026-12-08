@@ -576,8 +576,37 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
         )
 
         val result: Arbitrary[AuxiliaryData] = autoDerived
-        withFallback(3, Gen.const(AuxiliaryData.Metadata(immutable.Map.empty)))(result)
+        Arbitrary(
+          withFallback(3, Gen.const(AuxiliaryData.Metadata(immutable.Map.empty)))(result).arbitrary
+              .map(auxiliaryDataAt(ProtocolVersion.vanRossemPV))
+        )
     }
+
+    /** `auxiliaryData` without the scripts of the Plutus versions that `pv` does not have: the
+      * ledger fails to decode them (`guardPlutus`).
+      */
+    def auxiliaryDataAt(pv: ProtocolVersion)(auxiliaryData: AuxiliaryData): AuxiliaryData =
+        auxiliaryData match
+            case alonzo: AuxiliaryData.AlonzoFormat =>
+                def at(language: Language, scripts: IndexedSeq[ByteString]) =
+                    if pv.toMajor >= language.introducedInVersion then scripts
+                    else IndexedSeq.empty
+                alonzo.copy(
+                  plutusV1Scripts = at(Language.PlutusV1, alonzo.plutusV1Scripts),
+                  plutusV2Scripts = at(Language.PlutusV2, alonzo.plutusV2Scripts),
+                  plutusV3Scripts = at(Language.PlutusV3, alonzo.plutusV3Scripts),
+                  plutusV4Scripts = at(Language.PlutusV4, alonzo.plutusV4Scripts)
+                )
+            case other => other
+
+    /** Auxiliary data of protocol version 12, whose Alonzo format may hold V4 scripts. The given
+      * generator has none of them, as protocol versions 9 to 11 have none.
+      */
+    def genDijkstraAuxiliaryData: Gen[AuxiliaryData] =
+        Gen.zip(arbitrary[AuxiliaryData], genVectorOfSizeFromArbitrary[ByteString](0, 3)).map {
+            case (alonzo: AuxiliaryData.AlonzoFormat, v4) => alonzo.copy(plutusV4Scripts = v4)
+            case (other, _)                               => other
+        }
 
     given Arbitrary[VKeyWitness] = Arbitrary {
         for
@@ -670,8 +699,16 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
       genSetOfSizeFromArbitrary(1, 3).map(TaggedSortedStrictMap.from[K, A])
     )
 
+    /** A witness set of protocol version 12, which may hold V4 scripts. The given generator has
+      * none of them, as protocol versions 9 to 11 have none.
+      */
+    def genDijkstraWitnessSet(using RedeemerUnits): Gen[TransactionWitnessSet] =
+        autoDerived[TransactionWitnessSet].arbitrary
+
     given arbTransactionWitnessSet(using RedeemerUnits): Arbitrary[TransactionWitnessSet] =
-        autoDerived
+        Arbitrary(
+          genDijkstraWitnessSet.map(_.copy(plutusV4Scripts = TaggedSortedStrictMap.empty))
+        )
 
     given Arbitrary[UnitInterval] = Arbitrary {
         for
@@ -890,7 +927,10 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                       for
                           key <- Gen.choose(0, transactionBodiesSize - 1)
                           value <- arbitrary[AuxiliaryData]
-                      yield (key, KeepRaw(value))
+                      yield (
+                        key,
+                        KeepRaw(auxiliaryDataAt(header.headerBody.protocolVersion)(value))
+                      )
                     )
                 yield result
             invalidTransactions <-

@@ -338,6 +338,9 @@ object Transaction {
                         .toList ++
                     ws.plutusV3Scripts.toMap.values
                         .map(Pretty[Script.PlutusV3].pretty(_, style))
+                        .toList ++
+                    ws.plutusV4Scripts.toMap.values
+                        .map(Pretty[Script.PlutusV4].pretty(_, style))
                         .toList
             if scriptDocs.nonEmpty then fields += bulletList("scripts", scriptDocs)
 

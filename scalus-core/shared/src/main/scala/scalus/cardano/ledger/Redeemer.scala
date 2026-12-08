@@ -169,6 +169,27 @@ object Redeemers:
                     Redeemers.Map(redeemers)
                 case _ => r.validationFailure("Expected Array or Map for Redeemers")
 
+    /** Reads redeemers as the ledger reads them at protocol version `pv`. From protocol version 12
+      * a key repeated in the map format fails decoding (`decodeMapRedeemersNoDuplicates` in
+      * Alonzo/TxWits.hs). Before it, the given decoder applies: the last value of the key wins.
+      */
+    private[ledger] def decoder(using pv: ProtocolVersion): Decoder[Redeemers] =
+        if pv < ProtocolVersion.dijkstraPV then summon[Decoder[Redeemers]]
+        else
+            Decoder { r =>
+                if r.hasMapHeader || r.hasMapStart then
+                    var map = immutable.VectorMap.empty[(RedeemerTag, Int), (Data, ExUnits)]
+                    LedgerMap.readEntries(r) {
+                        val key = r.read[(RedeemerTag, Int)]()
+                        if map.contains(key) then r.validationFailure(s"Repeated redeemer $key")
+                        map = map.updated(key, r.read[(Data, ExUnits)]())
+                    }
+                    if map.isEmpty then
+                        r.validationFailure("Expected redeemers map to be non-empty")
+                    Redeemers.Map(map)
+                else r.read[Redeemers]()
+            }
+
     /** Pretty prints Redeemers as a list */
     given Pretty[Redeemers] with
         def pretty(a: Redeemers, style: Style): Doc =
