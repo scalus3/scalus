@@ -2,7 +2,7 @@ package scalus.uplc
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
-import scalus.cardano.ledger.Word64
+import scalus.cardano.ledger.{MajorProtocolVersion, Word64}
 import scalus.uplc.Term.*
 import scalus.uplc.test.ArbitraryInstances
 
@@ -115,9 +115,39 @@ class DeBruijnTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitr
         )
     }
 
-    test("checkScope does not look inside Constr or Case, like the Cardano ledger") {
-        assert(DeBruijn.checkScope(lam("x")(Constr(Word64.Zero, List(ix("y", 5))))).isEmpty)
-        assert(DeBruijn.checkScope(lam("x")(Case(ix("y", 5), Nil))).isEmpty)
+    test("checkScope does not look inside Constr or Case before protocol version 12") {
+        val inConstr = lam("x")(Constr(Word64.Zero, List(ix("y", 5))))
+        val inCase = lam("x")(Case(ix("y", 5), Nil))
+        for term <- List(inConstr, inCase) do
+            assert(DeBruijn.checkScope(term).isEmpty)
+            assert(DeBruijn.checkScope(term, MajorProtocolVersion.vanRossemPV).isEmpty)
+    }
+
+    test("from protocol version 12 checkScope looks inside Constr and Case, in Plutus's order") {
+        val pv12 = MajorProtocolVersion.dijkstraPV
+        def free(name: String) = NamedDeBruijn(name, 5)
+        // the fields of a Constr, in order
+        assert(
+          DeBruijn.checkScope(lam("x")(Constr(Word64.Zero, List(ix("x", 1), ix("a", 5)))), pv12) ==
+              Some(free("a"))
+        )
+        // the scrutinee of a Case, then its branches in order
+        assert(
+          DeBruijn.checkScope(lam("x")(Case(ix("s", 5), List(ix("b", 5)))), pv12) ==
+              Some(free("s"))
+        )
+        assert(
+          DeBruijn.checkScope(
+            lam("x")(Case(ix("x", 1), List(ix("x", 1), lam("y")(ix("b", 5))))),
+            pv12
+          ) == Some(free("b"))
+        )
+        // a binder inside a branch counts for the levels below it
+        assert(
+          DeBruijn.checkScope(lam("x")(Case(ix("x", 1), List(lam("y")(ix("x", 2))))), pv12).isEmpty
+        )
+        // outside Constr and Case, the same as before
+        assert(DeBruijn.checkScope(lam("x")(ix("x", 0)), pv12) == Some(NamedDeBruijn("x", 0)))
     }
 
     test("fromDeBruijnTerm(deBruijnTerm(t)) == t") {

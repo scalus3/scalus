@@ -103,18 +103,47 @@ object DeBruijn:
 
         go(term)
 
-    /** Checks that a De Bruijn term is closed, exactly as the Cardano ledger checks a script before
-      * running it (Plutus `mkTermToEvaluate` runs `UntypedPlutusCore.Check.Scope.checkScope`).
+    /** Checks that a De Bruijn term is closed, as the Cardano ledger checks a script before running
+      * it before protocol version 12: see the overload that takes the protocol version.
       *
-      * Every variable must have an index from 1 to the number of enclosing binders. Like Plutus,
-      * this does not look inside `Constr` or `Case`: an out-of-scope index there passes, and fails
-      * only if evaluation reaches it. That is a Plutus quirk the ledger rules now depend on, see
-      * https://github.com/IntersectMBO/plutus/issues/7965.
+      * It does not look inside `Constr` or `Case`: an out-of-scope index there passes, and fails
+      * only if evaluation reaches it.
       *
       * @return
       *   the first variable out of scope, or `None` if there is none
       */
     def checkScope(term: Term): Option[NamedDeBruijn] =
+        checkScope(term, lookInsideCaseConstr = false)
+
+    /** Checks that a De Bruijn term is closed, exactly as the Cardano ledger checks a script before
+      * running it at `protocolVersion` (Plutus `mkTermToEvaluate` runs
+      * `UntypedPlutusCore.Check.Scope.checkScope`).
+      *
+      * Every variable must have an index from 1 to the number of enclosing binders. Before Dijkstra
+      * (protocol version 12) the check does not look inside `Constr` or `Case` (`NoCaseConstr`): an
+      * out-of-scope index there passes, and fails only if evaluation reaches it, a Plutus quirk the
+      * ledger rules depend on (https://github.com/IntersectMBO/plutus/issues/7965). From protocol
+      * version 12 it looks inside them too (`Full`, plutus 1.72,
+      * https://github.com/IntersectMBO/plutus/pull/7968): the fields of a `Constr`, and the
+      * scrutinee and then the branches of a `Case`.
+      *
+      * @return
+      *   the first variable out of scope, in the order Plutus checks them, or `None` if there is
+      *   none
+      */
+    def checkScope(
+        term: Term,
+        protocolVersion: scalus.cardano.ledger.MajorProtocolVersion
+    ): Option[NamedDeBruijn] =
+        checkScope(
+          term,
+          lookInsideCaseConstr =
+              protocolVersion >= scalus.cardano.ledger.MajorProtocolVersion.dijkstraPV
+        )
+
+    private def checkScope(term: Term, lookInsideCaseConstr: Boolean): Option[NamedDeBruijn] = {
+        def first(terms: Iterable[Term], level: Int): Option[NamedDeBruijn] =
+            terms.iterator.map(go(_, level)).collectFirst { case Some(name) => name }
         def go(term: Term, level: Int): Option[NamedDeBruijn] = term match
             case Var(name, _) =>
                 if name.index > 0 && name.index <= level then None else Some(name)
@@ -122,7 +151,11 @@ object DeBruijn:
             case Apply(f, arg, _) =>
                 val inF = go(f, level)
                 if inF.isDefined then inF else go(arg, level)
-            case Force(term, _) => go(term, level)
-            case Delay(term, _) => go(term, level)
-            case _              => None
+            case Force(term, _)                             => go(term, level)
+            case Delay(term, _)                             => go(term, level)
+            case Constr(_, args, _) if lookInsideCaseConstr => first(args, level)
+            case Case(scrutinee, cases, _) if lookInsideCaseConstr =>
+                first(scrutinee :: cases, level)
+            case _ => None
         go(term, 0)
+    }
