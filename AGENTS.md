@@ -234,7 +234,7 @@ additions into `*.internal` subpackages. (`InteropSurfaceTest` is planned for M2
 to mechanically enforce the rules; today the gate is MiMa.) Compiler-internal
 and tooling-internal packages are exempt from the MiMa check via wildcard
 filters in build.sbt: `scalus.compiler.sir.lowering`,
-`scalus.compiler.sir.linking`, `scalus.compiler.sir.transform`,
+`scalus.compiler.sir.linking`, `scalus.compiler.sir.transform`, `scalus.compiler.sir.typing`,
 `scalus.compiler.intrinsics`, `scalus.uplc.builtin.internal`,
 `scalus.uplc.internal`. MIXED packages
 (`scalus.uplc`, `scalus.uplc.eval`, `scalus.compiler.sir`,

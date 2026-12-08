@@ -1,0 +1,214 @@
+# The depth flows, partial flows and forall moves of the corpus test: [sir-types.test.flows-pinned].
+# name of the definition | rule ID/depth, rule ID/partial or rule ID/forall-move | number | reason
+# Open question 1 of the design decides the rule of these implicit steps.
+scalus.cardano.ledger.NewConstitutionScript$.isNewConstitution | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.crypto.accumulator.Poly$.getFinalPoly | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.crypto.tree.PositionalMerkleTree$.deleteLevels | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.crypto.tree.PositionalMerkleTree$.deleteMany | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.AssocMapFromData | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.delete | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.empty | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.fromList | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.get | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.insert | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.keys | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.singleton | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.union | sir-types.term.apply.result/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.union | sir-types.term.match.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.values | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMapTest$.m1 | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMapTest$.m2 | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.appended | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.deleteFirst | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.diff | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.distinct | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.drop | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.dropRight | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.dropRight | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.dropWhile | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.fill | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.filter | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.filterMap | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.find | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.findMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.flatMap | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.flatten | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.get | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.get | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.groupMap | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.headOption | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.indexOfOption | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.insertionSort | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.insertionSort | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.lastOption | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.listFromData | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.map | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.map2 | sir-types.term.match.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.range | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.rangeUntil | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.reverse | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sort | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sort | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sort | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sortWith | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sortWith | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.sortWith | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.take | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.take | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.takeRight | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.takeRight | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.takeWhile | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.takeWhile | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.List$.zip | sir-types.term.match.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.filter | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.filter | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.flatMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.flatten | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.map | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.Option$.optionFromData | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.filter | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.find | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.findMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.map | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.mapValues | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.pairListFromData | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.toList | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.PairList$.toPairList | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.empty | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.fromLargeList | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.fromLargeList | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.fromList | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.fromList | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.get | sir-types.term.match.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.insert | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.keys | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.singleton | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.sortedMapFromData | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.sortedMapFromDataWithValidation | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.union | sir-types.term.constr.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.union | sir-types.term.match.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.unionMap | sir-types.term.apply.argument/depth | 4 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.SortedMap$.values | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.bls12_381.Scalar$./ | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.bls12_381.Scalar$.apply | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.Credential$.pubKeyOption | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.Credential$.scriptOption | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.TxInfo$.placeholder | sir-types.term.constr.argument/depth | 6 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.Value$.flatten | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.Value$.fromList | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v1.Value$.zero | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v2.TxInfo$.placeholder | sir-types.term.constr.argument/depth | 5 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v2.TxOut$.<init>$default$4 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v2.Utils$.findDatum | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v2.Utils$.findDatum | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$14 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$15 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$16 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$2 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$3 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$6 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$9 | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfo$.placeholder | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.v3.TxInfoTestFixtures$.other | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.BuiltinListSupport$.deleteFirst | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.BuiltinListSupport$.diff | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.BuiltinListSupport$.distinct | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.IntrinsicHelpers$.fromDefaultTypeVarRepr | sir-types.module.definition/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.IntrinsicHelpers$.toDefaultTypeVarRepr | sir-types.module.definition/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.IntrinsicHelpers$.typeProxy | sir-types.module.definition/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.IntrinsicHelpers$.typeProxyRepr | sir-types.module.definition/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.deleteFirst | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.diff | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.distinct | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.filter | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.find | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.NativeListOperations$.map | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.deleteFirst | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.diff | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.distinct | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.drop | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.dropRight | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.dropRight | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.filter | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.filterMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.find | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.map | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrListOperations$.reverse | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrOptionOperations$.filter | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrOptionOperations$.filter | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrOptionOperations$.flatMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrOptionOperations$.map | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.sir.lowering.CodecModule$.roundtrip | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.sir.lowering.OrderReprDefs$.viaList | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.sir.lowering.QueueModule$.emptyQueue | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.sir.lowering.UnboxedNilFixtures$.bigIntEmpty | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.datumHash | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.owner | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.sameBound | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.sameDatumHash | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.samePayee | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.sameRetire | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.importstest.ExportsUse$.sameStake | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.Min20250702$.validate | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.Min202507172$.insertUniqueOrdered | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.cosmex20250919.ValueEx$.unionVal | sir-types.term.cast.depth/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.cosmex20250919.ValueEx$.unionWith | sir-types.term.if.branch/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.gr20251006.Groth16Minimal$.minimalWrapper | sir-types.term.cast.depth/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.hydrozoa20250804.Scalar$./ | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.hydrozoa20250804.Scalar$.apply | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.hydrozoa20250804.TreasuryValidator$.getFinalPolyScalus | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.hydrozoa20250804.TreasuryValidator$.setup | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.knightsqueue20260410.KnightsQueueRepro$.createBoard | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.knightsqueue20260410.KnightsQueueRepro$.directions | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.testing.regression.knightsqueue20260410.KnightsQueueRepro$.emptyQueue | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.UplcVersionSortFixture$.check | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.builtin.internal.UniversalDataConversion$.fromData | sir-types.module.definition/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.headPivotQuicksort | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortLeft | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortLeft | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortLeftLt | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortLeftLt | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortRight | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.insertionSortRight | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortCounted | sir-types.term.constr.argument/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortDeal | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortDeal | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNatural | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNatural | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNatural | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLt | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLt | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLt | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLtConsFirst | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLtConsFirst | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalLtConsFirst | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalOrdMatch | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalOrdMatch | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.mergeSortNaturalOrdMatch | sir-types.term.match.branch/depth | 3 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortCandidates$.quicksortMedian3 | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.baseline | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.baseline | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.insertRight | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.insertRight | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.sortDedup | sir-types.term.apply.result/partial | 4 | partial flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.sortDedup | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.uplc.eval.SortedMapFromListCandidates$.sortDedup | sir-types.term.match.branch/depth | 5 | depth flow, unexamined, pinned 2026-12-09
+scalus.cardano.onchain.plutus.prelude.AssocMap$.empty | sir-types.module.definition/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.prelude.List$.groupMap | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.prelude.List$.groupMapReduce | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.prelude.SortedMap$.empty | sir-types.module.definition/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v1.Value$.binaryOpValues | sir-types.term.external.type/forall-move | 4 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v1.Value$.insertCoin | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v1.Value$.tokens | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v2.TxInfo$.placeholder | sir-types.term.external.type/forall-move | 3 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$10 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$11 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$13 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$7 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.compiler.sir.lowering.UnboxedNilFixtures$.bigIntUnboxedNil | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.compiler.sir.lowering.UnboxedNilFixtures$.byteStringUnboxedNil | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.importstest.ExportsUse$.sameBound | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.importstest.ExportsUse$.sameDatumHash | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.importstest.ExportsUse$.samePayee | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.importstest.ExportsUse$.sameRetire | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.importstest.ExportsUse$.sameStake | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11

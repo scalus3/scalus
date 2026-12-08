@@ -43,8 +43,9 @@ abstract class BaseSimpleLowering(
 
     /** Lower the SIR to UPLC Term */
     def lower(): Term =
-        // Apply let floating to optimize lazy let bindings
-        val transformed = LetFloating(MutualRecursionElimination(sir))
+        val transformed = BaseSimpleLowering.sirPasses.foldLeft(sir) { case (term, (_, pass)) =>
+            pass(term)
+        }
         lowerInner(transformed)
 
     /** Find all constructors for a given SIR type. Used in Match expressions to determine the
@@ -687,3 +688,16 @@ abstract class BaseSimpleLowering(
                       UplcAnnotation(anns.pos)
                     ))
                 else Term.Error(UplcAnnotation(anns.pos))
+
+object BaseSimpleLowering {
+
+    /** The SIR passes that `lower` runs before it lowers, in order, with their names: a second
+      * `MutualRecursionElimination` for a backend that a caller constructs directly, and
+      * `LetFloating`, which moves a lazy let binding to its uses. The SIR type checker tests run
+      * this list after `UplcPipeline.sirPasses`.
+      */
+    private[scalus] val sirPasses: List[(String, SIR => SIR)] = List(
+      "MutualRecursionElimination" -> (sir => MutualRecursionElimination(sir)),
+      "LetFloating" -> (sir => LetFloating(sir))
+    )
+}

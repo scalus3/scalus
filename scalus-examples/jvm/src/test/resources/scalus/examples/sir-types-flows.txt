@@ -1,0 +1,14 @@
+# The depth flows, partial flows and forall moves of the corpus test: [sir-types.test.flows-pinned].
+# name of the definition | rule ID/depth, rule ID/partial or rule ID/forall-move | number | reason
+# Open question 1 of the design decides the rule of these implicit steps.
+scalus.examples.crowdfunding.CrowdfundingValidator$.requireDistinct | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.examples.oneshotmint.MintingPolicy$.hoskyMintTxOut | sir-types.term.constr.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09
+scalus.examples.auction.AuctionValidator$ | sir-types.term.constr.argument/depth | 8 | Option.None (Option[Nothing]) in Address.fromCredential, Contexts.scala:657
+scalus.examples.auction.UnfixedAuctionValidator$ | sir-types.term.constr.argument/depth | 7 | depth flow, unexamined, pinned 2026-12-11
+scalus.examples.betting.BettingValidator$ | sir-types.term.constr.argument/depth | 5 | Option.None (Option[Nothing]) in Address.fromCredential, Contexts.scala:657
+scalus.examples.bilinearAccumulator.AllowlistValidator$ | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-11
+scalus.examples.paymentsplitter.NaivePaymentSplitterValidator$ | sir-types.term.apply.argument/depth | 3 | depth flow, unexamined, pinned 2026-12-11
+scalus.examples.paymentsplitter.NaivePaymentSplitterValidator$ | sir-types.term.apply.result/partial | 2 | partial flow, unexamined, pinned 2026-12-11
+scalus.examples.paymentsplitter.NaivePaymentSplitterValidator$ | sir-types.term.cast.depth/depth | 3 | depth flow, unexamined, pinned 2026-12-11
+scalus.examples.oneshotmint.MintingPolicy$.ownTokens | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.examples.paymentsplitter.NaivePaymentSplitterValidator$ | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11

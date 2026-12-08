@@ -561,6 +561,8 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // get per-symbol filters only, never wildcards. Known caveat: the wildcard also hides
         // deletion of the `lowering.simple` backend objects referenced by `sir.toUplc`.
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.lowering.*"),
+        // scalus.compiler.sir.typing: the SIR type checker. A test tool, free to change.
+        ProblemFilters.exclude[Problem]("scalus.compiler.sir.typing.*"),
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.transform.*"),
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.linking.*"),
         ProblemFilters.exclude[Problem]("scalus.compiler.intrinsics.*"),
@@ -996,6 +998,9 @@ lazy val scalusExamples = crossProject(JSPlatform, JVMPlatform)
     )
     .configurePlatform(JVMPlatform)(
       _.dependsOn(
+        // The SIR type checker's corpus and pass tests use its test harness
+        // (scalus.compiler.sir.typing: Baseline, Measures, Passes, CompiledModules).
+        scalus.jvm % "test->test",
         scalusDesignPatterns,
         scalusEthereumKzgCeremony,
         // The verifier and its ScalaTest layer (LeanProofsSuite), for the proofs about the examples.

@@ -40,6 +40,24 @@ object UplcPipeline {
     def run(sir: SIR, options: Options, language: Language, optimizer: Optimizer): Term =
         run(sir, options, language, optimizer, optimizeBooleans = options.optimizeUplc)
 
+    /** The SIR passes of [[run]] in their order, each with its name. A pass that `options` or
+      * `optimizeBooleans` turns off is left out. The tests of the SIR type checker run this list,
+      * so a pass added here is checked too.
+      */
+    private[scalus] def sirPasses(
+        options: Options,
+        optimizeBooleans: Boolean
+    ): List[(String, SIR => SIR)] =
+        List(
+          Some("EraseSpecifications" -> (EraseSpecifications(_))),
+          Option.when(options.removeTraces)("RemoveTraces" -> (RemoveTraces.transform(_))),
+          Option.when(optimizeBooleans)("BooleanOptimizer" -> (BooleanOptimizer.optimize(_))),
+          Some("MutualRecursionElimination" -> (MutualRecursionElimination(_))),
+          Option.when(options.optimizeUplc)(
+            "StaticArgumentTransformation" -> (StaticArgumentTransformation(_))
+          )
+        ).flatten
+
     /** [[run]] with the boolean pass forced on or off, so a measurement can compare the two
       * pipelines exactly. Production callers use the four-argument overload, where the pass follows
       * `options.optimizeUplc`.
@@ -51,12 +69,9 @@ object UplcPipeline {
         optimizer: Optimizer,
         optimizeBooleans: Boolean
     ): Term = {
-        val specified = EraseSpecifications(sir)
-        val sir0 = if options.removeTraces then RemoveTraces.transform(specified) else specified
-        val sir1 = if optimizeBooleans then BooleanOptimizer.optimize(sir0) else sir0
-        val sir2 = MutualRecursionElimination(sir1)
-        val sirToLower =
-            if options.optimizeUplc then StaticArgumentTransformation(sir2) else sir2
+        val sirToLower = sirPasses(options, optimizeBooleans).foldLeft(sir) {
+            case (term, (_, pass)) => pass(term)
+        }
         val uplc = options.targetLoweringBackend match
             case TargetLoweringBackend.ScottEncodingLowering =>
                 ScottEncodingLowering(

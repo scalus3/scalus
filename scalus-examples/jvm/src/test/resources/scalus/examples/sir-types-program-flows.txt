@@ -1,0 +1,7 @@
+# The depth flows, partial flows and forall moves of the body of each program of TypeCheckerPassTest:
+# [sir-types.test.flows-pinned]. The body is the part of a linked program outside its linked
+# definitions: the plugin makes it where the program is compiled, and no module has it.
+# program name | rule ID/depth, rule ID/partial or rule ID/forall-move | number | reason
+Auction | sir-types.term.constr.argument/depth | 8 | Option.None (Option[Nothing]) in Address.fromCredential, Contexts.scala:657
+Betting | sir-types.term.constr.argument/depth | 5 | Option.None (Option[Nothing]) in Address.fromCredential, Contexts.scala:657
+Crowdfunding | sir-types.term.constr.argument/depth | 4 | Option.None (Option[Nothing]) in Address.fromCredential, Contexts.scala:657

@@ -2,9 +2,11 @@
 
 area: sir-types
 
-Date: 2026-11-24. Status: design approved by the owner on 2026-11-24. Nothing is built.
+Date: 2026-11-24. Status: design approved by the owner on 2026-11-24. Stage 0, the checker of
+section 9, is built as a test tool.
 
-*Implementation status: planned*, for each rule of this document.
+*Implementation status:* the rules of sections 8 and 9 are built in stage 0. The rules of
+section 12 are planned.
 
 ## 1. Overview
 
@@ -125,29 +127,34 @@ Read in the code, not run:
 - No test sees the whole corpus: scalus-examples has no dependency on the test sources of
   scalus-core.
 
-Measured by the checker of stage 0, on 2026-11-24 with Scala 3.3.9. Scala 3.9.0 and Scala 3.10.1
+Measured by the checker of stage 0, on 2026-12-12 with Scala 3.3.9. Scala 3.9.0 and Scala 3.10.1
 give the same numbers. The two corpus tests print them: `CorpusTest` of scalus-core and
 `TypeCheckerCorpusTest` of scalus-examples.
 
 | Measure | scalus-core, main and test sources | scalus-examples, main sources |
 |---|---|---|
 | Modules | 187 (91 and 96) | 61 |
-| Definitions | 1,199 | 281 |
-| Implicit steps, `instantiation` | 2,272 | 287 |
-| Implicit steps, `upcast` | 801 | 107 |
+| Definitions | 1,201 | 282 |
+| Implicit steps, `instantiation` | 2,275 | 296 |
+| Implicit steps, `upcast` | 802 | 109 |
 | Implicit steps, `depth` | 217 | 3 |
 | Implicit steps, `partial` | 45 | 0 |
-| Violations | 64 | 10 |
+| Implicit steps, `forall-move` | 24 | 1 |
+| Violations | 40 | 9 |
 | Declarations | 149 | 85 |
-| Matches | 738 | 64 |
+| Matches | 738 | 66 |
 | Unsafe casts in a listed module | 58 | 0 |
 
-- Each of the 74 violations has an entry with a reason in a baseline: the file
-  `sir-types-baseline.txt` in the test resources of each of the two projects. By cause:
+- Each violation has an entry with a reason in a baseline: the file
+  `sir-types-baseline.txt` in the test resources of each of the two projects. Before
+  `[sir-types.implicit.forall-move]`, the baselines had 74 violations. By cause:
   - 26: a polymorphic definition with no parameter, as `SortedMap.empty`. 3 are definitions and
     23 are uses. The definition has the type `∀A. Unit → T[A]`, its value has the type
     `∀A. Unit → ∀A. T[A]`, and a use stores `Unit → ∀A. T[A]`. No rule has an instance after an
-    arrow. The lint accepted this form.
+    arrow. The lint accepted this form. Since 2026-12-10, `[sir-types.implicit.forall-move]`
+    makes 25 of them implicit steps: 24 in scalus-core and 1 in scalus-examples. One stays in
+    the baseline: the value of `List.unboxedNil` is `∀A. Unit → ∀A. List[Nothing]`, a forall
+    move and a depth flow at once. So the baselines now have 49 violations, 40 and 9.
   - 11: a lower bound `[B >: A]`, in 9 methods: the 8 methods of the lint and `Option.contains`.
   - 10: a use of `typeProxyRepr`. Its definition has a second parameter for the representation.
     The plugin stores `* → T` at the use and writes that argument as an annotation. These are
@@ -167,18 +174,19 @@ give the same numbers. The two corpus tests print them: `CorpusTest` of scalus-c
   parameter of a function type.
 - One type parameter is not covariant: the parameter of `Codec`, a declaration of the test
   sources. Each declaration is strictly positive.
-- Each of the 802 matches has a wildcard case, or a case for each constructor of the declaration
+- Each of the 804 matches has a wildcard case, or a case for each constructor of the declaration
   of its scrutinee type.
 - A constructor application stores its parent type 582 times, not a constructor type: the
   `upcast` at `[sir-types.term.constr.type]`.
 - The checker does not count its checks, so these counts have no total to compare with the
   50,708 checks of the lint.
-- No SIR pass adds a violation to 14 linked programs: 12 programs of scalus-examples
-  (`TypeCheckerPassTest`) and 2 programs of the test sources of scalus-core (`LinkedPassTest`).
-  In the 12 example programs, `EraseSpecifications` changes 2, `RemoveTraces` changes 2,
-  `BooleanOptimizer` changes 8 and `StaticArgumentTransformation` changes 10.
-  `MutualRecursionElimination` changes none of them. Each of the 2 other programs has a check
-  that one pass has work: `MutualRecursionElimination` or `RemoveTraces`.
+- No SIR pass adds a violation to 15 linked programs: 12 programs of scalus-examples
+  (`TypeCheckerPassTest`) and 3 programs of the test sources of scalus-core (`LinkedPassTest`).
+  In the 12 example programs, `RemoveTraces` changes 2, `BooleanOptimizer` changes 8 and
+  `StaticArgumentTransformation` changes 10. `EraseSpecifications` and
+  `MutualRecursionElimination` change none of them. Each of the 3 other programs has a check
+  that one pass has work: `MutualRecursionElimination`, `EraseSpecifications` or
+  `RemoveTraces`.
 
 ## 5. Approaches
 
@@ -229,6 +237,19 @@ Options:
 - Infer the type arguments in the checker, and report each inference as an implicit step.
 Chosen: Inference in stage 0. Stage 1 selects the encoding of the explicit form.
 Consequences: Adds the rules of section 9.3 and `[sir-types.implicit.instantiation]`. Open question 3.
+
+### Decision: A new node for a type argument
+
+Status: Accepted (owner, 2026-12-14)
+Area: sir-types
+Context: SIR has no place for a type argument. The checker of stage 0 infers each one, and the lowering finds each one again with its unifier. Open question 3 asked for the encoding of the explicit form.
+Options:
+- A new node, `TypeApply(term, typeArguments)`: the System F form. The polymorphic type and the arguments are both in the term. Each pass and the lowering get a new case. The `.sir` format needs a new version when the plugin writes the node.
+- The instance as the stored type of the term: no new node, but the polymorphic type is not in the term, and an argument that is not in the type cannot be found. The unifier stays.
+- The arguments in the annotations of the term: no change of the format, but an annotation is optional, and a pass can drop it with no type error.
+- A table beside the term: a term has no stable name, so each pass that moves or copies a term must update the table.
+Chosen: The new node. In stage 1, the elaboration step makes the node in memory, inside scalus-core, and no `.sir` file has it. In stage 3, the plugin writes it, and the format gets its new version.
+Consequences: Closes open question 3. Open question 4 waits until stage 3.
 
 ### Decision: No bounded quantification for a lower bound
 
@@ -374,8 +395,11 @@ Consequences: Adds `[sir-types.measure.positivity]`. Open question 8.
 - **Unsafe cast**: a cast that no upcast justifies. An application of a listed cast function is
   an unsafe cast from the type of its first argument to the stored type of the application.
 - **Listed cast function**: `typeProxy` or `typeProxyRepr` of
-  `scalus.compiler.intrinsics.IntrinsicHelpers`.
-- **Listed module**: a module of the package `scalus.compiler.intrinsics`.
+  `scalus.compiler.intrinsics.IntrinsicHelpers`, when a listed module defines it.
+- **Listed module**: a module of the package `scalus.compiler.intrinsics` that the checker gets
+  as an input. A definition of a listed module is a definition of such a module. A let of the
+  linker binds it only when the let has its name and its type. A name of the package alone does
+  not make a listed module.
 - **Conversion function**: `fromData` or `toData` of
   `scalus.uplc.builtin.internal.UniversalDataConversion`.
 - **Builtin table**: `SIRBuiltins`, which gives the SIR type of each builtin.
@@ -384,9 +408,14 @@ Consequences: Adds `[sir-types.measure.positivity]`. Open question 8.
   datatype types.
 - **Covariant parameter**: a type parameter of a declaration whose occurrences in the field types
   are all positive.
+- **Strictly positive parameter**: a type parameter of a declaration that no field type has on
+  the left side of an arrow, or in a type argument of a parameter that is not strictly positive.
 - **Strictly positive declaration**: no field type has a bad occurrence of the declaration, or of
   a declaration that refers back to it. A bad occurrence is on the left side of an arrow, or in a
-  type argument of a parameter that is not covariant.
+  type argument of a parameter that is not strictly positive. A covariant parameter is not
+  enough: `Callback[A](f: (A → Integer) → Integer)` has a covariant `A`, and `T(c: Callback[T])`
+  holds `(T → Integer) → Integer`, which the Lean kernel rejects. A review of 2026-12-12 found
+  this.
 - **Check**: one use of one rule on one term.
 - **Equality rule**: a rule of the table of section 9.2. It requires that an actual type equals
   an expected type.
@@ -441,13 +470,16 @@ section 9.2 gives the verdict implicit step.
 - The checker MUST report a type variable that no binder in scope binds.
   `[sir-types.type.var-bound]`
 - The checker MUST report a `∀` inside a type argument. `[sir-types.type.forall-in-arg]`
-- The checker MUST report `FreeUnificator`, except as the parameter type of a listed cast
-  function. `[sir-types.type.no-wildcard]`
+- The checker MUST report `FreeUnificator`, except as the first parameter type of a listed cast
+  function: in its declared type, at the parameter of the outer lambda of its value, and in the
+  stored type of a variable that names it. `[sir-types.type.no-wildcard]`
 - The checker MUST report `TypeNonCaseModule` as the type of a term. `[sir-types.type.no-module]`
 - The checker MUST take the parent type of a constructor type from the parent type arguments of
   its constructor, not from its stored parent. `[sir-types.type.parent-from-decl]`
 - The checker MUST report a stored parent that is neither the parent type nor the declaration
   form. `[sir-types.type.parent-form]`
+- The checker MUST report a stored parent that names a declaration with no constructor of the
+  name of the constructor of the type. `[sir-types.type.parent-member]`
 - The checker MUST report a constructor type with no stored parent whose constructor belongs to a
   declaration that is not a product declaration. `[sir-types.type.parent-present]`
 
@@ -456,7 +488,9 @@ translation needs. `[sir-types.type.no-wildcard]` removes the type that matches 
 listed cast functions are the one place where the SIR of today needs it. The stored parent is a
 copy of what the declaration says, and the plugin stores it in the `∀` form for a declaration
 with type parameters. So `[sir-types.type.parent-from-decl]` reads the declaration, and
-`[sir-types.type.parent-form]` accepts the two forms that exist.
+`[sir-types.type.parent-form]` accepts the two forms that exist. Without
+`[sir-types.type.parent-member]`, a constructor type that names another declaration as its parent
+has an upcast to a datatype type of that declaration.
 
 *Example, illustrative.* The plugin gives `Some[Integer]` the stored parent `∀A. Option[A]`. Its
 parent type is `Option[Integer]`, from the parent type argument `A` of `Some`.
@@ -473,6 +507,10 @@ parent type is `Option[Integer]`, from the parent type argument `A` of `Some`.
   `[sir-types.decl.compare-renamed]`
 - The checker MUST report two declarations that have one name and differ.
   `[sir-types.decl.unique]`
+- The checker MUST report two constructors that have one name and differ, where a declaration, a
+  constructor type or a constructor pattern holds each of them. `[sir-types.decl.constr-unique]`
+- The checker MUST report a constructor name that two declarations with different names have.
+  `[sir-types.decl.constr-owner]`
 - The checker MUST report two constructors of one declaration that have one name.
   `[sir-types.decl.constr-distinct]`
 - The checker MUST report two fields of one constructor that have one name.
@@ -482,6 +520,8 @@ parent type is `Option[Integer]`, from the parent type argument `A` of `Some`.
 - The checker MUST report a `∀` inside a field type. `[sir-types.decl.field-mono]`
 - The checker MUST report a product declaration whose number of type parameters differs from that
   of its constructor. `[sir-types.decl.product-params]`
+- The checker MUST report a constructor with the name of a tuple class (`scala.TupleN`) in a
+  declaration that is not a product declaration. `[sir-types.decl.tuple-product]`
 
 The next three rules are for a constructor of a declaration that is not a product declaration.
 
@@ -493,9 +533,19 @@ The next three rules are for a constructor of a declaration that is not a produc
   argument of that constructor. `[sir-types.decl.no-existential]`
 
 **Why:** With `[sir-types.decl.unique]`, a name identifies a declaration, so two types compare by
-name. `[sir-types.decl.parent-regular]` and `[sir-types.decl.no-existential]` make the type
+name. `[sir-types.decl.constr-unique]` does the same for a constructor: a selection and a
+pattern read the field types from the copy of the constructor that they hold.
+`[sir-types.decl.constr-owner]` makes a constructor name identify its declaration: type equality
+and `[sir-types.type.parent-member]` find a constructor by its name, but the lowering takes the tag
+of a constructor from its index in the declaration of the `Constr` node. Without the rule,
+`C` of `D1 = B | C` can flow to a match on `D2 = C | B`, which reads its tag as `B`. A review of
+2026-12-09 found this term.
+`[sir-types.decl.parent-regular]` and `[sir-types.decl.no-existential]` make the type
 arguments of a pattern a function of the scrutinee type. A constructor outside these two rules
 needs a refinement of types in each case of a match, which this type system does not have.
+`[sir-types.decl.tuple-product]`: the plugin keeps a tuple out of each sum, and `SIRType` cannot
+give a tuple constructor type a parent type. A review of 2026-12-12 found that the checker threw
+on such a constructor and reported nothing.
 
 *Example, illustrative.* The corpus has two copies of `List`. One prints the tail of `Cons` as a
 proxy and the other as `List[A]`, and their type variables have different ids. They are equal by
@@ -623,6 +673,8 @@ Field selection (`Select`):
   `[sir-types.term.select.scrutinee]`
 - The checker MUST accept a selection only when the constructor of that record type has a field
   of the selected name. `[sir-types.term.select.field]`
+- The checker MUST report a selection whose scrutinee type gives no type arguments to the
+  constructor of its record type. `[sir-types.term.select.args]`
 - The checker MUST accept a selection only when its stored type equals the field type.
   `[sir-types.term.select.type]`
 
@@ -679,12 +731,26 @@ Type abstraction:
 
 - The checker MUST bind the variables of the outer `∀` of the stored type of a type abstraction
   in that term. `[sir-types.term.abstraction.scope]`
+- The checker MUST report each type variable that a binder binds and that is free in the type of
+  a variable in scope. The binders are the type parameters of a lambda, the outer `∀` of a
+  binding type or of a declared type, and the outer `∀` of the stored type of a type abstraction.
+  `[sir-types.term.forall-fresh]`
 
 **Why:** `[sir-types.term.let.seq]` is the scope that the lowering gives a non-recursive let
 today. A cast is the explicit upcast of this type system. Each other cast is a part of the
-trusted base, and `[sir-types.cast.listed-only]` keeps that base in the listed modules. The
+trusted base, and `[sir-types.cast.listed-only]` keeps that base in the listed modules. A
+definition is in a listed module only when that module is an input: a name of the package alone
+would let each module trust itself. The
 plugin writes a type abstraction for a polymorphic definition whose body is not a lambda: it puts
 the `∀` around the stored type of the body.
+
+`[sir-types.term.forall-fresh]` is the side condition of the `∀` introduction of System F.
+Without it, `λ[A](x: A). let y: ∀A. A = x in y` has the type `∀A. A → T` for each type `T`. The
+plugin binds the variables of a polymorphic definition twice, in its declared type and in its
+lambda. No variable in scope has them in its type, so the rule accepts that form. A free variable
+of a type in scope need not be bound in scope: a constructor pattern binds a field whose type has
+a free variable, which `[sir-types.decl.field-closed]` reports under the declaration only. A
+review of 2026-12-12 found that the checker compared only the variables bound in scope.
 
 *Example, illustrative.* For `def empty[A]: List[A] = Nil`, the plugin stores a type of the form
 `∀A. τ` on the constructor application of `Nil`. The body type is `τ`.
@@ -768,9 +834,12 @@ needs the checker in the plugin.
 - The checker MUST give each check one verdict: ok, implicit step or violation.
   `[sir-types.verdict.one]`
 - The checker MUST give the verdict implicit step, category `instantiation`, when the function
-  part of an application has a polymorphic type. `[sir-types.implicit.instantiation]`
+  part of an application has a polymorphic function type, `∀A. T → U`.
+  `[sir-types.implicit.instantiation]`
 - The checker MUST give a strict rule the verdict implicit step, category `instantiation`, when
   the expected type is an instance of the actual type. `[sir-types.implicit.instance]`
+- The checker MUST give an equality rule the verdict implicit step, category `forall-move`, when
+  the actual type and the expected type are a forall move. `[sir-types.implicit.forall-move]`
 - The checker MUST give an equality rule the verdict implicit step, category `upcast`, when the
   actual type has an upcast to the expected type. `[sir-types.implicit.upcast]`
 - The checker MUST give `[sir-types.term.apply.result]` the verdict implicit step, category
@@ -778,8 +847,8 @@ needs the checker in the plugin.
   `[sir-types.implicit.partial]`
 - The checker MUST give an equality rule the verdict implicit step, category `depth`, when the
   actual type and the expected type are a depth flow. `[sir-types.implicit.depth]`
-- The checker MUST test the conditions of an equality rule in this order: equal, instance,
-  upcast, partial flow, depth flow. `[sir-types.verdict.order]`
+- The checker MUST test the conditions of an equality rule in this order: equal, instance, forall
+  move, upcast, partial flow, depth flow. `[sir-types.verdict.order]`
 - The checker MUST give the verdict violation when a rule fails and no rule of this section gives
   an implicit step. `[sir-types.verdict.violation]`
 - The checker MUST report each finding of its input, not only the first.
@@ -793,6 +862,16 @@ category, each such upcast counts as a depth flow and changes the numbers of ope
 An instance rule gives an instance the verdict ok, because the stored instance is an explicit
 type argument: it is one candidate of open question 3. At a strict rule, no term stores the
 instance, so the instantiation is an implicit step.
+
+A forall move is the step from `∀A. Unit → T[A]` to `Unit → ∀A. T[A]`, or back. The plugin
+writes it at each polymorphic definition with no parameter, such as `AssocMap.empty`. The
+lowering erases each `∀`, so the step changes no term. It is no instance: an instance of
+`∀A. Unit → T[A]` is a function type, and `Unit → ∀A. T[A]` has a `∀` after the arrow. A `∀`
+moves across an arrow only when the parameter type does not have its variable; else the move
+captures that variable. The moved `∀` binds its variables in the order of their first
+occurrence, so a move may also change that order. A forall move together with an instance, an
+upcast or a depth flow is a violation. A file of flows pins each forall move, like a depth flow:
+the step is sound, but a change of the plugin that adds one should not pass unseen.
 
 The equality rules. This table is normative: it gives the actual type and the expected type of
 each rule.
@@ -812,9 +891,12 @@ each rule.
 | `[sir-types.term.error.message]` | type of the message | `String` |
 | `[sir-types.term.if.branch]` | type of the branch | stored type |
 | `[sir-types.term.match.branch]` | type of the case body | stored type |
-| `[sir-types.term.constr.type]` | constructor type | stored type, or body type |
 | `[sir-types.term.constr.argument]` | type of the argument | field type |
 | `[sir-types.term.match.const]` | type of the constant | scrutinee type |
+
+`[sir-types.term.constr.type]` is not in the table: it compares no two types. It takes the type
+arguments of the constructor from the stored type or the body type, and it gives the implicit
+upcast of `[sir-types.implicit.upcast]` when that type is the parent type.
 
 *Example, illustrative.* The rule is `[sir-types.term.if.branch]`, and the stored type is
 `Option[Integer]`.
@@ -893,8 +975,8 @@ the type `∀A. List[A] → Boolean`. `xs` has the type `List[Integer]`.
   `[sir-types.measure.depth-variance]`
 - The checker MUST compute, for each declaration, whether it is strictly positive.
   `[sir-types.measure.positivity]`
-- The checker MUST count each match that has no wildcard case and no case for a constructor of
-  the declaration of its scrutinee type. `[sir-types.measure.coverage]`
+- The checker MUST count each match that has no wildcard case, and that has no case or no case for
+  a constructor of the declaration of its scrutinee type. `[sir-types.measure.coverage]`
 - The checker MUST count each unsafe cast in a listed module. `[sir-types.measure.trusted-casts]`
 - Each corpus test MUST print the number of findings for each rule, verdict and category.
   `[sir-types.measure.by-rule]`
@@ -904,7 +986,7 @@ result of a function type.
 
 *Example, illustrative.* `List[A]` has a covariant parameter. A declaration with the field
 `f: A → Boolean` has a parameter `A` that is not covariant. A declaration `T` with the field
-`f: T → Integer` is not strictly positive.
+`f: T → Integer` is not strictly positive, and neither is `T` with the field `c: Callback[T]`.
 
 ### 9.5 Baseline
 
@@ -933,18 +1015,66 @@ scalus.cardano.onchain.plutus.prelude.List$.contains | sir-types.term.apply.argu
 - A unit test MUST check that the checker reports a violation for each probe, with the rule of
   the table below. `[sir-types.test.probes]`
 - A unit test MUST check one accepted term and one reported term for each rule of section 8.
+  The accepted term MUST have no finding, or only the one implicit step that its row names.
   `[sir-types.test.rule-pair]`
 - The corpus tests MUST check each module of the corpus. `[sir-types.test.corpus]`
+- The corpus tests MUST also check the code of each validator that has no module: the test
+  compiles the validator into a program and checks the body of the program. An object with no
+  module that is no validator holds only declarations and `inline` members, whose code is in
+  the programs that use them. Such a test MUST fail when an object with no module is missing
+  from its lists. `[sir-types.test.corpus-validators]`
+- Each corpus test MUST fail when a definition has a depth flow, a partial flow or a forall move
+  that its file of flows does not list, or fewer than it lists. The file lists them by
+  definition, rule and category. `[sir-types.test.flows-pinned]`
 - A test MUST check a set of linked programs after the linker and after each SIR pass.
   `[sir-types.test.after-pass]`
-- That test MUST fail when a SIR pass gives a violation that its input does not have.
-  `[sir-types.test.pass-adds-none]`
+- That test MUST fail when the linker gives, inside a linked definition, a violation, a depth
+  flow, a partial flow or a forall move that the modules of the program do not have, or a SIR
+  pass gives one that its input does not have. `[sir-types.test.pass-adds-none]`
+- That test MUST fail when the body of a program, the part outside its linked definitions, has a
+  violation, or has a declaration with a violation that the modules of the program do not have.
+  It MUST pin the depth flows, the partial flows and the forall moves of the body
+  as `[sir-types.test.flows-pinned]` does. `[sir-types.test.program-body]`
+- That test MUST run the SIR passes of the lists that `UplcPipeline.run` runs
+  (`UplcPipeline.sirPasses`) and that a simple backend runs in `lower`
+  (`BaseSimpleLowering.sirPasses`), not a copy of them. It MUST also run the list of `lower`
+  alone from the linked term, as a backend that a caller constructs directly does.
+  `[sir-types.test.pipeline-list]`
+- That test MUST fail when a pass of these lists changes none of its programs. A pass that is in
+  both lists counts once for each list. `[sir-types.test.pass-has-work]`
 - That test MUST give the checker the modules of the main sources of scalus-core as the given
   modules. `[sir-types.test.linked-modules]`
 
 **Why:** The linker leaves some external variables with no binder in a linked term: the
 conversions of `PairList`, which the lowering treats as no-ops. Their definitions are in the
 modules of scalus-core, so `[sir-types.term.external.defined]` needs these modules.
+
+**Why (flows pinned, pipeline list):** no baseline lists an implicit step, so a new depth flow,
+which can hide an unsound cast, failed no test. A copy of the pass list does not fail when the
+pipeline gets a new pass. Both came from a review of 2026-12-08. A review of 2026-12-09 found
+four more gaps. A count of depth flows passes when one flow goes and another comes. A pass could
+add a depth flow or a partial flow. `LetFloating` ran outside the list. A pass with no work in any
+program could not fail.
+A review of 2026-12-11 found that no file pinned a forall move, so a new one passed each test.
+A review of 2026-12-12 found that the second `MutualRecursionElimination`, in `lower`, could not
+fail: the work of the first one counted for it, and after the first one it has no work.
+
+**Why (program body):** the plugin makes the body of a program where the program is compiled, so
+no module has it, and the linker does not make it. For an object that extends a `Validator`
+trait, the plugin leaves the module of the object empty: all the code of such a validator is in
+the body of each program that compiles it. Before `[sir-types.test.corpus-validators]`, no corpus
+test checked the code of the 19 such validators of scalus-examples. A review of 2026-12-12 found
+that the test of the body dropped the findings of a declaration, which have the name of the
+declaration, and that the validator of scalus-core with no module had no check.
+
+Two findings are the same for `[sir-types.test.pass-adds-none]` when they have one rule, one
+verdict, one category, one variable, types that are equal by `Types.equal`, and one position.
+Two findings of a declaration are the same when they have one rule and one declaration name.
+`show` prints a type variable with no id, so it is no key. The plugin makes a copy of a
+declaration at each constructor application, with its own type variables, so the position and
+the types of a finding of a declaration depend on the order of the walk. A definition of a module that the
+linker makes a `let` is reported by `[sir-types.term.let.value]` in the linked term and by
+`[sir-types.module.definition]` in the module; the compare reads the second as the first.
 
 The probes. This table is normative for `[sir-types.test.probes]`. `A` and `B` are declarations
 with different constructors. `P1` and `Q1` are product declarations with the same two fields in a
@@ -1040,7 +1170,7 @@ them already:
 
 | Stage | Starts when | Content | Done when |
 |---|---|---|---|
-| 1. Elaboration | Stage 0 is done, and open questions 1 to 3 are decided | A step in scalus-core that writes each type argument and each upcast into the term | The corpus has no implicit step, and the same UPLC |
+| 1. Elaboration | Stage 0 is done, and open questions 1 and 2 are decided | A step in scalus-core that writes each type argument and each upcast into the term | The corpus has no implicit step, and the same UPLC |
 | 2. Lowering | Stage 1 is done | The lowering reads the type arguments and the upcasts. `typeUnifyEnv`, the unifier and `FreeUnificator` go away. A compiler option runs the checker | The pinned hashes hold, or each change is listed |
 | 3. Plugin and format | Stage 2 is done, and open question 4 is decided | The plugin writes the explicit form from the type arguments of scalac. A type names its declaration. `TypeProxy` goes away | A module of an older version is rejected with a message that says to compile again |
 | 4. Lean translation | A first version, for functions with no polymorphic call: on the SIR of today (not tested). The other functions: stage 1 is done | The `lean-direct` translator of `docs/design/verification-overview.md`, section 6.3 | Lean accepts the output for the corpus; the Lean function and the script agree on sample inputs |
@@ -1076,8 +1206,9 @@ each Scala version of the build.
    `if.branch` 1, `constr.argument` 1, `apply.result` 1.
 3. **Encoding of the explicit form.** Three candidates for a type argument. A new node. The
    instance, as the stored type of the term that gives the polymorphic value. A table beside the
-   term. The lowering needs the polymorphic type and the instance. Still open; stage 1 decides.
-   Stage 0: 2,559 applications have a polymorphic function part, 2,272 in scalus-core and 287 in
+   term. The lowering needs the polymorphic type and the instance. Decided on 2026-12-14: a new
+   node. See "Decision: A new node for a type argument" in section 5.
+   Stage 0: 2,571 applications have a polymorphic function part, 2,275 in scalus-core and 296 in
    scalus-examples. Each is an implicit `instantiation`. No strict rule has an implicit
    `instantiation`. The checker does not count the terms that store an instance.
 4. **Version of the `.sir` format.** Is a new version, with a `SIRType` that is not binary
@@ -1093,7 +1224,7 @@ each Scala version of the build.
    in a listed module.
 6. **Match coverage.** `[sir-types.measure.coverage]` gives the count. What does each emitter of
    the lowering do for a missing case? Still open.
-   Stage 0: the count is 0. Each of the 802 matches of the corpus has a wildcard case, or a case
+   Stage 0: the count is 0. Each of the 804 matches of the corpus has a wildcard case, or a case
    for each constructor of the declaration of its scrutinee type. The plugin closes a match
    itself: for a sum with a constructor that has no case, it adds a wildcard case that fails. So
    this count cannot show a Scala match that is not exhaustive.
@@ -1122,9 +1253,11 @@ each Scala version of the build.
 11. **Polymorphic definitions with no parameter.** Raised by stage 0. For `def empty[A, B]`, the
     plugin gives the definition the type `∀A B. Unit → T[A, B]`. The type of its value is
     `∀A B. Unit → ∀A B. T[A, B]`, and a use stores `Unit → ∀A B. T[A, B]`. No rule has an
-    instance after an arrow, so the corpus has 26 violations: 3 definitions and 23 uses. The
+    instance after an arrow, so the corpus had 26 violations: 3 definitions and 23 uses. The
     lint accepted this form. The candidates: the plugin stores one form in the three places; or
-    a rule accepts an instance after an arrow. Still open; the baselines list the 26.
+    a rule accepts an instance after an arrow. `[sir-types.implicit.forall-move]` makes 25 of
+    them forall moves, which the files of flows pin. The baseline lists the one left,
+    `List.unboxedNil`. Still open.
 12. **Function parts that the plugin writes with another type.** Raised by stage 0. Two forms.
     A use of `typeProxyRepr` stores `* → T`, and its definition has a second parameter: 10
     violations of `[sir-types.term.external.type]`, each in a listed module.

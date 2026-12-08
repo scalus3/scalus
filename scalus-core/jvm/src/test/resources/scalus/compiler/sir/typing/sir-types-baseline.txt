@@ -1,0 +1,52 @@
+# The known violations of the SIR type checker in scalus-core: the main sources and the test
+# sources. CorpusTest reads this file.
+#
+# Design: docs/superpowers/specs/2026-11-24-sir-type-system-design.md, section 9.5.
+# One entry for each line: name of the definition or declaration | rule ID | number of findings | reason
+# CorpusTest fails on a violation that has no entry, and on an entry that no violation matches.
+# An implicit step has no entry.
+
+# Lower bounds: 11 findings in 9 methods.
+scalus.cardano.onchain.plutus.prelude.List$.appended | sir-types.term.constr.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.appendedAll | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.appendedAll | sir-types.term.if.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.contains | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.deleteFirst | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.distinct | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.distinct | sir-types.term.apply.result | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.List$.indexOfOption | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.Option$.contains | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.Option$.getOrElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.cardano.onchain.plutus.prelude.Option$.orElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+
+# A polymorphic definition with no parameter. The old lint accepted it. A forall move
+# (sir-types.implicit.forall-move) accepts the 2 other such definitions, and the 22 uses of all 3.
+scalus.cardano.onchain.plutus.prelude.List$.unboxedNil | sir-types.module.definition | 1 | its value is ∀A. Unit → ∀A. List[Nothing]: a forall move and a depth flow at once; no implicit step has both
+
+# typeProxyRepr: 10 uses, each in a listed module. The old lint reported them too: the type at the use has another arity.
+scalus.compiler.intrinsics.AssocMapIntrinsics$.empty | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.AssocMapIntrinsics$.singleton | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperations$.deleteFirst | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperations$.diff | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperations$.distinct | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperationsV11$.deleteFirst | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperationsV11$.diff | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.BuiltinListOperationsV11$.distinct | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.SortedMapIntrinsics$.empty | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+scalus.compiler.intrinsics.SortedMapIntrinsics$.singleton | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
+
+# Irregular declarations: 6 case classes with type parameters.
+scalus.cardano.onchain.plutus.prelude.AssocMap | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.cardano.onchain.plutus.prelude.SortedMap | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.cardano.onchain.plutus.prelude.Varargs | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.uplc.eval.SortCandidates$.Parts3 | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.uplc.eval.SortCandidates$.Split | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.uplc.eval.SortCandidates$.Taken | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+
+# Test sources only.
+scalus.cardano.onchain.plutus.prelude.EqBudgetStatus$.eqDirectFieldAccess | sir-types.cast.listed-only | 4 | a cast from a datatype type to a constructor type after a type-test pattern (case x: Done); open question 7
+scalus.testing.regression.TestStatus$.eqDirectFieldAccess | sir-types.cast.listed-only | 4 | a cast from a datatype type to a constructor type after a type-test pattern (case x: Done); open question 7
+scalus.testing.regression.match20251022.BrokenFib$.fib | sir-types.cast.listed-only | 1 | regression case match20251022: an as-pattern variable (case r @ Cons(...)) has the type ∀A. List[A], a type constructor as the type of a value
+scalus.testing.regression.match20251022.BrokenFib$.fib | sir-types.term.var.type | 1 | regression case match20251022: an as-pattern variable (case r @ Cons(...)) has the type ∀A. List[A], a type constructor as the type of a value
+scalus.compiler.sir.lowering.ZeroArgMethodTestDefs$.callsZeroArg | sir-types.term.apply.function | 1 | known plugin defect: a zero-argument method of a @Compile object applies a ByteString to Unit (ZeroArgMethodLoweringTest, ignored)
+scalus.importstest.ExportsUse$.tagOf | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance Lock$.derived$FromData has no SIR definition; the linker puts the conversion function there

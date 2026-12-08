@@ -1,0 +1,20 @@
+# The known violations of the SIR type checker in the main sources of scalus-examples.
+# TypeCheckerCorpusTest reads this file.
+#
+# Design: docs/superpowers/specs/2026-11-24-sir-type-system-design.md, section 9.5.
+# One entry for each line: name of the definition or declaration | rule ID | number of findings | reason
+# The test fails on a violation that has no entry, and on an entry that no violation matches.
+# An implicit step has no entry.
+
+# Derived FromData and ToData instances: 8 uses.
+scalus.examples.cape.twopartyescrow.TwoPartyEscrowValidator$.deposit | sir-types.term.external.defined | 1 | an application marked toData in a module that is not linked: the instance EscrowDatum$.derived$ToData has no SIR definition; the linker puts the conversion function there
+scalus.examples.factory.Factory$.validateCreate | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance ProductDatum$.derived$FromData has no SIR definition; the linker puts the conversion function there
+scalus.examples.midgard.DaBondPoolValidator$.bondedData | sir-types.term.external.defined | 1 | an application marked toData in a module that is not linked: the instance DaBondPoolDatum$.derived$ToData has no SIR definition; the linker puts the conversion function there
+scalus.examples.midgard.DaBondPoolValidator$.getDaParams | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance DaParamsDatum$.derived$FromData has no SIR definition; the linker puts the conversion function there
+scalus.examples.vault.VaultValidator$.getVaultDatum | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance State$.derived$FromData has no SIR definition; the linker puts the conversion function there
+scalus.examples.vault.VaultValidator$.requireSameOwner | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance State$.derived$FromData has no SIR definition; the linker puts the conversion function there
+scalus.examples.vesting.VestingValidator$.amountOf | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance Action$.derived$FromData has no SIR definition; the linker puts the conversion function there
+scalus.examples.vesting.VestingValidator$.configOf | sir-types.term.external.defined | 1 | an application marked fromData in a module that is not linked: the instance Config$.derived$FromData has no SIR definition; the linker puts the conversion function there
+
+# A declaration of scalus-core that a term of scalus-examples constructs.
+scalus.cardano.onchain.plutus.prelude.Varargs | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
