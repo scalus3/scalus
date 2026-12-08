@@ -128,7 +128,11 @@ follow yet.
     `BuiltinCostModel` fields a recorded MiMa break. If the hard fork leaves batch 7 out, move it
     in `Builtins.builtinsIntroducedIn`;
   - the cost models of the Value builtins that 1.71 to 1.73 changed (`insertCoin`, `unionValue`,
-    `scaleValue`, `unValueData`): find which protocol versions they apply to;
+    `scaleValue`, `unValueData`): find which protocol versions they apply to. Checked: 1.73
+    recalibrated their numbers only; the costing functions are those of 1.70, which
+    `BuiltinCostModel.fromPlutusParams` builds. Scalus takes the numbers from the cost models the
+    chain enacts, so those of protocol version 12 come with its parameter update, and the 1.73
+    corpus passes with them;
   - the bounds on the size of a constant's type (32) and on the fields of a `constr` (1024), which
     plutus checks at deserialisation from protocol version 11 in 1.70, and at every protocol
     version since 1.72 (#7973). Done: `PlutusScript.isWellFormed` checks them at every protocol
