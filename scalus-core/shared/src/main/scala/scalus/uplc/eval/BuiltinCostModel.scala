@@ -747,75 +747,43 @@ object BuiltinCostModel {
                       )
                     )
             ,
-            // Batch 7 (CIP-168): plutus 1.73's reference costs where the JSON has none
+            // Batch 7 (CIP-168): where the JSON has none, priced out, as a model of protocol
+            // parameters without them is (see `withoutBatch7`)
             multiIndexArray =
                 if json.obj.keySet.contains("multiIndexArray") then
                     read[DefaultCostingFun[TwoArguments]](json("multiIndexArray"))
-                else
-                    DefaultCostingFun(
-                      TwoArguments.QuadraticInY(
-                        OneVariableQuadraticFunction(
-                          CostingInteger(326163L),
-                          CostingInteger(12304L),
-                          CostingInteger(2L)
-                        )
-                      ),
-                      TwoArguments.LinearInY(
-                        OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L))
-                      )
-                    )
-            ,
+                else withoutBatch7.multiIndexArray,
             policies =
                 if json.obj.keySet.contains("policies") then
                     read[DefaultCostingFun[OneArgument]](json("policies"))
-                else
-                    DefaultCostingFun(
-                      OneArgument.LinearInX(
-                        OneVariableLinearFunction(CostingInteger(930912L), CostingInteger(13220L))
-                      ),
-                      OneArgument.LinearInX(
-                        OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L))
-                      )
-                    )
-            ,
+                else withoutBatch7.policies,
             assetCount =
                 if json.obj.keySet.contains("assetCount") then
                     read[DefaultCostingFun[OneArgument]](json("assetCount"))
-                else
-                    DefaultCostingFun(
-                      OneArgument.ConstantCost(CostingInteger(129043L)),
-                      OneArgument.ConstantCost(CostingInteger(10L))
-                    )
-            ,
+                else withoutBatch7.assetCount,
             keepPolicies =
                 if json.obj.keySet.contains("keepPolicies") then
                     read[DefaultCostingFun[TwoArguments]](json("keepPolicies"))
-                else
-                    DefaultCostingFun(
-                      TwoArguments.MultipliedSizes(
-                        OneVariableLinearFunction(CostingInteger(335279L), CostingInteger(57077L))
-                      ),
-                      TwoArguments.MultipliedSizes(
-                        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(32L))
-                      )
-                    )
-            ,
+                else withoutBatch7.keepPolicies,
             dropPolicies =
                 if json.obj.keySet.contains("dropPolicies") then
                     read[DefaultCostingFun[TwoArguments]](json("dropPolicies"))
-                else
-                    DefaultCostingFun(
-                      TwoArguments.MultipliedSizes(
-                        OneVariableLinearFunction(CostingInteger(345402L), CostingInteger(57932L))
-                      ),
-                      TwoArguments.MultipliedSizes(
-                        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(36L))
-                      )
-                    )
+                else withoutBatch7.dropPolicies
           )
     )
 
     protected[eval] val defaultValue = 300_000_000L
+
+    /** A model of protocol parameters that have none of the batch 7 parameters: its five batch 7
+      * costing functions price the builtins beyond any budget, the rule of a model that predates a
+      * builtin. A model read from JSON without batch 7 takes them, so both ways agree.
+      */
+    private lazy val withoutBatch7: BuiltinCostModel =
+        fromPlutusParams(
+          new scalus.uplc.PlutusV3Params,
+          Language.PlutusV3,
+          BuiltinSemanticsVariant.E
+        )
 
     def fromPlutusParams(
         params: PlutusParams,

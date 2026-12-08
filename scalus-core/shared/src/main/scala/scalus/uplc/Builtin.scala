@@ -1484,10 +1484,7 @@ class CardanoBuiltins(
           (_: Logger, args: Seq[CekValue]) =>
               args(0) match
                   case VCon(Constant.Array(tpe, arr)) =>
-                      val indices = args(1).asList.map {
-                          case Constant.Integer(i) => i
-                          case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(1))
-                      }
+                      val indices = integerList(args(1))
                       // as Plutus, index by index: the count first, then the bounds
                       val elements = indices.zipWithIndex.map { (idx, n) =>
                           if n >= MaximumIndexCount then
@@ -1540,12 +1537,37 @@ class CardanoBuiltins(
           builtinCostModel.assetCount
         )
 
-    /** The policy ids of the first argument of `keepPolicies` and `dropPolicies` */
-    private def policyIds(arg: CekValue): List[ByteString] =
-        arg.asList.map {
-            case Constant.ByteString(id) => id
-            case _ => throw new KnownTypeUnliftingError(DefaultUni.ByteString, arg)
-        }
+    /** The integers of an argument of type `list integer`. Plutus unlifts it by the type of the
+      * list, so a list of another type fails, empty or not.
+      */
+    private def integerList(arg: CekValue): List[BigInt] = {
+        arg match
+            case VCon(Constant.List(DefaultUni.Integer, elements)) =>
+                elements.map {
+                    case Constant.Integer(i) => i
+                    case _ => throw new KnownTypeUnliftingError(DefaultUni.List(Integer), arg)
+                }
+            case _ => throw new KnownTypeUnliftingError(DefaultUni.List(Integer), arg)
+    }
+
+    /** The policy ids of the first argument of `keepPolicies` and `dropPolicies`, of type
+      * `list bytestring`. Plutus unlifts it by the type of the list, so a list of another type
+      * fails, empty or not.
+      */
+    private def policyIds(arg: CekValue): List[ByteString] = {
+        arg match
+            case VCon(Constant.List(DefaultUni.ByteString, elements)) =>
+                elements.map {
+                    case Constant.ByteString(id) => id
+                    case _ =>
+                        throw new KnownTypeUnliftingError(
+                          DefaultUni.List(DefaultUni.ByteString),
+                          arg
+                        )
+                }
+            case _ =>
+                throw new KnownTypeUnliftingError(DefaultUni.List(DefaultUni.ByteString), arg)
+    }
 
     /** The value argument of `keepPolicies` and `dropPolicies` */
     private def policyFilterValue(arg: CekValue): scalus.uplc.builtin.BuiltinValue =

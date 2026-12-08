@@ -201,11 +201,12 @@ object BuiltinValueOps:
       */
     val policyFilterMaxIds: Int = 256
 
-    private def requirePolicyIds(name: String, ids: List[ByteString]): Unit =
+    private def requirePolicyIds(name: String, ids: List[ByteString]): Unit = {
         if ids.lengthCompare(policyFilterMaxIds) > 0 then
             throw new BuiltinException(
               s"$name: maximum number of policy ids ($policyFilterMaxIds) exceeded"
             )
+    }
 
     /** `value` restricted to the currency symbols `ids`. Ids `value` does not have, including any
       * longer than [[maxKeyLen]], are ignored (Plutus `keepPolicies`).
@@ -215,8 +216,9 @@ object BuiltinValueOps:
       */
     def keepPolicies(ids: List[ByteString], value: BuiltinValue): BuiltinValue = {
         requirePolicyIds("keepPolicies", ids)
-        val keep = ids.toSet
-        BuiltinValue.unsafeFromInner(value.inner.filter((currency, _) => keep(currency)))
+        // as Plutus, a lookup per id, O(p log m), which the cost model charges
+        val kept = ids.iterator.flatMap(id => value.inner.get(id).map(id -> _))
+        BuiltinValue.unsafeFromInner(SortedMap.from(kept))
     }
 
     /** `value` without the currency symbols `ids`. Ids `value` does not have, including any longer

@@ -466,6 +466,9 @@ submit transactions that use it.
 
 Collected from the notes; each blocks the step in brackets.
 
+- Whether the hard fork of protocol version 12 approves batch 7, which plutus 1.73 enables there
+  but still calls "not yet approved for release"; if not, move it in
+  `Builtins.builtinsIntroducedIn` [0c].
 - Which release removes `requiredSigners` [14].
 - Annotation name and form for list encoding [6].
 - The final V4 cost model parameters [9].
