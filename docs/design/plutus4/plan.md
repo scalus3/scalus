@@ -134,6 +134,9 @@ follow yet.
   evaluated (step 9).
 - **Done when:** the conformance cases for these items, from plutus 1.73 or the version the Dijkstra
   node uses, pass at protocol version 12, and the pinned corpus still passes at protocol version 11.
+  The corpus of plutus 1.73 is in: the `plutus-next` flake input, which
+  `PlutusConformanceNextJvmTest` runs at protocol version 12 with its reference cost models. Every
+  case passes except those of the batch 7 builtins, which the suite ignores until they are in.
 
 ## Milestone 1: key-hash and native-script guards
 

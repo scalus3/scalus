@@ -20,6 +20,7 @@ it-data
 metals.sbt
 /docs/local
 /plutus-conformance
+/plutus-next
 scalus-plugin/src/main/shared
 scalus-testkit/core-shared
 cardano-cli

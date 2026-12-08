@@ -20,9 +20,9 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
       * variant-E builtin cost model AND reference variant-E CEK machine costs so produced budgets
       * match the corpus exactly.
       */
-    private lazy val referenceParams: MachineParams = {
+    protected lazy val referenceParams: MachineParams = {
         def reference(name: String): String =
-            new String(platform.readFile(s"scalus-core/shared/src/main/resources/$name"), "UTF-8")
+            new String(platform.readFile(s"$referenceCostModels/$name"), "UTF-8")
         val builtinCostModel = BuiltinCostModel.fromJsonString(reference("builtinCostModelE.json"))
         val machineCosts = CekMachineCosts.fromMap(
           ujson
@@ -39,6 +39,17 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
         )
         MachineParams(machineCosts, builtinCostModel)
     }
+
+    /** The directory of the reference cost models `builtinCostModelE.json` and
+      * `cekMachineCostsE.json` of the corpus's plutus: the copies in Scalus's resources, of the
+      * pinned plutus.
+      */
+    protected def referenceCostModels: String = "scalus-core/shared/src/main/resources"
+
+    /** Whether the checks that hold of the pinned corpus only run: of its cases that case on
+      * `Data`, which declare 1.1.0 there (see [[evaluatedVersion]]).
+      */
+    protected def checksPinnedCorpus: Boolean = true
 
     /** The VM at van Rossem (PV11), the protocol version mainnet runs. Every case uses it, except
       * the ones that need Dijkstra (see [[needsDijkstra]]).
@@ -98,13 +109,14 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
     // `ignoredCases` are skipped. Adding a new corpus case requires no change here.
     private inline def discoveredCasesInline: List[String] =
         ${ scalus.utils.Macros.conformanceEvaluationCasesImpl }
-    protected val discoveredCases: List[String] = discoveredCasesInline
+    // A `def`, so a suite of another corpus overrides it, and the constructor below reads its cases
+    protected def discoveredCases: List[String] = discoveredCasesInline
 
     // Since Plutus 1.67 most cases also have a `.flat` file: the same program, flat-encoded. They
     // are discovered the same way (see Macros.conformanceFlatCasesImpl).
     private inline def discoveredFlatCasesInline: List[String] =
         ${ scalus.utils.Macros.conformanceFlatCasesImpl }
-    protected val discoveredFlatCases: List[String] = discoveredFlatCasesInline
+    protected def discoveredFlatCases: List[String] = discoveredFlatCasesInline
 
     /** Whether this suite also runs the `.flat` cases (see [[checkFlat]]). */
     protected def runsFlatCases: Boolean = true
@@ -143,38 +155,40 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             assert(unexpected.isEmpty, s".flat files that are not expected: $unexpected")
         }
 
-    test("the cases that need Dijkstra fail at van Rossem (PV11)") {
-        val dijkstraCases = discoveredCases.filter(needsDijkstra)
-        assert(dijkstraCases.nonEmpty, "no corpus case needs Dijkstra; remove needsDijkstra")
-        for name <- dijkstraCases do
-            eval(name, readFile(s"$path/$name.uplc"), plutusVM) match
-                case Right(_: Result.Failure) =>
-                case other => fail(s"$name does not need Dijkstra: at PV11 it gives $other")
-    }
-
-    test("the cases that case on Data fail at Dijkstra as programs of 1.1.0") {
-        // The ones that succeed as programs of 1.2.0: a 1.1.0 program cannot case on Data
-        val succeeding = discoveredCases.filter(needsDijkstra).filter { name =>
-            readFile(s"$path/$name.uplc.expected") != "evaluation failure"
+    if checksPinnedCorpus then
+        test("the cases that need Dijkstra fail at van Rossem (PV11)") {
+            val dijkstraCases = discoveredCases.filter(needsDijkstra)
+            assert(dijkstraCases.nonEmpty, "no corpus case needs Dijkstra; remove needsDijkstra")
+            for name <- dijkstraCases do
+                eval(name, readFile(s"$path/$name.uplc"), plutusVM) match
+                    case Right(_: Result.Failure) =>
+                    case other => fail(s"$name does not need Dijkstra: at PV11 it gives $other")
         }
-        assert(succeeding.nonEmpty)
-        for name <- succeeding do
-            val program = parseScoped(readFile(s"$path/$name.uplc")).getOrElse(fail(name))
-            assert(
-              program.version == PlutusCoreVersion.v110,
-              s"$name declares ${program.version}: the corpus has the cases of plutus 1.71 or " +
-                  "later, so remove evaluatedVersion"
-            )
-            val result = dijkstraVM.runWithBudgetTracking(
-              DeBruijn.deBruijnTerm(program.term),
-              program.version,
-              CountingBudgetSpender(),
-              profiling = false,
-              tracing = false,
-              validateResult = false
-            )
-            assert(result.isFailure, s"$name succeeds as a program of 1.1.0")
-    }
+
+    if checksPinnedCorpus then
+        test("the cases that case on Data fail at Dijkstra as programs of 1.1.0") {
+            // The ones that succeed as programs of 1.2.0: a 1.1.0 program cannot case on Data
+            val succeeding = discoveredCases.filter(needsDijkstra).filter { name =>
+                readFile(s"$path/$name.uplc.expected") != "evaluation failure"
+            }
+            assert(succeeding.nonEmpty)
+            for name <- succeeding do
+                val program = parseScoped(readFile(s"$path/$name.uplc")).getOrElse(fail(name))
+                assert(
+                  program.version == PlutusCoreVersion.v110,
+                  s"$name declares ${program.version}: the corpus has the cases of plutus 1.71 or " +
+                      "later, so remove evaluatedVersion"
+                )
+                val result = dijkstraVM.runWithBudgetTracking(
+                  DeBruijn.deBruijnTerm(program.term),
+                  program.version,
+                  CountingBudgetSpender(),
+                  profiling = false,
+                  tracing = false,
+                  validateResult = false
+                )
+                assert(result.isFailure, s"$name succeeds as a program of 1.1.0")
+        }
 
     test("ignoredCases has no stale entries (all present in the corpus)") {
         val stale = ignoredCases.keySet -- discoveredCases.toSet

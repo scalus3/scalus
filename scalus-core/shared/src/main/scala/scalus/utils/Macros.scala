@@ -509,7 +509,13 @@ object Macros {
       * scalusJVM/clean`/`sbtn ci`).
       */
     def conformanceEvaluationCasesImpl(using Quotes): Expr[List[String]] =
-        Expr(conformanceCases(".uplc"))
+        Expr(conformanceCases("plutus-conformance", ".uplc"))
+
+    /** [[conformanceEvaluationCasesImpl]] of the corpus at `<repo>/<corpus>`, for a second corpus
+      * such as `plutus-next/plutus-conformance`
+      */
+    def conformanceEvaluationCasesInImpl(corpus: Expr[String])(using Quotes): Expr[List[String]] =
+        Expr(conformanceCases(corpus.valueOrAbort, ".uplc"))
 
     /** Discovers the flat-encoded Plutus conformance evaluation cases at compile time.
       *
@@ -518,24 +524,25 @@ object Macros {
       * 1.67, for every case except the ones that test the textual parser.
       */
     def conformanceFlatCasesImpl(using Quotes): Expr[List[String]] =
-        Expr(conformanceCases(".flat"))
+        Expr(conformanceCases("plutus-conformance", ".flat"))
 
-    /** The conformance evaluation cases whose input file has the given extension, as sorted
-      * `/`-separated keys relative to the evaluation directory, without the extension.
+    /** [[conformanceFlatCasesImpl]] of the corpus at `<repo>/<corpus>` */
+    def conformanceFlatCasesInImpl(corpus: Expr[String])(using Quotes): Expr[List[String]] =
+        Expr(conformanceCases(corpus.valueOrAbort, ".flat"))
+
+    /** The conformance evaluation cases of the corpus at `<repo>/<corpus>` whose input file has the
+      * given extension, as sorted `/`-separated keys relative to the evaluation directory, without
+      * the extension.
       */
-    private def conformanceCases(extension: String)(using Quotes): List[String] = {
+    private def conformanceCases(corpus: String, extension: String)(using Quotes): List[String] = {
         import scala.jdk.CollectionConverters.*
         val srcPath = quotes.reflect.SourceFile.current.path
         val marker = File.separator + "scalus-core" + File.separator
         val pos = srcPath.lastIndexOf(marker)
         require(pos > 0, s"Cannot locate repo root (no '$marker') in source path '$srcPath'")
-        val evalDir = Paths.get(
-          srcPath.substring(0, pos),
-          "plutus-conformance",
-          "test-cases",
-          "uplc",
-          "evaluation"
-        )
+        val evalDir = Paths
+            .get(srcPath.substring(0, pos), corpus.split('/')*)
+            .resolve(Paths.get("test-cases", "uplc", "evaluation"))
         require(Files.exists(evalDir), s"Plutus conformance corpus not found at $evalDir")
         val stream = Files.walk(evalDir)
         val cases =
