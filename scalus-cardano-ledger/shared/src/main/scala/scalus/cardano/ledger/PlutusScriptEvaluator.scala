@@ -854,9 +854,10 @@ object PlutusScriptEvaluator {
                       args
                     )
 
-            // The ledger rejects an open script before running it. The arguments are constants, so
-            // checking the script is the same as checking the applied term, as Plutus does.
-            for name <- DeBruijn.checkScope(program.term) do
+            // The ledger rejects an open script before running it, looking inside Constr and Case
+            // from protocol version 12. The arguments are constants, so checking the script is the
+            // same as checking the applied term, as Plutus does.
+            for name <- DeBruijn.checkScope(program.term, vm.protocolVersion) do
                 val message =
                     s"Script is not closed: variable '${name.name}' has De Bruijn index " +
                         s"${name.index} with no binder"

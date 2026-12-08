@@ -82,6 +82,9 @@
 
 ### Changed
 
+- From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
+  as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
+  `DeBruijn.checkScope(term, protocolVersion)` makes the check of a protocol version.
 - From protocol version 12, builtins run under `BuiltinSemanticsVariant` F (PlutusV1, V2) and G
   (V3, V4), as in Plutus 1.71: D and E without the bounds on integer arguments, in the JIT too.
 - `CommonSubexpressionElimination` is about 100 times faster on large scripts: 14 ms instead of

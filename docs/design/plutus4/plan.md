@@ -101,9 +101,11 @@ follow yet.
 
 - **Scope:**
   - the scope check before evaluation looks inside `constr` and `case` from protocol version 12
-    ([plutus #7968](https://github.com/IntersectMBO/plutus/pull/7968), 1.72). `DeBruijn.checkScope`
-    skips them at every version, after [plutus
-    #7965](https://github.com/IntersectMBO/plutus/issues/7965);
+    ([plutus #7968](https://github.com/IntersectMBO/plutus/pull/7968), 1.72). Done:
+    `DeBruijn.checkScope(term, protocolVersion)`, which the ledger evaluator calls; before
+    protocol version 12 it still skips them, after [plutus
+    #7965](https://github.com/IntersectMBO/plutus/issues/7965). The conformance cases of #7968
+    (`term/free-vars`) are about decoding, not this check: they come with the 1.73 corpus;
   - builtin semantics variants F (V1, V2) and G (V3, V4) from protocol version 12 (plutus
     `cd50b6dff1`, 1.71), where Scalus used D and E. Done, as in plutus 1.73: F and G are D and E
     without the integer bounds (`ensurableInteger`, D and E only). They keep the bytestring bounds
