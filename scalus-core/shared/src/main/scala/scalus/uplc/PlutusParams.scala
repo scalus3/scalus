@@ -366,6 +366,26 @@ trait PlutusParams {
     def `scaleValue-cpu-arguments-slope`: Long
     def `scaleValue-memory-arguments-intercept`: Long
     def `scaleValue-memory-arguments-slope`: Long
+    // Batch 7 (CIP-168), from protocol version 12, in the order of plutus 1.73's ParamName
+    def `multiIndexArray-cpu-arguments-c0`: Long
+    def `multiIndexArray-cpu-arguments-c1`: Long
+    def `multiIndexArray-cpu-arguments-c2`: Long
+    def `multiIndexArray-memory-arguments-intercept`: Long
+    def `multiIndexArray-memory-arguments-slope`: Long
+    def `assetCount-cpu-arguments`: Long
+    def `assetCount-memory-arguments`: Long
+    def `policies-cpu-arguments-intercept`: Long
+    def `policies-cpu-arguments-slope`: Long
+    def `policies-memory-arguments-intercept`: Long
+    def `policies-memory-arguments-slope`: Long
+    def `keepPolicies-cpu-arguments-intercept`: Long
+    def `keepPolicies-cpu-arguments-slope`: Long
+    def `keepPolicies-memory-arguments-intercept`: Long
+    def `keepPolicies-memory-arguments-slope`: Long
+    def `dropPolicies-cpu-arguments-intercept`: Long
+    def `dropPolicies-cpu-arguments-slope`: Long
+    def `dropPolicies-memory-arguments-intercept`: Long
+    def `dropPolicies-memory-arguments-slope`: Long
 
     def toJson: String
     def numberOfParams: Int =
@@ -730,6 +750,26 @@ class PlutusV1Params extends PlutusParams {
     var `scaleValue-cpu-arguments-slope`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-intercept`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-slope`: Long = Long.MaxValue
+    // Batch 7 (CIP-168), from protocol version 12, in the order of plutus 1.73's ParamName
+    var `multiIndexArray-cpu-arguments-c0`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c1`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c2`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-intercept`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-slope`: Long = Long.MaxValue
+    var `assetCount-cpu-arguments`: Long = Long.MaxValue
+    var `assetCount-memory-arguments`: Long = Long.MaxValue
+    var `policies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `policies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `policies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `policies-memory-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-slope`: Long = Long.MaxValue
 
     // Parameters absent from this language retain the PlutusParams sentinel convention.
     def `divideInteger-cpu-arguments-c00`: Long = Long.MaxValue
@@ -1107,6 +1147,26 @@ class PlutusV2Params extends PlutusParams {
     var `scaleValue-cpu-arguments-slope`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-intercept`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-slope`: Long = Long.MaxValue
+    // Batch 7 (CIP-168), from protocol version 12, in the order of plutus 1.73's ParamName
+    var `multiIndexArray-cpu-arguments-c0`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c1`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c2`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-intercept`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-slope`: Long = Long.MaxValue
+    var `assetCount-cpu-arguments`: Long = Long.MaxValue
+    var `assetCount-memory-arguments`: Long = Long.MaxValue
+    var `policies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `policies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `policies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `policies-memory-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-slope`: Long = Long.MaxValue
 
     // Parameters absent from this language retain the PlutusParams sentinel convention.
     def `divideInteger-cpu-arguments-c00`: Long = Long.MaxValue
@@ -1502,6 +1562,26 @@ class PlutusV3Params extends PlutusParams {
     var `scaleValue-cpu-arguments-slope`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-intercept`: Long = Long.MaxValue
     var `scaleValue-memory-arguments-slope`: Long = Long.MaxValue
+    // Batch 7 (CIP-168), from protocol version 12, in the order of plutus 1.73's ParamName
+    var `multiIndexArray-cpu-arguments-c0`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c1`: Long = Long.MaxValue
+    var `multiIndexArray-cpu-arguments-c2`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-intercept`: Long = Long.MaxValue
+    var `multiIndexArray-memory-arguments-slope`: Long = Long.MaxValue
+    var `assetCount-cpu-arguments`: Long = Long.MaxValue
+    var `assetCount-memory-arguments`: Long = Long.MaxValue
+    var `policies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `policies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `policies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `policies-memory-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `keepPolicies-memory-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-cpu-arguments-slope`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-intercept`: Long = Long.MaxValue
+    var `dropPolicies-memory-arguments-slope`: Long = Long.MaxValue
 
     // Not available in Plutus V3, old names kept for compatibility
     def `divideInteger-cpu-arguments-model-arguments-intercept`: Long = Long.MaxValue

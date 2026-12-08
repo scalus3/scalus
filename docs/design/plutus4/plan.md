@@ -123,7 +123,10 @@ follow yet.
     variants;
   - batch 7 builtins, available in V1 to V4 from protocol version 12: `multiIndexArray`, `policies`,
     `assetCount`, `keepPolicies` and `dropPolicies` (CIP-168), with their cost model parameters. The
-    plutus source still calls batch 7 "not yet approved for release";
+    plutus source still calls batch 7 "not yet approved for release". Done, at protocol version 12
+    as plutus 1.73 has it: flat tags 101 to 105, 19 cost model parameters after `scaleValue`, the
+    `BuiltinCostModel` fields a recorded MiMa break. If the hard fork leaves batch 7 out, move it
+    in `Builtins.builtinsIntroducedIn`;
   - the cost models of the Value builtins that 1.71 to 1.73 changed (`insertCoin`, `unionValue`,
     `scaleValue`, `unValueData`): find which protocol versions they apply to;
   - the bounds on the size of a constant's type (32) and on the fields of a `constr` (1024), which
@@ -459,7 +462,6 @@ submit transactions that use it.
 
 Collected from the notes; each blocks the step in brackets.
 
-- Whether batch 7 is approved for protocol version 12 [0c].
 - Which release removes `requiredSigners` [14].
 - Annotation name and form for list encoding [6].
 - The final V4 cost model parameters [9].

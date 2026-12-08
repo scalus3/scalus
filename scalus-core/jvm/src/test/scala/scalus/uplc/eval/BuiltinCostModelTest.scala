@@ -63,6 +63,19 @@ class BuiltinCostModelTest extends AnyFunSuite:
         assert(on(MajorProtocolVersion.vasilPV, Language.PlutusV3) == Set(C, E, G))
     }
 
+    test("PlutusV3Params reads the batch 7 parameters after scaleValue, in Plutus's order") {
+        val params = PlutusV3Params.fromSeq(1L to 369L)
+        assert(params.`scaleValue-memory-arguments-slope` == 350L)
+        assert(params.`multiIndexArray-cpu-arguments-c0` == 351L)
+        assert(params.`multiIndexArray-memory-arguments-slope` == 355L)
+        assert(params.`assetCount-cpu-arguments` == 356L)
+        assert(params.`assetCount-memory-arguments` == 357L)
+        assert(params.`policies-cpu-arguments-intercept` == 358L)
+        assert(params.`keepPolicies-cpu-arguments-intercept` == 362L)
+        assert(params.`dropPolicies-cpu-arguments-intercept` == 366L)
+        assert(params.`dropPolicies-memory-arguments-slope` == 369L)
+    }
+
     test("a model that predates a builtin prices it out rather than inventing a cost") {
         // Was: the missing van Rossem parameters were filled from the Plutus reference model, so a
         // script could use those builtins at a plausible cost. plutus instead pads with maxBound,
@@ -100,7 +113,10 @@ class BuiltinCostModelTest extends AnyFunSuite:
 
     test("PlutusV3Params accepts PV11 350-parameter cost model tail") {
         val params = PlutusV3Params.fromSeq(1L to 350L)
-        assert(params.numberOfParams == 350)
+        // 350 enacted on mainnet, and the 19 of batch 7, priced out when the model lacks them
+        assert(params.numberOfParams == 369)
+        assert(params.`multiIndexArray-cpu-arguments-c0` == Long.MaxValue)
+        assert(params.`dropPolicies-memory-arguments-slope` == Long.MaxValue)
         assert(params.`ripemd_160-memory-arguments` == 297L)
         assert(params.`expModInteger-cpu-arguments-coefficient00` == 298L)
         assert(params.`dropList-cpu-arguments-intercept` == 303L)

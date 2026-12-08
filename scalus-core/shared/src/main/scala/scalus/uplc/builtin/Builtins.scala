@@ -1468,3 +1468,49 @@ private[builtin] abstract class AbstractBuiltins(using ps: PlatformSpecific):
       */
     def scaleValue(scalar: BigInt, value: BuiltinValue): BuiltinValue =
         scalus.uplc.eval.BuiltinValueOps.scaleValue(scalar, value)
+
+    // ============================================================================
+    // Batch 7 (CIP-168), from protocol version 12
+    // ============================================================================
+
+    /** The elements of an array at the given indices, in the order of the indices.
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if an index is out of bounds, or there are more than 1024 indices
+      */
+    def multiIndexArray[A](a: BuiltinArray[A], indices: BuiltinList[BigInt]): BuiltinList[A] = {
+        val is = indices.toList
+        if is.lengthCompare(1024) > 0 then
+            throw new scalus.uplc.eval.BuiltinException(
+              "multiIndexArray: too many indices (maximum is 1024)"
+            )
+        BuiltinList.from(is.map(i => a(i)))
+    }
+
+    /** The currency symbols (policy ids) of a value, in ascending order, the empty one of lovelace
+      * included if present.
+      */
+    def policies(value: BuiltinValue): BuiltinList[ByteString] =
+        BuiltinList.from(scalus.uplc.eval.BuiltinValueOps.policies(value))
+
+    /** The number of assets of a value: its (currency symbol, token name) entries. */
+    def assetCount(value: BuiltinValue): BigInt =
+        scalus.uplc.eval.BuiltinValueOps.assetCount(value)
+
+    /** The value restricted to the given currency symbols. Ids the value does not have, including
+      * any longer than 32 bytes, are ignored.
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if there are more than 256 ids, repeated ones included
+      */
+    def keepPolicies(ids: BuiltinList[ByteString], value: BuiltinValue): BuiltinValue =
+        scalus.uplc.eval.BuiltinValueOps.keepPolicies(ids.toList, value)
+
+    /** The value without the given currency symbols. Ids the value does not have, including any
+      * longer than 32 bytes, are ignored.
+      *
+      * @throws scalus.uplc.eval.BuiltinException
+      *   if there are more than 256 ids, repeated ones included
+      */
+    def dropPolicies(ids: BuiltinList[ByteString], value: BuiltinValue): BuiltinValue =
+        scalus.uplc.eval.BuiltinValueOps.dropPolicies(ids.toList, value)

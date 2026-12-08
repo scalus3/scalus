@@ -569,7 +569,74 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // report writer) whose contract is the on-disk artifact formats, not the Scala API.
         ProblemFilters.exclude[Problem]("scalus.uplc.internal.*"),
         // scalus.utils.scalajs.internal: Scala.js-only conversion helpers, all private[scalus].
-        ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*")
+        ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*"),
+        // Batch 7 builtins (CIP-168, step 0c of docs/design/plutus4/plan.md), a recorded break
+        // listed under Upgrading in CHANGELOG.md. The case class BuiltinCostModel has five more
+        // costing functions, so its constructor, `apply` and `copy` take five more arguments: code
+        // that builds or copies a model by its parameters must be recompiled; reading it from JSON
+        // or protocol parameters is unchanged.
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.this"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.apply"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.copy"),
+        // And the 19 cost model parameters of batch 7 in the trait PlutusParams, which only Scalus's
+        // PlutusV1Params, PlutusV2Params and PlutusV3Params implement.
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c0"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c1"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c2"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.multiIndexArray-memory-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.multiIndexArray-memory-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.assetCount-cpu-arguments"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.assetCount-memory-arguments"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.policies-cpu-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.policies-cpu-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.policies-memory-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.policies-memory-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.keepPolicies-cpu-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.keepPolicies-cpu-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.keepPolicies-memory-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.keepPolicies-memory-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.dropPolicies-cpu-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.dropPolicies-cpu-arguments-slope"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.dropPolicies-memory-arguments-intercept"
+        ),
+        ProblemFilters.exclude[ReversedMissingMethodProblem](
+          "scalus.uplc.PlutusParams.dropPolicies-memory-arguments-slope"
+        )
       ),
 
       // enable when debug compilation of tests

@@ -184,6 +184,66 @@ object BuiltinValueOps:
         BuiltinValue.unsafeFromInner(result)
     }
 
+    // Batch 7 (CIP-168), as Plutus `PlutusCore.Value` (plutus 1.73)
+
+    /** The currency symbols of `value`, in ascending order, the empty one of lovelace included if
+      * present (Plutus `policies`)
+      */
+    def policies(value: BuiltinValue): List[ByteString] = value.inner.keys.toList
+
+    /** The number of (currency symbol, token name) entries of `value` (Plutus `totalSize`, which
+      * `assetCount` returns)
+      */
+    def assetCount(value: BuiltinValue): BigInt = BigInt(totalSize(value))
+
+    /** The most policy ids `keepPolicies` and `dropPolicies` take (Plutus `policyFilterMaxIds`).
+      * Every element counts, repeated ids and ids longer than [[maxKeyLen]] included.
+      */
+    val policyFilterMaxIds: Int = 256
+
+    private def requirePolicyIds(name: String, ids: List[ByteString]): Unit =
+        if ids.lengthCompare(policyFilterMaxIds) > 0 then
+            throw new BuiltinException(
+              s"$name: maximum number of policy ids ($policyFilterMaxIds) exceeded"
+            )
+
+    /** `value` restricted to the currency symbols `ids`. Ids `value` does not have, including any
+      * longer than [[maxKeyLen]], are ignored (Plutus `keepPolicies`).
+      *
+      * @throws BuiltinException
+      *   if `ids` has more than [[policyFilterMaxIds]] elements
+      */
+    def keepPolicies(ids: List[ByteString], value: BuiltinValue): BuiltinValue = {
+        requirePolicyIds("keepPolicies", ids)
+        val keep = ids.toSet
+        BuiltinValue.unsafeFromInner(value.inner.filter((currency, _) => keep(currency)))
+    }
+
+    /** `value` without the currency symbols `ids`. Ids `value` does not have, including any longer
+      * than [[maxKeyLen]], are ignored (Plutus `dropPolicies`).
+      *
+      * @throws BuiltinException
+      *   if `ids` has more than [[policyFilterMaxIds]] elements
+      */
+    def dropPolicies(ids: List[ByteString], value: BuiltinValue): BuiltinValue = {
+        requirePolicyIds("dropPolicies", ids)
+        BuiltinValue.unsafeFromInner(value.inner -- ids)
+    }
+
+    /** Plutus `ValueOuterSize`, the size by which `policies` is costed: the number of currency
+      * symbols
+      */
+    def valueOuterSize(value: BuiltinValue): CostingInteger =
+        CostingInteger(outerSize(value).toLong)
+
+    /** Plutus `ValueOuterDepth`, the size by which `keepPolicies` and `dropPolicies` are costed:
+      * `log2(outer size) + 1`, or 1 for an empty value
+      */
+    def valueOuterDepth(value: BuiltinValue): CostingInteger = {
+        val outer = outerSize(value)
+        CostingInteger(if outer > 0 then (32 - Integer.numberOfLeadingZeros(outer)).toLong else 1L)
+    }
+
     /** Convert BuiltinValue to Data representation.
       *
       * Data encoding: Map ByteString (Map ByteString Integer)

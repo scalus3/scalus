@@ -197,6 +197,43 @@ case class BuiltinCostModel(
       TwoArguments.LinearInY(
         OneVariableLinearFunction(CostingInteger(12L), CostingInteger(21L))
       )
+    ),
+    // Batch 7 (CIP-168): the reference model of plutus 1.73
+    multiIndexArray: DefaultCostingFun[TwoArguments] = DefaultCostingFun(
+      TwoArguments.QuadraticInY(
+        OneVariableQuadraticFunction(
+          CostingInteger(326163L),
+          CostingInteger(12304L),
+          CostingInteger(2L)
+        )
+      ),
+      TwoArguments.LinearInY(OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L)))
+    ),
+    policies: DefaultCostingFun[OneArgument] = DefaultCostingFun(
+      OneArgument.LinearInX(
+        OneVariableLinearFunction(CostingInteger(930912L), CostingInteger(13220L))
+      ),
+      OneArgument.LinearInX(OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L)))
+    ),
+    assetCount: DefaultCostingFun[OneArgument] = DefaultCostingFun(
+      OneArgument.ConstantCost(CostingInteger(129043L)),
+      OneArgument.ConstantCost(CostingInteger(10L))
+    ),
+    keepPolicies: DefaultCostingFun[TwoArguments] = DefaultCostingFun(
+      TwoArguments.MultipliedSizes(
+        OneVariableLinearFunction(CostingInteger(335279L), CostingInteger(57077L))
+      ),
+      TwoArguments.MultipliedSizes(
+        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(32L))
+      )
+    ),
+    dropPolicies: DefaultCostingFun[TwoArguments] = DefaultCostingFun(
+      TwoArguments.MultipliedSizes(
+        OneVariableLinearFunction(CostingInteger(345402L), CostingInteger(57932L))
+      ),
+      TwoArguments.MultipliedSizes(
+        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(36L))
+      )
     )
 ) {
 
@@ -373,7 +410,13 @@ object BuiltinCostModel {
             "valueContains" -> writeJs(model.valueContains),
             "valueData" -> writeJs(model.valueData),
             "unValueData" -> writeJs(model.unValueData),
-            "scaleValue" -> writeJs(model.scaleValue)
+            "scaleValue" -> writeJs(model.scaleValue),
+            // Batch 7 (CIP-168)
+            "multiIndexArray" -> writeJs(model.multiIndexArray),
+            "policies" -> writeJs(model.policies),
+            "assetCount" -> writeJs(model.assetCount),
+            "keepPolicies" -> writeJs(model.keepPolicies),
+            "dropPolicies" -> writeJs(model.dropPolicies)
           ),
       json =>
           BuiltinCostModel(
@@ -701,6 +744,72 @@ object BuiltinCostModel {
                       ),
                       TwoArguments.LinearInY(
                         OneVariableLinearFunction(CostingInteger(12L), CostingInteger(21L))
+                      )
+                    )
+            ,
+            // Batch 7 (CIP-168): plutus 1.73's reference costs where the JSON has none
+            multiIndexArray =
+                if json.obj.keySet.contains("multiIndexArray") then
+                    read[DefaultCostingFun[TwoArguments]](json("multiIndexArray"))
+                else
+                    DefaultCostingFun(
+                      TwoArguments.QuadraticInY(
+                        OneVariableQuadraticFunction(
+                          CostingInteger(326163L),
+                          CostingInteger(12304L),
+                          CostingInteger(2L)
+                        )
+                      ),
+                      TwoArguments.LinearInY(
+                        OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L))
+                      )
+                    )
+            ,
+            policies =
+                if json.obj.keySet.contains("policies") then
+                    read[DefaultCostingFun[OneArgument]](json("policies"))
+                else
+                    DefaultCostingFun(
+                      OneArgument.LinearInX(
+                        OneVariableLinearFunction(CostingInteger(930912L), CostingInteger(13220L))
+                      ),
+                      OneArgument.LinearInX(
+                        OneVariableLinearFunction(CostingInteger(4L), CostingInteger(3L))
+                      )
+                    )
+            ,
+            assetCount =
+                if json.obj.keySet.contains("assetCount") then
+                    read[DefaultCostingFun[OneArgument]](json("assetCount"))
+                else
+                    DefaultCostingFun(
+                      OneArgument.ConstantCost(CostingInteger(129043L)),
+                      OneArgument.ConstantCost(CostingInteger(10L))
+                    )
+            ,
+            keepPolicies =
+                if json.obj.keySet.contains("keepPolicies") then
+                    read[DefaultCostingFun[TwoArguments]](json("keepPolicies"))
+                else
+                    DefaultCostingFun(
+                      TwoArguments.MultipliedSizes(
+                        OneVariableLinearFunction(CostingInteger(335279L), CostingInteger(57077L))
+                      ),
+                      TwoArguments.MultipliedSizes(
+                        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(32L))
+                      )
+                    )
+            ,
+            dropPolicies =
+                if json.obj.keySet.contains("dropPolicies") then
+                    read[DefaultCostingFun[TwoArguments]](json("dropPolicies"))
+                else
+                    DefaultCostingFun(
+                      TwoArguments.MultipliedSizes(
+                        OneVariableLinearFunction(CostingInteger(345402L), CostingInteger(57932L))
+                      ),
+                      TwoArguments.MultipliedSizes(
+                        OneVariableLinearFunction(CostingInteger(32L), CostingInteger(36L))
                       )
                     )
           )
@@ -1819,6 +1928,68 @@ object BuiltinCostModel {
               OneVariableLinearFunction(
                 intercept = params.`scaleValue-memory-arguments-intercept`,
                 slope = params.`scaleValue-memory-arguments-slope`
+              )
+            )
+          ),
+          // Batch 7 (CIP-168)
+          multiIndexArray = DefaultCostingFun(
+            cpu = TwoArguments.QuadraticInY(
+              OneVariableQuadraticFunction(
+                c0 = params.`multiIndexArray-cpu-arguments-c0`,
+                c1 = params.`multiIndexArray-cpu-arguments-c1`,
+                c2 = params.`multiIndexArray-cpu-arguments-c2`
+              )
+            ),
+            memory = TwoArguments.LinearInY(
+              OneVariableLinearFunction(
+                intercept = params.`multiIndexArray-memory-arguments-intercept`,
+                slope = params.`multiIndexArray-memory-arguments-slope`
+              )
+            )
+          ),
+          policies = DefaultCostingFun(
+            cpu = OneArgument.LinearInX(
+              OneVariableLinearFunction(
+                intercept = params.`policies-cpu-arguments-intercept`,
+                slope = params.`policies-cpu-arguments-slope`
+              )
+            ),
+            memory = OneArgument.LinearInX(
+              OneVariableLinearFunction(
+                intercept = params.`policies-memory-arguments-intercept`,
+                slope = params.`policies-memory-arguments-slope`
+              )
+            )
+          ),
+          assetCount = DefaultCostingFun(
+            cpu = OneArgument.ConstantCost(params.`assetCount-cpu-arguments`),
+            memory = OneArgument.ConstantCost(params.`assetCount-memory-arguments`)
+          ),
+          keepPolicies = DefaultCostingFun(
+            cpu = TwoArguments.MultipliedSizes(
+              OneVariableLinearFunction(
+                intercept = params.`keepPolicies-cpu-arguments-intercept`,
+                slope = params.`keepPolicies-cpu-arguments-slope`
+              )
+            ),
+            memory = TwoArguments.MultipliedSizes(
+              OneVariableLinearFunction(
+                intercept = params.`keepPolicies-memory-arguments-intercept`,
+                slope = params.`keepPolicies-memory-arguments-slope`
+              )
+            )
+          ),
+          dropPolicies = DefaultCostingFun(
+            cpu = TwoArguments.MultipliedSizes(
+              OneVariableLinearFunction(
+                intercept = params.`dropPolicies-cpu-arguments-intercept`,
+                slope = params.`dropPolicies-cpu-arguments-slope`
+              )
+            ),
+            memory = TwoArguments.MultipliedSizes(
+              OneVariableLinearFunction(
+                intercept = params.`dropPolicies-memory-arguments-intercept`,
+                slope = params.`dropPolicies-memory-arguments-slope`
               )
             )
           )

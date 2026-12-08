@@ -349,4 +349,37 @@ object BuiltinImpls {
                 case _ => throw new DeserializationError(IndexArray, toCekValue(a))
         }
     }
+
+    def multiIndexArray(
+        l: Logger,
+        b: BudgetSpender,
+        p: MachineParams,
+        a: UplcValue,
+        is: UplcValue
+    ): UplcValue = {
+        cost2(b, MultiIndexArray, p.builtinCostModel.multiIndexArray, a, is)
+        run(MultiIndexArray) {
+            a match
+                case Constant.Array(tpe, arr) =>
+                    val indices = asList(is).map {
+                        case Constant.Integer(i) => i
+                        case _ =>
+                            throw new KnownTypeUnliftingError(DefaultUni.Integer, toCekValue(is))
+                    }
+                    // as Plutus, index by index: the count first, then the bounds
+                    val elements = indices.zipWithIndex.map { (idx, n) =>
+                        if n >= 1024 then
+                            throw new BuiltinException(
+                              "multiIndexArray: too many indices (maximum is 1024)"
+                            )
+                        if idx < 0 || idx >= arr.length then
+                            throw new BuiltinException(
+                              s"multiIndexArray: index $idx out of bounds for array of length ${arr.length}"
+                            )
+                        arr(idx.toInt)
+                    }
+                    Constant.List(tpe, elements)
+                case _ => throw new DeserializationError(MultiIndexArray, toCekValue(a))
+        }
+    }
 }

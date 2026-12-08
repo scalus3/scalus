@@ -75,8 +75,16 @@ class MachineParamsCostModelTest extends AnyFunSuite {
             assert(params.`scaleValue-cpu-arguments-slope` == 329L)
             assert(params.`scaleValue-memory-arguments-intercept` == 330L)
             assert(params.`scaleValue-memory-arguments-slope` == 331L)
-        assert(PlutusV1Params.toSeq(v1) == costs)
-        assert(PlutusV2Params.toSeq(v2) == costs)
+        // the 19 parameters of batch 7 are not in a 332-entry model: priced out
+        val pricedOut = Vector.fill(19)(Long.MaxValue)
+        assert(PlutusV1Params.toSeq(v1) == costs ++ pricedOut)
+        assert(PlutusV2Params.toSeq(v2) == costs ++ pricedOut)
+        // a model of 351 entries gives them, after scaleValue
+        val withBatch7 = (0 until 351).map(_.toLong)
+        for params <- Seq(PlutusV1Params.fromSeq(withBatch7), PlutusV2Params.fromSeq(withBatch7))
+        do
+            assert(params.`multiIndexArray-cpu-arguments-c0` == 332L)
+            assert(params.`dropPolicies-memory-arguments-slope` == 350L)
     }
 
     test("a parameter the supplied model does not reach is priced beyond any budget") {
@@ -106,7 +114,12 @@ class MachineParamsCostModelTest extends AnyFunSuite {
         // The other half of the same rule: extra entries are ignored, not rejected. A node running
         // older software must keep working against a newer chain.
         for language <- languages do
-            val costs = protocolParams.costModels.models(language.ordinal)
+            // a model of every parameter this Scalus knows: those enacted, and those of batch 7
+            val known = language match
+                case Language.PlutusV1 => PlutusV1Params.numberOfParams
+                case Language.PlutusV2 => PlutusV2Params.numberOfParams
+                case _                 => PlutusV3Params.numberOfParams
+            val costs = protocolParams.costModels.models(language.ordinal).padTo(known, 5L)
             val future = costs ++ Vector.fill(20)(7L)
             assert(load(language, future) == load(language, costs))
     }
@@ -122,16 +135,20 @@ class MachineParamsCostModelTest extends AnyFunSuite {
     }
 
     test("the parameter count comes from the class, not from a table") {
-        assert(PlutusV1Params.numberOfParams == 332)
-        assert(PlutusV2Params.numberOfParams == 332)
-        assert(PlutusV3Params.numberOfParams == 350)
+        // what mainnet enacted, and the 19 parameters of batch 7, not yet enacted
+        assert(PlutusV1Params.numberOfParams == 332 + 19)
+        assert(PlutusV2Params.numberOfParams == 332 + 19)
+        assert(PlutusV3Params.numberOfParams == 350 + 19)
         for language <- languages do
             val enacted = protocolParams.costModels.models(language.ordinal).length
             val known = language match
                 case Language.PlutusV1 => PlutusV1Params.numberOfParams
                 case Language.PlutusV2 => PlutusV2Params.numberOfParams
                 case _                 => PlutusV3Params.numberOfParams
-            assert(enacted == known, s"$language: mainnet enacted $enacted, we know $known")
+            assert(
+              enacted + 19 == known,
+              s"$language: mainnet enacted $enacted, we know $known with the 19 of batch 7"
+            )
     }
 
     test("each semantics variant's machine costs are one step cost repeated") {
