@@ -551,6 +551,21 @@ class TransactionBuilderTest extends AnyFunSuite, ScalaCheckPropertyChecks {
         assert(context.redeemers.nonEmpty)
     }
 
+    test("an attached V4 script goes to the V4 scripts of the witness set") {
+        val v4 = Script.PlutusV4(script1.script)
+        val witness = ThreeArgumentPlutusScriptWitness.attached(
+          script = v4,
+          redeemer = Data.List(PList.Nil),
+          datum = DatumInlined
+        )
+        val steps = List(Spend(withScriptAddr(v4.scriptHash, script1Utxo), witness))
+        val result = TransactionBuilder.build(Mainnet, steps)
+        assert(result.isRight, s"Expected Right but got $result")
+        val witnessSet = result.toOption.get.transaction.witnessSet
+        assert(witnessSet.plutusV4Scripts.toMap == Map(v4.scriptHash -> v4))
+        assert(witnessSet.plutusV1Scripts.toMap.isEmpty)
+    }
+
     // =======================================================================
     // Group: "Pay"
     // =======================================================================

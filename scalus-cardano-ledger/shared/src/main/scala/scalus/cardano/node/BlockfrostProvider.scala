@@ -1225,6 +1225,7 @@ object BlockfrostProvider {
             case "plutusV1" => Script.PlutusV1(bytes)
             case "plutusV2" => Script.PlutusV2(bytes)
             case "plutusV3" => Script.PlutusV3(bytes)
+            case "plutusV4" => Script.PlutusV4(bytes)
             case other =>
                 throw RuntimeException(s"Unsupported Blockfrost script type: $other")
         val direct = mk(cbor)

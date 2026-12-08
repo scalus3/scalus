@@ -642,6 +642,20 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         ),
         ProblemFilters.exclude[ReversedMissingMethodProblem](
           "scalus.uplc.PlutusParams.dropPolicies-memory-arguments-slope"
+        ),
+        // The V4 scripts of auxiliary data (key 5, protocol version 12): `AlonzoFormat` gains
+        // `plutusV4Scripts`. An enum case cannot keep its old constructor, `apply` and `copy`, so
+        // code compiled against 1.5 that builds or copies one must be recompiled; reading its
+        // fields and matching on it are unchanged (docs/design/plutus4/01-ledger-model.md, "MiMa
+        // in the Dijkstra release").
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.this"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.apply"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.copy"
         )
       ),
 

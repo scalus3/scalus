@@ -273,10 +273,10 @@ object StepError {
             s"Deferred step resolution failed: ${cause.getMessage}"
     }
 
-    /** A step referenced a Plutus script whose language version the builder cannot yet attach to
-      * the witness set. Currently emitted only for `Language.PlutusV4` (Dijkstra), which needs the
-      * upcoming `plutusV4Scripts` witness-set field; the error gives callers a typed signal instead
-      * of a raw exception escaping the step processor.
+    /** A step referenced a Plutus script whose language version the builder could not attach to the
+      * witness set. It was emitted only for `Language.PlutusV4`, before the witness set had
+      * `plutusV4Scripts`; the builder now attaches scripts of every version and no longer emits it.
+      * Kept for binary compatibility.
       */
     case class UnsupportedPlutusVersion(language: Language, step: TransactionBuilderStep)
         extends StepError {

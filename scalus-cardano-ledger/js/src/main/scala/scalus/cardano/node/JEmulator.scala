@@ -232,12 +232,7 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
                       s"Debug script for hash $hashHex was provided but no matching Plutus script was found in the transaction."
                     )
                 languageOpt.map { language =>
-                    val plutusScript: PlutusScript = language match
-                        case Language.PlutusV1 => Script.PlutusV1(doubleCbor)
-                        case Language.PlutusV2 => Script.PlutusV2(doubleCbor)
-                        case Language.PlutusV3 => Script.PlutusV3(doubleCbor)
-                        case _                 => Script.PlutusV3(doubleCbor)
-                    hash -> DebugScript(plutusScript)
+                    hash -> DebugScript(JEmulator.debugScript(language, doubleCbor))
                 }
         }.toMap
 
@@ -1654,6 +1649,14 @@ trait JsUtxoFilter extends js.Object {
 }
 
 object JEmulator {
+
+    /** The debug script of a release script of `language`: a script of the same language */
+    private[node] def debugScript(language: Language, doubleCbor: ByteString): PlutusScript =
+        language match
+            case Language.PlutusV1 => Script.PlutusV1(doubleCbor)
+            case Language.PlutusV2 => Script.PlutusV2(doubleCbor)
+            case Language.PlutusV3 => Script.PlutusV3(doubleCbor)
+            case Language.PlutusV4 => Script.PlutusV4(doubleCbor)
 
     /** Every field name [[JsUtxoFilter]] declares - the whitelist `toQuery` rejects a filter
       * against. Keep it in step with the trait: a field added there and forgotten here would be

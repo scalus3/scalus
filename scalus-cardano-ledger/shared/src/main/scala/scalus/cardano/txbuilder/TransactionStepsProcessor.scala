@@ -1238,11 +1238,15 @@ private class TransactionStepsProcessor(private var _ctx: Context) {
                               )
                         )
                         Ok
-                    // PlutusV4 (Dijkstra) needs a `plutusV4Scripts` witness-set field that
-                    // tracks the upcoming CDDL update; that ships with the on-chain tx
-                    // wire-format work, not in this Script ADT-only PR.
-                    case _: Script.PlutusV4 =>
-                        Left(StepError.UnsupportedPlutusVersion(Language.PlutusV4, step))
+                    case v4: Script.PlutusV4 =>
+                        modify0(
+                          unsafeCtxWitnessL
+                              .refocus(_.plutusV4Scripts)
+                              .modify(s =>
+                                  TaggedSortedStrictMap(s.toSortedMap.updated(v4.scriptHash, v4))
+                              )
+                        )
+                        Ok
                 }
             // Script should already be attached, see [[assertAttachedScriptExists]]
             case ScriptSource.PlutusScriptAttached => Ok

@@ -136,6 +136,11 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
     test(s"AuxiliaryData should serialize and deserialize correctly"):
         testSerializationRoundTrip[AuxiliaryData]
 
+    test("AuxiliaryData with V4 scripts should serialize and deserialize at protocol version 12"):
+        given ProtocolVersion = ProtocolVersion.dijkstraPV
+        given Arbitrary[AuxiliaryData] = Arbitrary(genDijkstraAuxiliaryData)
+        testSerializationRoundTrip[AuxiliaryData]
+
     test(s"VKeyWitness should serialize and deserialize correctly"):
         testSerializationRoundTrip[VKeyWitness]
 
@@ -152,6 +157,13 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
         testSerializationRoundTrip[Redeemers]
 
     test(s"TransactionWitnessSet should serialize and deserialize correctly"):
+        testSerializationRoundTrip[TransactionWitnessSet]
+
+    test(
+      "TransactionWitnessSet with V4 scripts should serialize and deserialize at protocol version 12"
+    ):
+        given ProtocolVersion = ProtocolVersion.dijkstraPV
+        given Arbitrary[TransactionWitnessSet] = Arbitrary(genDijkstraWitnessSet)
         testSerializationRoundTrip[TransactionWitnessSet]
 //        val a = Arbitrary.arbitrary[TransactionWitnessSet].sample.get
 //        val a = TransactionWitnessSet(

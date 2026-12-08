@@ -45,6 +45,13 @@ class BlockfrostScriptRefTest extends AnyFunSuite {
         )
     }
 
+    test("buildPlutusScript builds a V4 script from Blockfrost's plutusV4 type") {
+        val expectedV4 = Script.PlutusV4(singleCbor)
+        val script =
+            BlockfrostProvider.buildPlutusScript("plutusV4", expectedV4.scriptHash, singleCbor)
+        assert(script == expectedV4)
+    }
+
     test("buildPlutusScript rejects unknown script types") {
         assertThrows[RuntimeException](
           BlockfrostProvider.buildPlutusScript("plutusV9", expectedV2.scriptHash, singleCbor)

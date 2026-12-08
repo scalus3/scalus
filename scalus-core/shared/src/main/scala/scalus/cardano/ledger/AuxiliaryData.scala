@@ -171,13 +171,16 @@ enum AuxiliaryData:
         nativeScripts: IndexedSeq[Timelock]
     )
 
-    /** Alonzo-era and later metadata format with optional components */
+    /** Alonzo-era and later metadata format with optional components. The V4 scripts come from
+      * protocol version 12.
+      */
     case AlonzoFormat(
         metadata: Option[Map[Word64, Metadatum]] = None,
         nativeScripts: IndexedSeq[Timelock] = IndexedSeq.empty,
         plutusV1Scripts: IndexedSeq[ByteString] = IndexedSeq.empty,
         plutusV2Scripts: IndexedSeq[ByteString] = IndexedSeq.empty,
-        plutusV3Scripts: IndexedSeq[ByteString] = IndexedSeq.empty
+        plutusV3Scripts: IndexedSeq[ByteString] = IndexedSeq.empty,
+        plutusV4Scripts: IndexedSeq[ByteString] = IndexedSeq.empty
     )
 
     def getMetadata: Map[Word64, Metadatum] = this match
@@ -205,13 +208,17 @@ enum AuxiliaryData:
         case _: AuxiliaryData.MetadataWithScripts => IndexedSeq.empty
         case data: AuxiliaryData.AlonzoFormat     => data.plutusV3Scripts
 
+    def getPlutusV4Scripts: IndexedSeq[ByteString] = this match
+        case _: AuxiliaryData.Metadata            => IndexedSeq.empty
+        case _: AuxiliaryData.MetadataWithScripts => IndexedSeq.empty
+        case data: AuxiliaryData.AlonzoFormat     => data.plutusV4Scripts
+
     def getPlutusScripts: IndexedSeq[ByteString] =
-        (getPlutusV1Scripts.view ++ getPlutusV2Scripts.view ++ getPlutusV3Scripts.view).toIndexedSeq
+        (getPlutusV1Scripts.view ++ getPlutusV2Scripts.view ++ getPlutusV3Scripts.view ++
+            getPlutusV4Scripts.view).toIndexedSeq
 
     def getAllScripts: IndexedSeq[Timelock | ByteString] =
-        (
-          getNativeScripts.view ++ getPlutusV1Scripts.view ++ getPlutusV2Scripts.view ++ getPlutusV3Scripts.view
-        ).toIndexedSeq
+        (getNativeScripts.view ++ getPlutusScripts.view).toIndexedSeq
 
 object AuxiliaryData:
     /** CBOR encoder for AuxiliaryData */
@@ -236,7 +243,8 @@ object AuxiliaryData:
                   nativeScripts,
                   plutusV1Scripts,
                   plutusV2Scripts,
-                  plutusV3Scripts
+                  plutusV3Scripts,
+                  plutusV4Scripts
                 ) =>
                 // Calculate map size
                 var mapSize = 0
@@ -245,6 +253,7 @@ object AuxiliaryData:
                 if plutusV1Scripts.nonEmpty then mapSize += 1
                 if plutusV2Scripts.nonEmpty then mapSize += 1
                 if plutusV3Scripts.nonEmpty then mapSize += 1
+                if plutusV4Scripts.nonEmpty then mapSize += 1
 
                 // Write the tag 259 first
                 w.writeTag(Tag.Other(259))
@@ -278,51 +287,74 @@ object AuxiliaryData:
                     w.writeInt(4)
                     w.writeIndexedSeq(plutusV3Scripts)
 
+                // Plutus V4 scripts (key 5)
+                if plutusV4Scripts.nonEmpty then
+                    w.writeInt(5)
+                    w.writeIndexedSeq(plutusV4Scripts)
+
                 w
 
-    /** CBOR decoder for AuxiliaryData */
-    given Decoder[AuxiliaryData] with
-        def read(r: Reader): AuxiliaryData =
+    /** CBOR decoder for AuxiliaryData, as the ledger decodes it at the protocol version
+      * (`AlonzoTxAuxDataRaw` in Alonzo/TxAuxData.hs). The map of the Alonzo format may have a
+      * definite or an indefinite length; a repeated key and an unknown key fail, and so does the
+      * key of a Plutus version that the protocol version does not have: key 5, the V4 scripts,
+      * comes with protocol version 12.
+      */
+    given decoder(using pv: ProtocolVersion = ProtocolVersion.conwayPV): Decoder[AuxiliaryData] =
+        Decoder { r =>
             import io.bullet.borer.DataItem as DI
+
+            /** Reads the scripts of `language`, which the protocol version must have */
+            def plutusScripts(language: Language): IndexedSeq[ByteString] = {
+                if pv.toMajor < language.introducedInVersion then
+                    r.validationFailure(
+                      s"$language is not supported until protocol version " +
+                          s"${language.introducedInVersion.version}"
+                    )
+                r.read[IndexedSeq[ByteString]]()
+            }
 
             r.dataItem() match
                 case DI.Tag if r.tryReadTag(Tag.Other(259)) =>
                     // Alonzo format with tag
                     // We've already consumed the tag, now read the map
-                    val size = r.readMapHeader()
                     var metadata: Option[Map[Word64, Metadatum]] =
                         None
                     var nativeScripts = IndexedSeq.empty[Timelock]
                     var plutusV1Scripts = IndexedSeq.empty[ByteString]
                     var plutusV2Scripts = IndexedSeq.empty[ByteString]
                     var plutusV3Scripts = IndexedSeq.empty[ByteString]
+                    var plutusV4Scripts = IndexedSeq.empty[ByteString]
 
-                    for _ <- 0L until size do
-                        val key = r.readInt()
-                        key match
-                            case 0 => // Metadata
-                                metadata = Some(r.read[scalus.cardano.ledger.Metadata]())
-
-                            case 1 => // Native scripts
-                                nativeScripts = r.read[IndexedSeq[Timelock]]()
-
-                            case 2 => // Plutus V1 scripts
-                                plutusV1Scripts = r.read[IndexedSeq[ByteString]]()
-
-                            case 3 => // Plutus V2 scripts
-                                plutusV2Scripts = r.read[IndexedSeq[ByteString]]()
-
-                            case 4 => // Plutus V3 scripts
-                                plutusV3Scripts = r.read[IndexedSeq[ByteString]]()
-
-                            case _ => r.skipDataItem() // Skip unknown fields
+                    LedgerMap.readFields(r, "AuxiliaryData") {
+                        case 0 =>
+                            metadata = Some(r.read[scalus.cardano.ledger.Metadata]())
+                            true
+                        case 1 =>
+                            nativeScripts = r.read[IndexedSeq[Timelock]]()
+                            true
+                        case 2 =>
+                            plutusV1Scripts = plutusScripts(Language.PlutusV1)
+                            true
+                        case 3 =>
+                            plutusV2Scripts = plutusScripts(Language.PlutusV2)
+                            true
+                        case 4 =>
+                            plutusV3Scripts = plutusScripts(Language.PlutusV3)
+                            true
+                        case 5 =>
+                            plutusV4Scripts = plutusScripts(Language.PlutusV4)
+                            true
+                        case _ => false
+                    }
 
                     AuxiliaryData.AlonzoFormat(
                       metadata,
                       nativeScripts,
                       plutusV1Scripts,
                       plutusV2Scripts,
-                      plutusV3Scripts
+                      plutusV3Scripts,
+                      plutusV4Scripts
                     )
 
                 case DI.MapHeader | DI.MapStart =>
@@ -347,3 +379,11 @@ object AuxiliaryData:
                       s"Expected Map, MapStart, Array, or ArrayStart for AuxiliaryData, got ${DataItem
                               .stringify(di)}"
                     )
+        }
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9, so it fails on V4 scripts.
+      */
+    @deprecated("use AuxiliaryData.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_AuxiliaryData extends Decoder[AuxiliaryData]:
+        def read(r: Reader): AuxiliaryData = decoder(using ProtocolVersion.conwayPV).read(r)

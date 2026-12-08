@@ -3,6 +3,7 @@ package rules
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.uplc.builtin.{platform, ByteString}
+import scalus.uplc.{Constant, Program, Term}
 
 class MetadataValidatorTest extends AnyFunSuite, ValidatorRulesTestKit {
     test("MetadataValidator success when both hash and data are absent") {
@@ -379,5 +380,31 @@ class MetadataValidatorTest extends AnyFunSuite, ValidatorRulesTestKit {
 
         val result = MetadataValidator.validate(context, state, transaction)
         assert(result.isRight)
+    }
+
+    test("MetadataValidator checks the V4 scripts of auxiliary data at protocol version 12") {
+        val params = UtxoEnv.default.params.copy(protocolVersion = ProtocolVersion.dijkstraPV)
+        val context = Context(env = UtxoEnv.default.copy(params = params))
+        def validate(v4Script: ByteString) = {
+            val auxiliaryData: AuxiliaryData =
+                AuxiliaryData.AlonzoFormat(plutusV4Scripts = IndexedSeq(v4Script))
+            val auxiliaryDataHash = AuxiliaryDataHash.fromByteString(
+              platform.blake2b_256(ByteString.unsafeFromArray(KeepRaw(auxiliaryData).raw))
+            )
+            val transaction = Transaction(
+              TransactionBody(
+                inputs = TaggedSortedSet.empty,
+                outputs = IndexedSeq.empty,
+                fee = Coin.zero,
+                auxiliaryDataHash = Some(auxiliaryDataHash)
+              ),
+              TransactionWitnessSet.empty,
+              auxiliaryData
+            )
+            MetadataValidator.validate(context, State(), transaction)
+        }
+        val wellFormed = Script.PlutusV4(Program.plutusV3(Term.Const(Constant.Unit))).script
+        assert(validate(wellFormed).isRight)
+        assert(validate(ByteString.fromHex("00")).isLeft)
     }
 }
