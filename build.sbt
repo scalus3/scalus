@@ -575,9 +575,15 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // costing functions, so its constructor, `apply` and `copy` take five more arguments: code
         // that builds or copies a model by its parameters must be recompiled; reading it from JSON
         // or protocol parameters is unchanged.
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.this"),
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.apply"),
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.uplc.eval.BuiltinCostModel.copy"),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.uplc.eval.BuiltinCostModel.this"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.uplc.eval.BuiltinCostModel.apply"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.uplc.eval.BuiltinCostModel.copy"
+        ),
         // And the 19 cost model parameters of batch 7 in the trait PlutusParams, which only Scalus's
         // PlutusV1Params, PlutusV2Params and PlutusV3Params implement.
         ProblemFilters.exclude[ReversedMissingMethodProblem](
