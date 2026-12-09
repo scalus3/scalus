@@ -94,6 +94,19 @@ class Batch7BuiltinsTest extends AnyFunSuite {
         )
     }
 
+    test("multiIndexArray takes 1024 indices, and counts them before it reads them") {
+        val array = BuiltinArray(BigInt(10), BigInt(20), BigInt(30))
+        assert(
+          Builtins.multiIndexArray(array, BuiltinList.from(List.fill(1024)(BigInt(1)))).toList ==
+              List.fill(1024)(BigInt(20))
+        )
+        // Plutus reads the first index before it counts the 1025th, and fails on its bounds: the
+        // call fails all the same, at the same cost, only on another message
+        val tooMany = BuiltinList.from(BigInt(3) :: List.fill(1024)(BigInt(0)))
+        val e = intercept[BuiltinException](Builtins.multiIndexArray(array, tooMany))
+        assert(e.getMessage.contains("too many indices"))
+    }
+
     test("keepPolicies and dropPolicies ignore ids the value does not have, and repeated ones") {
         val longId = ByteString.unsafeFromArray(new Array[Byte](33))
         val ids = BuiltinList(policyB, policyA, policyB, ByteString.fromHex("dd"), longId)

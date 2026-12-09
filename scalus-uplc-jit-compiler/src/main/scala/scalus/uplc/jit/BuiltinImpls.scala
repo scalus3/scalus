@@ -4,6 +4,7 @@ import scalus.cardano.ledger.ExUnits
 import scalus.cardano.onchain.plutus.prelude.List as PList
 import scalus.uplc.DefaultFun.*
 import scalus.uplc.builtin.{Builtins, Data}
+import scalus.uplc.builtin.internal.ArrayOps
 import scalus.uplc.eval.*
 import scalus.uplc.jit.JitRuntime.toCekValue
 import scalus.uplc.{Constant, DefaultFun, DefaultUni, Term}
@@ -362,34 +363,14 @@ object BuiltinImpls {
             a match
                 case Constant.Array(tpe, arr) =>
                     // a `list integer`, by its type: a list of another type fails, empty or not
-                    val indices = is match
-                        case Constant.List(DefaultUni.Integer, elements) =>
-                            elements.map {
-                                case Constant.Integer(i) => i
-                                case _ =>
-                                    throw new KnownTypeUnliftingError(
-                                      DefaultUni.List(DefaultUni.Integer),
-                                      toCekValue(is)
-                                    )
-                            }
+                    is match
+                        case Constant.List(DefaultUni.Integer, indices) =>
+                            Constant.List(tpe, ArrayOps.multiIndexArray(arr, indices))
                         case _ =>
                             throw new KnownTypeUnliftingError(
                               DefaultUni.List(DefaultUni.Integer),
                               toCekValue(is)
                             )
-                    // as Plutus, index by index: the count first, then the bounds
-                    val elements = indices.zipWithIndex.map { (idx, n) =>
-                        if n >= 1024 then
-                            throw new BuiltinException(
-                              "multiIndexArray: too many indices (maximum is 1024)"
-                            )
-                        if idx < 0 || idx >= arr.length then
-                            throw new BuiltinException(
-                              s"multiIndexArray: index $idx out of bounds for array of length ${arr.length}"
-                            )
-                        arr(idx.toInt)
-                    }
-                    Constant.List(tpe, elements)
                 case _ => throw new DeserializationError(MultiIndexArray, toCekValue(a))
         }
     }

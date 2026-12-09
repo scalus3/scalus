@@ -1478,22 +1478,8 @@ private[builtin] abstract class AbstractBuiltins(using ps: PlatformSpecific):
       * @throws scalus.uplc.eval.BuiltinException
       *   if an index is out of bounds, or there are more than 1024 indices
       */
-    def multiIndexArray[A](a: BuiltinArray[A], indices: BuiltinList[BigInt]): BuiltinList[A] = {
-        val length = a.length
-        // as Plutus, index by index: the count first, then the bounds, checked on the BigInt
-        val elements = indices.toList.zipWithIndex.map { (i, n) =>
-            if n >= 1024 then
-                throw new scalus.uplc.eval.BuiltinException(
-                  "multiIndexArray: too many indices (maximum is 1024)"
-                )
-            if i < 0 || i >= length then
-                throw new scalus.uplc.eval.BuiltinException(
-                  s"multiIndexArray: index $i out of bounds for array of length $length"
-                )
-            a(i)
-        }
-        BuiltinList.from(elements)
-    }
+    def multiIndexArray[A](a: BuiltinArray[A], indices: BuiltinList[BigInt]): BuiltinList[A] =
+        scalus.uplc.builtin.internal.ArrayOps.multiIndexArray(a, indices)
 
     /** The currency symbols (policy ids) of a value, in ascending order, the empty one of lovelace
       * included if present.
