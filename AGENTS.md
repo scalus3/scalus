@@ -249,8 +249,10 @@ The ledger decodes some types differently at different protocol versions
 
 - A type whose decoding changes at a protocol version from 9 on has one given decoder, which takes
   the protocol version with no default: `given decoder(using ProtocolVersion): Decoder[A]`
-  (`Transaction`, `TransactionBody`, `TransactionWitnessSet`, `AuxiliaryData`, `Redeemers`). Code
-  with no protocol version in scope then fails to compile, instead of decoding at 9.
+  (`Transaction`, `TransactionBody`, `TransactionWitnessSet`, `AuxiliaryData`, `Redeemers`,
+  `Block`). Code with no protocol version in scope then fails to compile, instead of decoding at 9.
+  The node decodes at the lowest version of the era (`eraDecoder`), so a block takes the version
+  of its era, not the one in its header (see `BlockFile`).
 - A type that decodes alike at every version from 9 on keeps a given that needs no protocol version,
   documented as decoding "as at protocol version 9 and later" (`TransactionOutput`, `Address`,
   `Withdrawals`; the tagged sets and maps take one, 9 by default). Its reading below 9 is
