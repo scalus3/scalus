@@ -3,7 +3,7 @@ package scalus.cardano.ledger
 import io.bullet.borer.{Cbor, Encoder, Tag, Writer}
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.ledger.TransactionWitnessSet.given
-import scalus.uplc.builtin.ByteString
+import scalus.uplc.builtin.{ByteString, Data}
 
 import scala.annotation.nowarn
 import scala.deriving.Mirror
@@ -213,13 +213,26 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
         assert(decodeWitnessSet(array, v8).get.redeemers.get.value.toSeq.size == 1)
     }
 
+    test("a redeemer repeated in the array form keeps its last entry below protocol version 12") {
+        def spend(data: Int, units: Int) =
+            cborArray(value(0), value(10), value(data), cborArray(value(units), value(units)))
+        val bytes = cbor(cborMap(value(5) -> cborArray(spend(20, 1), spend(21, 5))))
+        for pv <- Seq(v8, v11) do
+            val redeemers = decodeWitnessSet(bytes, pv).get.redeemers.get.value
+            assert(
+              redeemers.toSeq == Seq(Redeemer(RedeemerTag.Spend, 10, Data.I(21), ExUnits(5, 5)))
+            )
+            assert(redeemers.totalExUnits == ExUnits(5, 5))
+    }
+
     test("the given decoder of Redeemers in Scalus 1.5 reads at protocol version 9") {
         val repeated = cbor(cborMap(redeemer, redeemer))
         val array =
             cbor(
               cborArray(cborArray(value(0), value(10), value(20), cborArray(value(30), value(40))))
             )
-        @nowarn("cat=deprecation")
+        // The test reads with the deprecated given of Scalus 1.5 on purpose
+        @nowarn("msg=use Redeemers.decoder")
         val old = Redeemers.given_Decoder_Redeemers
         assert(Cbor.decode(repeated).to[Redeemers](using old).value.toSeq.size == 1)
         assert(Cbor.decode(array).to[Redeemers](using old).value.toSeq.size == 1)
