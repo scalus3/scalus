@@ -10,6 +10,9 @@
 - `PlutusParams` and `PlutusV1Params`, `PlutusV2Params`, `PlutusV3Params` have 19 more parameters,
   after `scaleValue`'s: `numberOfParams` and `toSeq` count them. Update code or tests that expect
   the lengths mainnet enacts (332, 350); a model of those lengths prices batch 7 out.
+- `BuiltinCostModel.fromPlutusParams` and `CekMachineCosts.fromPlutusParams` accept only
+  `PlutusV1Params`, `PlutusV2Params` and `PlutusV3Params`, and throw for another implementation of
+  `PlutusParams`. Use `MachineParams.fromCostModels`.
 - `DefaultFun` has five more cases, the batch 7 builtins: add them to a `match` that lists every
   case.
 - `scalus-plugin` is no longer published for Scala 3.3.8 and 3.8.4. Use Scala 3.3.9, 3.9.0 or
@@ -124,7 +127,8 @@
   `evalPlutusScripts`, and the bloxbean `ScalusTransactionEvaluator`, decode a transaction at the
   protocol version they are given, where they decoded it at 9, so a transaction with V4 scripts
   decodes from 12. A `protocolMajorVersion` below 1 is a `TypeError`.
-
+- `MachineParams.fromCostModels` reads the cost model parameters by name, from one list of names
+  for each Plutus language. It builds the machine parameters about three times faster.
 - From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
   as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
   `DeBruijn.checkScope(term, protocolVersion)` makes the check of a protocol version.
@@ -159,6 +163,9 @@
   compiled against 1.5.0.
 - `StepError.UnsupportedPlutusVersion`: the builder attaches scripts of every version and no
   longer returns it.
+- `PlutusParams`, `PlutusV1Params`, `PlutusV2Params`, `PlutusV3Params`, `PlutusV4Params`,
+  `BuiltinCostModel.fromPlutusParams` and `CekMachineCosts.fromPlutusParams`. Use
+  `MachineParams.fromCostModels`, which reads the cost model array of the protocol parameters.
 - `UplcParser.stringChar`, `escapeSequence`, `decimalChar`, `octalChar`, `hexChar` and
   `unicodeChar`: they read a numeric escape as one `Char`. Use `UplcParser.stringLiteral`.
 

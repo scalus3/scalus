@@ -1,10 +1,25 @@
 package scalus.uplc
 
+import scalus.cardano.ledger.Language
+import scalus.uplc.internal.CostParams
 import scalus.utils.Macros
 import upickle.default.*
 
 import java.lang.reflect.Modifier
+import scala.collection.immutable.ArraySeq
 
+/** The cost model parameters of a Plutus language, one member for each parameter.
+  *
+  * Deprecated: the machine reads the parameters by name from the cost model array, see
+  * [[scalus.uplc.internal.CostParamNames]]. Seven members of [[PlutusV3Params]],
+  * `divideInteger-cpu-arguments-c00` to `divideInteger-cpu-arguments-minimum`, do not have the name
+  * that Plutus gives them, `divideInteger-cpu-arguments-model-arguments-c00` and so on. Their order
+  * is right, so only the JSON of [[PlutusV3Params]] differs.
+  */
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 trait PlutusParams {
     def `addInteger-cpu-arguments-intercept`: Long
     def `addInteger-cpu-arguments-slope`: Long
@@ -417,6 +432,10 @@ trait PlutusParams {
   * But what's really important is the order of the fields because that's the order of the
   * parameters in the protocol parameters array.
   */
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 class PlutusV1Params extends PlutusParams {
     var `addInteger-cpu-arguments-intercept`: Long = Long.MaxValue
     var `addInteger-cpu-arguments-slope`: Long = Long.MaxValue
@@ -814,6 +833,10 @@ class PlutusV1Params extends PlutusParams {
   * But what's really important is the order of the fields because that's the order of the
   * parameters in the protocol parameters array.
   */
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 class PlutusV2Params extends PlutusParams {
     var `addInteger-cpu-arguments-intercept`: Long = Long.MaxValue
     var `addInteger-cpu-arguments-slope`: Long = Long.MaxValue
@@ -1211,6 +1234,10 @@ class PlutusV2Params extends PlutusParams {
   * But what's really important is the order of the fields because that's the order of the
   * parameters in the protocol parameters array.
   */
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 class PlutusV3Params extends PlutusParams {
     var `addInteger-cpu-arguments-intercept`: Long = Long.MaxValue
     var `addInteger-cpu-arguments-slope`: Long = Long.MaxValue
@@ -1597,6 +1624,23 @@ class PlutusV3Params extends PlutusParams {
     def toJson: String = write(this)
 }
 
+@deprecated("Only the deprecated cost model parameter classes use it", "1.5.0")
+object PlutusParams {
+
+    /** The parameters of one of the deprecated classes, for the builder that reads by name. */
+    private[scalus] def costParams(params: PlutusParams): CostParams = params match
+        case p: PlutusV1Params =>
+            CostParams(Language.PlutusV1, ArraySeq.from(PlutusV1Params.toSeq(p)))
+        case p: PlutusV2Params =>
+            CostParams(Language.PlutusV2, ArraySeq.from(PlutusV2Params.toSeq(p)))
+        case p: PlutusV3Params =>
+            CostParams(Language.PlutusV3, ArraySeq.from(PlutusV3Params.toSeq(p)))
+        case other =>
+            throw new IllegalArgumentException(
+              s"Only PlutusV1Params, PlutusV2Params and PlutusV3Params are supported, got ${other.getClass.getName}"
+            )
+}
+
 private object JsonUtils {
 
     /** Generates a [[ReadWriter]] for a class with fields that are not private
@@ -1637,6 +1681,10 @@ private object JsonUtils {
 
 }
 
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 object PlutusV1Params:
     given ReadWriter[PlutusV1Params] = JsonUtils.mkClassFieldsReadWriter[PlutusV1Params]
     val (toSeq, fromSeq) = JsonUtils.mkClassFieldsFromSeqIso[PlutusV1Params]
@@ -1647,6 +1695,10 @@ object PlutusV1Params:
       */
     val numberOfParams: Int = toSeq(PlutusV1Params()).size
 
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 object PlutusV2Params:
     given ReadWriter[PlutusV2Params] = JsonUtils.mkClassFieldsReadWriter[PlutusV2Params]
     val (toSeq, fromSeq) = JsonUtils.mkClassFieldsFromSeqIso[PlutusV2Params]
@@ -1657,6 +1709,10 @@ object PlutusV2Params:
       */
     val numberOfParams: Int = toSeq(PlutusV2Params()).size
 
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 object PlutusV3Params:
     given ReadWriter[PlutusV3Params] = JsonUtils.mkClassFieldsReadWriter[PlutusV3Params]
     val (toSeq, fromSeq) = JsonUtils.mkClassFieldsFromSeqIso[PlutusV3Params]
@@ -1669,7 +1725,15 @@ object PlutusV3Params:
 
 // TODO: Create a real PlutusV4Params class with costs for new builtins when they are finalized
 // For now, PlutusV4 uses the same cost model parameters as PlutusV3
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 type PlutusV4Params = PlutusV3Params
 
+@deprecated(
+  "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+  "1.5.0"
+)
 object PlutusV4Params:
     export PlutusV3Params.{fromSeq, given_ReadWriter_PlutusV3Params as given_ReadWriter_PlutusV4Params, numberOfParams, toSeq}

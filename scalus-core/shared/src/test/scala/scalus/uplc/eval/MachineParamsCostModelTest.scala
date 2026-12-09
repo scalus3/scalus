@@ -3,7 +3,8 @@ package scalus.uplc.eval
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.ledger.{CardanoInfo, CostModels, ExUnits, Language, MajorProtocolVersion}
 import scalus.uplc.builtin.ByteString
-import scalus.uplc.{BuiltinSemanticsVariant, Constant, DefaultUni, PlutusV1Params, PlutusV2Params, PlutusV3Params}
+import scalus.uplc.internal.{CostParamNames, CostParams}
+import scalus.uplc.{BuiltinSemanticsVariant, Constant, DefaultUni}
 
 class MachineParamsCostModelTest extends AnyFunSuite {
     private val protocolParams = CardanoInfo.mainnet.protocolParams
@@ -65,26 +66,29 @@ class MachineParamsCostModelTest extends AnyFunSuite {
 
     test("V1 and V2 consume the appended fields in ledger order") {
         val costs = (0 until 332).map(_.toLong)
-        val v1 = PlutusV1Params.fromSeq(costs)
-        val v2 = PlutusV2Params.fromSeq(costs)
-        assert(v1.`serialiseData-cpu-arguments-intercept` == 166L)
-        assert(v2.`serialiseData-cpu-arguments-intercept` == 133L)
+        val v1 = CostParams(Language.PlutusV1, costs)
+        val v2 = CostParams(Language.PlutusV2, costs)
+        assert(v1("serialiseData-cpu-arguments-intercept") == 166L)
+        assert(v2("serialiseData-cpu-arguments-intercept") == 133L)
         for params <- Seq(v1, v2) do
-            assert(params.`dropList-cpu-arguments-intercept` == 284L)
-            assert(params.`scaleValue-cpu-arguments-intercept` == 328L)
-            assert(params.`scaleValue-cpu-arguments-slope` == 329L)
-            assert(params.`scaleValue-memory-arguments-intercept` == 330L)
-            assert(params.`scaleValue-memory-arguments-slope` == 331L)
+            assert(params("dropList-cpu-arguments-intercept") == 284L)
+            assert(params("scaleValue-cpu-arguments-intercept") == 328L)
+            assert(params("scaleValue-cpu-arguments-slope") == 329L)
+            assert(params("scaleValue-memory-arguments-intercept") == 330L)
+            assert(params("scaleValue-memory-arguments-slope") == 331L)
         // the 19 parameters of batch 7 are not in a 332-entry model: priced out
         val pricedOut = Vector.fill(19)(Long.MaxValue)
-        assert(PlutusV1Params.toSeq(v1) == costs ++ pricedOut)
-        assert(PlutusV2Params.toSeq(v2) == costs ++ pricedOut)
+        assert(CostParamNames.v1.map(v1(_)) == costs ++ pricedOut)
+        assert(CostParamNames.v2.map(v2(_)) == costs ++ pricedOut)
         // a model of 351 entries gives them, after scaleValue
         val withBatch7 = (0 until 351).map(_.toLong)
-        for params <- Seq(PlutusV1Params.fromSeq(withBatch7), PlutusV2Params.fromSeq(withBatch7))
+        for params <- Seq(
+              CostParams(Language.PlutusV1, withBatch7),
+              CostParams(Language.PlutusV2, withBatch7)
+            )
         do
-            assert(params.`multiIndexArray-cpu-arguments-c0` == 332L)
-            assert(params.`dropPolicies-memory-arguments-slope` == 350L)
+            assert(params("multiIndexArray-cpu-arguments-c0") == 332L)
+            assert(params("dropPolicies-memory-arguments-slope") == 350L)
     }
 
     test("a parameter the supplied model does not reach is priced beyond any budget") {
@@ -104,10 +108,10 @@ class MachineParamsCostModelTest extends AnyFunSuite {
             assert(dropList.calculateCost(dropArgs*).steps == Long.MaxValue)
 
         for params <- Seq(
-              PlutusV1Params.fromSeq(Vector.fill(166)(1L)),
-              PlutusV2Params.fromSeq(Vector.fill(175)(1L))
+              CostParams(Language.PlutusV1, Vector.fill(166)(1L)),
+              CostParams(Language.PlutusV2, Vector.fill(175)(1L))
             )
-        do assert(params.`dropList-cpu-arguments-intercept` == Long.MaxValue)
+        do assert(params("dropList-cpu-arguments-intercept") == Long.MaxValue)
     }
 
     test("a model longer than this Scalus knows is read up to what it knows") {
@@ -115,10 +119,7 @@ class MachineParamsCostModelTest extends AnyFunSuite {
         // older software must keep working against a newer chain.
         for language <- languages do
             // a model of every parameter this Scalus knows: those enacted, and those of batch 7
-            val known = language match
-                case Language.PlutusV1 => PlutusV1Params.numberOfParams
-                case Language.PlutusV2 => PlutusV2Params.numberOfParams
-                case _                 => PlutusV3Params.numberOfParams
+            val known = CostParamNames.of(language).size
             val costs = protocolParams.costModels.models(language.ordinal).padTo(known, 5L)
             val future = costs ++ Vector.fill(20)(7L)
             assert(load(language, future) == load(language, costs))
@@ -134,17 +135,14 @@ class MachineParamsCostModelTest extends AnyFunSuite {
             assert(load(Language.PlutusV3, costs).machineCosts != null)
     }
 
-    test("the parameter count comes from the class, not from a table") {
+    test("the parameter count comes from the name lists") {
         // what mainnet enacted, and the 19 parameters of batch 7, not yet enacted
-        assert(PlutusV1Params.numberOfParams == 332 + 19)
-        assert(PlutusV2Params.numberOfParams == 332 + 19)
-        assert(PlutusV3Params.numberOfParams == 350 + 19)
+        assert(CostParamNames.v1.size == 332 + 19)
+        assert(CostParamNames.v2.size == 332 + 19)
+        assert(CostParamNames.v3.size == 350 + 19)
         for language <- languages do
             val enacted = protocolParams.costModels.models(language.ordinal).length
-            val known = language match
-                case Language.PlutusV1 => PlutusV1Params.numberOfParams
-                case Language.PlutusV2 => PlutusV2Params.numberOfParams
-                case _                 => PlutusV3Params.numberOfParams
+            val known = CostParamNames.of(language).size
             assert(
               enacted + 19 == known,
               s"$language: mainnet enacted $enacted, we know $known with the 19 of batch 7"

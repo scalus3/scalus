@@ -5,6 +5,7 @@ import cats.syntax.group.*
 import scalus.uplc.builtin.{ByteString, Data}
 import scalus.cardano.ledger.*
 import scalus.uplc.Term.*
+import scalus.uplc.internal.{CostModelBuilder, CostParams}
 import scalus.utils.ScalusSourcePos
 
 import scala.annotation.nowarn
@@ -90,50 +91,12 @@ object CekMachineCosts {
         )
     }
 
-    def fromPlutusParams(params: PlutusParams): CekMachineCosts = {
-        CekMachineCosts(
-          startupCost = ExUnits(
-            memory = params.`cekStartupCost-exBudgetMemory`,
-            steps = params.`cekStartupCost-exBudgetCPU`
-          ),
-          varCost = ExUnits(
-            memory = params.`cekVarCost-exBudgetMemory`,
-            steps = params.`cekVarCost-exBudgetCPU`
-          ),
-          constCost = ExUnits(
-            memory = params.`cekConstCost-exBudgetMemory`,
-            steps = params.`cekConstCost-exBudgetCPU`
-          ),
-          lamCost = ExUnits(
-            memory = params.`cekLamCost-exBudgetMemory`,
-            steps = params.`cekLamCost-exBudgetCPU`
-          ),
-          delayCost = ExUnits(
-            memory = params.`cekDelayCost-exBudgetMemory`,
-            steps = params.`cekDelayCost-exBudgetCPU`
-          ),
-          forceCost = ExUnits(
-            memory = params.`cekForceCost-exBudgetMemory`,
-            steps = params.`cekForceCost-exBudgetCPU`
-          ),
-          applyCost = ExUnits(
-            memory = params.`cekApplyCost-exBudgetMemory`,
-            steps = params.`cekApplyCost-exBudgetCPU`
-          ),
-          builtinCost = ExUnits(
-            memory = params.`cekBuiltinCost-exBudgetMemory`,
-            steps = params.`cekBuiltinCost-exBudgetCPU`
-          ),
-          constrCost = ExUnits(
-            memory = params.`cekConstrCost-exBudgetMemory`,
-            steps = params.`cekConstrCost-exBudgetCPU`
-          ),
-          caseCost = ExUnits(
-            memory = params.`cekCaseCost-exBudgetMemory`,
-            steps = params.`cekCaseCost-exBudgetCPU`
-          )
-        )
-    }
+    @deprecated(
+      "Use MachineParams.fromCostModels. It reads the cost model array of the protocol parameters",
+      "1.5.0"
+    )
+    def fromPlutusParams(params: PlutusParams): CekMachineCosts =
+        CostModelBuilder.machineCosts(PlutusParams.costParams(params))
 
 }
 
@@ -219,24 +182,19 @@ object MachineParams {
                   language.ordinal,
                   throw new IllegalArgumentException(s"no cost model for $language")
                 )
-        val params = language match
-            case Language.PlutusV1 => PlutusV1Params.fromSeq(costs)
-            case Language.PlutusV2 => PlutusV2Params.fromSeq(costs)
-            case Language.PlutusV3 => PlutusV3Params.fromSeq(costs)
-            case Language.PlutusV4 => PlutusV4Params.fromSeq(costs)
-
         val semvar = BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(
           protocolVersion,
           language
         )
+        val params = CostParams(language, costs)
         // No length bookkeeping: a parameter the supplied array does not reach is already
         // Long.MaxValue, so a builtin whose parameters are all absent is priced beyond any budget
         // and cannot run. This is the rule plutus states in Note [Cost model parameters from the
         // ledger's point of view]: too many entries are ignored, too few are padded, and neither
         // is an error. It holds for a shortened model, a longer future one, and a custom network.
         MachineParams(
-          machineCosts = CekMachineCosts.fromPlutusParams(params),
-          builtinCostModel = BuiltinCostModel.fromPlutusParams(params, language, semvar)
+          machineCosts = CostModelBuilder.machineCosts(params),
+          builtinCostModel = CostModelBuilder.builtinCostModel(params, language, semvar)
         )
     }
 

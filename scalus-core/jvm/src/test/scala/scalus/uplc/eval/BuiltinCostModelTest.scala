@@ -4,8 +4,15 @@ import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.ledger.{CardanoInfo, CostModels, Language, MajorProtocolVersion, ProtocolParams}
 import scalus.uplc.*
 import scalus.uplc.builtin.platform
+import scalus.uplc.internal.{CostModelBuilder, CostParamNames, CostParams}
 
 class BuiltinCostModelTest extends AnyFunSuite:
+    /** A cost model array of `language` that has only the given parameters. */
+    private def costsOf(language: Language, entries: (String, Long)*): IndexedSeq[Long] = {
+        val byName = entries.toMap
+        CostParamNames.of(language).map(byName.getOrElse(_, Long.MaxValue))
+    }
+
     test("BuiltinSemanticsVariant follows the Plutus protocol version mapping") {
         assert(
           BuiltinSemanticsVariant.fromProtocolAndPlutusVersion(
@@ -63,17 +70,17 @@ class BuiltinCostModelTest extends AnyFunSuite:
         assert(on(MajorProtocolVersion.vasilPV, Language.PlutusV3) == Set(C, E, G))
     }
 
-    test("PlutusV3Params reads the batch 7 parameters after scaleValue, in Plutus's order") {
-        val params = PlutusV3Params.fromSeq(1L to 369L)
-        assert(params.`scaleValue-memory-arguments-slope` == 350L)
-        assert(params.`multiIndexArray-cpu-arguments-c0` == 351L)
-        assert(params.`multiIndexArray-memory-arguments-slope` == 355L)
-        assert(params.`assetCount-cpu-arguments` == 356L)
-        assert(params.`assetCount-memory-arguments` == 357L)
-        assert(params.`policies-cpu-arguments-intercept` == 358L)
-        assert(params.`keepPolicies-cpu-arguments-intercept` == 362L)
-        assert(params.`dropPolicies-cpu-arguments-intercept` == 366L)
-        assert(params.`dropPolicies-memory-arguments-slope` == 369L)
+    test("PlutusV3 reads the batch 7 parameters after scaleValue, in Plutus's order") {
+        val params = CostParams(Language.PlutusV3, 1L to 369L)
+        assert(params("scaleValue-memory-arguments-slope") == 350L)
+        assert(params("multiIndexArray-cpu-arguments-c0") == 351L)
+        assert(params("multiIndexArray-memory-arguments-slope") == 355L)
+        assert(params("assetCount-cpu-arguments") == 356L)
+        assert(params("assetCount-memory-arguments") == 357L)
+        assert(params("policies-cpu-arguments-intercept") == 358L)
+        assert(params("keepPolicies-cpu-arguments-intercept") == 362L)
+        assert(params("dropPolicies-cpu-arguments-intercept") == 366L)
+        assert(params("dropPolicies-memory-arguments-slope") == 369L)
     }
 
     test("a model that predates a builtin prices it out rather than inventing a cost") {
@@ -111,45 +118,50 @@ class BuiltinCostModelTest extends AnyFunSuite:
         )
     }
 
-    test("PlutusV3Params accepts PV11 350-parameter cost model tail") {
-        val params = PlutusV3Params.fromSeq(1L to 350L)
+    test("PlutusV3 accepts a PV11 350-parameter cost model tail") {
+        val params = CostParams(Language.PlutusV3, 1L to 350L)
         // 350 enacted on mainnet, and the 19 of batch 7, priced out when the model lacks them
-        assert(params.numberOfParams == 369)
-        assert(params.`multiIndexArray-cpu-arguments-c0` == Long.MaxValue)
-        assert(params.`dropPolicies-memory-arguments-slope` == Long.MaxValue)
-        assert(params.`ripemd_160-memory-arguments` == 297L)
-        assert(params.`expModInteger-cpu-arguments-coefficient00` == 298L)
-        assert(params.`dropList-cpu-arguments-intercept` == 303L)
-        assert(params.`bls12_381_G2_multiScalarMul-memory-arguments` == 319L)
-        assert(params.`scaleValue-memory-arguments-slope` == 350L)
+        assert(CostParamNames.v3.size == 369)
+        assert(params("multiIndexArray-cpu-arguments-c0") == Long.MaxValue)
+        assert(params("dropPolicies-memory-arguments-slope") == Long.MaxValue)
+        assert(params("ripemd_160-memory-arguments") == 297L)
+        assert(params("expModInteger-cpu-arguments-coefficient00") == 298L)
+        assert(params("dropList-cpu-arguments-intercept") == 303L)
+        assert(params("bls12_381_G2_multiScalarMul-memory-arguments") == 319L)
+        assert(params("scaleValue-memory-arguments-slope") == 350L)
 
-        val legacyParams = PlutusV3Params.fromSeq(Seq.fill(297)(1L))
-        assert(legacyParams.`expModInteger-cpu-arguments-coefficient00` == Long.MaxValue)
+        val legacyParams = CostParams(Language.PlutusV3, Vector.fill(297)(1L))
+        assert(legacyParams("expModInteger-cpu-arguments-coefficient00") == Long.MaxValue)
     }
 
     test("PlutusV3 PV11 divideInteger uses above-and-below-diagonal costing") {
-        val params = new PlutusV3Params
-        params.`divideInteger-cpu-arguments-constant` = 85848L
-        params.`divideInteger-cpu-arguments-c00` = 123203L
-        params.`divideInteger-cpu-arguments-c01` = 7305L
-        params.`divideInteger-cpu-arguments-c02` = -900L
-        params.`divideInteger-cpu-arguments-c10` = 1716L
-        params.`divideInteger-cpu-arguments-c11` = 960L
-        params.`divideInteger-cpu-arguments-c20` = 57L
-        params.`divideInteger-cpu-arguments-minimum` = 85848L
-        params.`divideInteger-memory-arguments-intercept` = 0L
-        params.`divideInteger-memory-arguments-minimum` = 1L
-        params.`divideInteger-memory-arguments-slope` = 1L
+        val params = CostParams(
+          Language.PlutusV3,
+          costsOf(
+            Language.PlutusV3,
+            "divideInteger-cpu-arguments-constant" -> 85848L,
+            "divideInteger-cpu-arguments-model-arguments-c00" -> 123203L,
+            "divideInteger-cpu-arguments-model-arguments-c01" -> 7305L,
+            "divideInteger-cpu-arguments-model-arguments-c02" -> -900L,
+            "divideInteger-cpu-arguments-model-arguments-c10" -> 1716L,
+            "divideInteger-cpu-arguments-model-arguments-c11" -> 960L,
+            "divideInteger-cpu-arguments-model-arguments-c20" -> 57L,
+            "divideInteger-cpu-arguments-model-arguments-minimum" -> 85848L,
+            "divideInteger-memory-arguments-intercept" -> 0L,
+            "divideInteger-memory-arguments-minimum" -> 1L,
+            "divideInteger-memory-arguments-slope" -> 1L
+          )
+        )
 
         val oneWord = CekValue.VCon(Constant.Integer(0))
         val twoWords = CekValue.VCon(Constant.Integer(BigInt(1) << 64))
 
-        val pv10 = BuiltinCostModel
-            .fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.C)
+        val pv10 = CostModelBuilder
+            .builtinCostModel(params, Language.PlutusV3, BuiltinSemanticsVariant.C)
             .divideInteger
             .calculateCost(oneWord, twoWords)
-        val pv11 = BuiltinCostModel
-            .fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.E)
+        val pv11 = CostModelBuilder
+            .builtinCostModel(params, Language.PlutusV3, BuiltinSemanticsVariant.E)
             .divideInteger
             .calculateCost(oneWord, twoWords)
 
@@ -160,30 +172,35 @@ class BuiltinCostModelTest extends AnyFunSuite:
     }
 
     test("Van Rossem string builtins cost text by UTF-8 byte length") {
-        val params = new PlutusV3Params
-        params.`appendString-cpu-arguments-intercept` = 0L
-        params.`appendString-cpu-arguments-slope` = 1L
-        params.`appendString-memory-arguments-intercept` = 0L
-        params.`appendString-memory-arguments-slope` = 1L
-        params.`equalsString-cpu-arguments-constant` = 999L
-        params.`equalsString-cpu-arguments-intercept` = 0L
-        params.`equalsString-cpu-arguments-slope` = 1L
-        params.`equalsString-memory-arguments` = 1L
-        params.`encodeUtf8-cpu-arguments-intercept` = 0L
-        params.`encodeUtf8-cpu-arguments-slope` = 1L
-        params.`encodeUtf8-memory-arguments-intercept` = 0L
-        params.`encodeUtf8-memory-arguments-slope` = 1L
+        val params = CostParams(
+          Language.PlutusV3,
+          costsOf(
+            Language.PlutusV3,
+            "appendString-cpu-arguments-intercept" -> 0L,
+            "appendString-cpu-arguments-slope" -> 1L,
+            "appendString-memory-arguments-intercept" -> 0L,
+            "appendString-memory-arguments-slope" -> 1L,
+            "equalsString-cpu-arguments-constant" -> 999L,
+            "equalsString-cpu-arguments-intercept" -> 0L,
+            "equalsString-cpu-arguments-slope" -> 1L,
+            "equalsString-memory-arguments" -> 1L,
+            "encodeUtf8-cpu-arguments-intercept" -> 0L,
+            "encodeUtf8-cpu-arguments-slope" -> 1L,
+            "encodeUtf8-memory-arguments-intercept" -> 0L,
+            "encodeUtf8-memory-arguments-slope" -> 1L
+          )
+        )
 
         val text = CekValue.VCon(Constant.String("abcdefgh"))
         val empty = CekValue.VCon(Constant.String(""))
 
         val pv10Builtins = new CardanoBuiltins(
-          BuiltinCostModel.fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.C),
+          CostModelBuilder.builtinCostModel(params, Language.PlutusV3, BuiltinSemanticsVariant.C),
           platform,
           BuiltinSemanticsVariant.C
         )
         val pv11Builtins = new CardanoBuiltins(
-          BuiltinCostModel.fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.E),
+          CostModelBuilder.builtinCostModel(params, Language.PlutusV3, BuiltinSemanticsVariant.E),
           platform,
           BuiltinSemanticsVariant.E
         )
@@ -195,7 +212,7 @@ class BuiltinCostModelTest extends AnyFunSuite:
 
         // and from Dijkstra (PV12), variant G
         val pv12Builtins = new CardanoBuiltins(
-          BuiltinCostModel.fromPlutusParams(params, Language.PlutusV3, BuiltinSemanticsVariant.G),
+          CostModelBuilder.builtinCostModel(params, Language.PlutusV3, BuiltinSemanticsVariant.G),
           platform,
           BuiltinSemanticsVariant.G
         )
@@ -224,17 +241,17 @@ class BuiltinCostModelTest extends AnyFunSuite:
         val v1 = pparams.costModels.models(Language.PlutusV1.languageId)
         val v2 = pparams.costModels.models(Language.PlutusV2.languageId)
         val v3 = pparams.costModels.models(Language.PlutusV3.languageId)
-        val paramsV1 = PlutusV1Params.fromSeq(v1)
-        val paramsV2 = PlutusV2Params.fromSeq(v2)
-        val paramsV3 = PlutusV3Params.fromSeq(v3)
-        BuiltinCostModel.fromPlutusParams(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
+        val paramsV1 = CostParams(Language.PlutusV1, v1)
+        val paramsV2 = CostParams(Language.PlutusV2, v2)
+        val paramsV3 = CostParams(Language.PlutusV3, v3)
+        CostModelBuilder.builtinCostModel(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
         // epoch 642: van Rossem cost models extend PlutusV1/V2 to 332 entries and PlutusV3 to 350
         assert(v1.size == 332)
         assert(v2.size == 332)
         assert(v3.size == 350)
-        assert(paramsV3.`expModInteger-cpu-arguments-coefficient00` != 300_000_000L)
+        assert(paramsV3("expModInteger-cpu-arguments-coefficient00") != 300_000_000L)
     }
 
     test("BuiltinCostModel from Blockfrost pre-Plomin HF Protocol Parameters epoch 507") {
@@ -244,21 +261,21 @@ class BuiltinCostModelTest extends AnyFunSuite:
         val v1 = pparams.costModels.models(Language.PlutusV1.languageId)
         val v2 = pparams.costModels.models(Language.PlutusV2.languageId)
         val v3 = pparams.costModels.models(Language.PlutusV3.languageId)
-        val paramsV1 = PlutusV1Params.fromSeq(v1)
-        val paramsV2 = PlutusV2Params.fromSeq(v2)
-        val paramsV3 = PlutusV3Params.fromSeq(v3)
-        BuiltinCostModel.fromPlutusParams(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
+        val paramsV1 = CostParams(Language.PlutusV1, v1)
+        val paramsV2 = CostParams(Language.PlutusV2, v2)
+        val paramsV3 = CostParams(Language.PlutusV3, v3)
+        CostModelBuilder.builtinCostModel(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
         assert(v1.size == 166)
         assert(v2.size == 175)
         assert(v3.size == 251)
-        assert(paramsV1.`addInteger-cpu-arguments-intercept` == 100788)
+        assert(paramsV1("addInteger-cpu-arguments-intercept") == 100788)
         // Not available pre-Plomin: absent parameters are padded with maxBound, so the
         // builtins that need them are priced out rather than given a plausible cost.
-        assert(paramsV2.`integerToByteString-cpu-arguments-c0` == Long.MaxValue)
-        assert(paramsV2.`byteStringToInteger-cpu-arguments-c0` == Long.MaxValue)
-        assert(paramsV3.`andByteString-cpu-arguments-slope1` == Long.MaxValue)
+        assert(paramsV2("integerToByteString-cpu-arguments-c0") == Long.MaxValue)
+        assert(paramsV2("byteStringToInteger-cpu-arguments-c0") == Long.MaxValue)
+        assert(paramsV3("andByteString-cpu-arguments-slope1") == Long.MaxValue)
     }
 
     test("BuiltinCostModel from Blockfrost Plomin HF Protocol Parameters epoch 544") {
@@ -268,18 +285,18 @@ class BuiltinCostModelTest extends AnyFunSuite:
         val v1 = pparams.costModels.models(Language.PlutusV1.languageId)
         val v2 = pparams.costModels.models(Language.PlutusV2.languageId)
         val v3 = pparams.costModels.models(Language.PlutusV3.languageId)
-        val paramsV1 = PlutusV1Params.fromSeq(v1)
-        val paramsV2 = PlutusV2Params.fromSeq(v2)
-        val paramsV3 = PlutusV3Params.fromSeq(v3)
-        BuiltinCostModel.fromPlutusParams(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
-        BuiltinCostModel.fromPlutusParams(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
+        val paramsV1 = CostParams(Language.PlutusV1, v1)
+        val paramsV2 = CostParams(Language.PlutusV2, v2)
+        val paramsV3 = CostParams(Language.PlutusV3, v3)
+        CostModelBuilder.builtinCostModel(paramsV1, Language.PlutusV1, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV2, Language.PlutusV2, BuiltinSemanticsVariant.B)
+        CostModelBuilder.builtinCostModel(paramsV3, Language.PlutusV3, BuiltinSemanticsVariant.C)
         assert(v1.size == 166)
         assert(v2.size == 175)
         assert(v3.size == 297)
-        assert(paramsV1.`addInteger-cpu-arguments-intercept` == 100788)
+        assert(paramsV1("addInteger-cpu-arguments-intercept") == 100788)
         // for some reason, these values are absent in Blockfrost params
-        assert(paramsV2.`integerToByteString-cpu-arguments-c0` == Long.MaxValue)
-        assert(paramsV2.`byteStringToInteger-cpu-arguments-c0` == Long.MaxValue)
-        assert(paramsV3.`andByteString-cpu-arguments-slope1` == 726)
+        assert(paramsV2("integerToByteString-cpu-arguments-c0") == Long.MaxValue)
+        assert(paramsV2("byteStringToInteger-cpu-arguments-c0") == Long.MaxValue)
+        assert(paramsV3("andByteString-cpu-arguments-slope1") == 726)
     }
