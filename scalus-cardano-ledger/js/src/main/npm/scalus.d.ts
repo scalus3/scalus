@@ -1284,7 +1284,8 @@ export const Scalus: {
    * @param protocolMajorVersion Cardano protocol major version, which picks the builtin semantics and the costing rules. Defaults to the current mainnet version, 11 (van Rossem).
    * @returns One entry per redeemer of the transaction, carrying the units that redeemer's script spent.
    * @throws PlutusScriptEvaluationError if a script fails; it names the redeemer, classifies the failure, carries the script's traces and the arguments the script saw.
-   * @throws Error for any other failure: malformed transaction or UTxO CBOR, an input no entry of the UTxO set resolves, a script the transaction does not carry.
+   * @throws TypeError if `protocolMajorVersion` is below 1, or the transaction does not decode at it.
+   * @throws Error for any other failure: malformed UTxO CBOR, an input no entry of the UTxO set resolves, a script the transaction does not carry.
    * @deprecated (since 1.2.0) Use `evaluator.evaluateTx(tx, utxos, slotConfig, costModels, protocolMajorVersion)`, the same evaluation. It takes the resolved inputs as CBOR `[input, output]` pairs instead of one map, the cost models by language name instead of by position, and the protocol version explicitly instead of defaulting to mainnet's.
    */
   evalPlutusScripts(txCborBytes: Uint8Array, utxoCborBytes: Uint8Array, slotConfig: SlotConfig, costModels: readonly (readonly number[])[], protocolMajorVersion?: number): RedeemerBudget[];
@@ -1816,7 +1817,8 @@ export function dataHash(data: string | Uint8Array): string;
  * @param protocolMajorVersion Cardano protocol major version, which picks the builtin semantics and the costing rules. Defaults to the current mainnet version, 11 (van Rossem).
  * @returns One entry per redeemer of the transaction, carrying the units that redeemer's script spent.
  * @throws PlutusScriptEvaluationError if a script fails; it names the redeemer, classifies the failure, carries the script's traces and the arguments the script saw.
- * @throws Error for any other failure: malformed transaction or UTxO CBOR, an input no entry of the UTxO set resolves, a script the transaction does not carry.
+ * @throws TypeError if `protocolMajorVersion` is below 1, or the transaction does not decode at it.
+ * @throws Error for any other failure: malformed UTxO CBOR, an input no entry of the UTxO set resolves, a script the transaction does not carry.
  * @deprecated (since 1.2.0) Use `evaluator.evaluateTx(tx, utxos, slotConfig, costModels, protocolMajorVersion)`, the same evaluation. It takes the resolved inputs as CBOR `[input, output]` pairs instead of one map, the cost models by language name instead of by position, and the protocol version explicitly instead of defaulting to mainnet's.
  */
 export function evalPlutusScripts(txCborBytes: Uint8Array, utxoCborBytes: Uint8Array, slotConfig: SlotConfig, costModels: readonly (readonly number[])[], protocolMajorVersion?: number): RedeemerBudget[];
