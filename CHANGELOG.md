@@ -65,8 +65,10 @@
   below the protocol version that introduced it (V2 below 7, V3 below 9), and from protocol
   version 9 an empty Plutus-script map and a repeated metadata label. From protocol version 12 a
   repeated key witness, bootstrap witness, native script, datum or redeemer fails, and so do
-  redeemers in the array form. The given decoder of `AuxiliaryData` is `AuxiliaryData.decoder`,
-  which takes the protocol version, 9 by default.
+  redeemers in the array form. Below protocol version 9 redeemers in the map form fail.
+- The given decoders of `AuxiliaryData` and `Redeemers` are `AuxiliaryData.decoder` and
+  `Redeemers.decoder`, which take the protocol version with no default: decoding one of them on its
+  own needs a `given ProtocolVersion`. Code compiled against 1.5.0 keeps decoding at version 9.
 - `TransactionWitnessSet` has a ninth field, `plutusV4Scripts`, so a pattern that binds all eight
   fields of 1.5.0 needs a ninth binder. Its `apply` and `copy` are overloaded, so an argument whose
   type came from the parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
