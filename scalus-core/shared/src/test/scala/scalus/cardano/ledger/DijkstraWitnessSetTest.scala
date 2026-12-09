@@ -175,6 +175,24 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
             assertRejected(decodeWitnessSet(bytes, v12), messages(name))
     }
 
+    test("redeemers in the array form fail from protocol version 12 and decode at 11") {
+        val spend = cborArray(value(0), value(10), value(20), cborArray(value(30), value(40)))
+        val definite = cbor(cborMap(value(5) -> cborArray(spend)))
+        val indefinite = cbor(cborMap(value(5) -> { (w: Writer) =>
+            w.writeArrayStart()
+            spend(w)
+            w.writeBreak()
+        }))
+        for bytes <- Seq(definite, indefinite) do
+            assert(decodeWitnessSet(bytes, v11).get.redeemers.get.value.toSeq.size == 1)
+            assertRejected(
+              decodeWitnessSet(bytes, v12),
+              "List encoding of redeemers not supported starting with PV 12"
+            )
+        // The map form still decodes at 12
+        assert(decodeWitnessSet(cbor(cborMap(value(5) -> cborMap(redeemer))), v12).isSuccess)
+    }
+
     test("two bootstrap witnesses of one key repeat at protocol version 12, whatever they sign") {
         val bytes =
             cbor(

@@ -64,9 +64,9 @@
   can fail: an unknown key, which was skipped, a repeated key, the Plutus scripts of a language
   below the protocol version that introduced it (V2 below 7, V3 below 9), and from protocol
   version 9 an empty Plutus-script map and a repeated metadata label. From protocol version 12 a
-  repeated key witness, bootstrap witness, native script, datum or redeemer fails. The given
-  decoder of `AuxiliaryData` is `AuxiliaryData.decoder`, which takes the protocol version, 9 by
-  default.
+  repeated key witness, bootstrap witness, native script, datum or redeemer fails, and so do
+  redeemers in the array form. The given decoder of `AuxiliaryData` is `AuxiliaryData.decoder`,
+  which takes the protocol version, 9 by default.
 - `TransactionWitnessSet.apply` and `copy` are overloaded, so an argument whose type came from the
   parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
 
