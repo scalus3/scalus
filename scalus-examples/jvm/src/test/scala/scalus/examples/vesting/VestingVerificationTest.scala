@@ -51,6 +51,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     import proofs.*
 
     import VestingVerificationTest.*
+    import VestingValidator.{amountOf, carriesTheRest, configOf, lockedBy}
 
     /** The example's own Lean workspace, `src/test/lean/LinearVesting`. It requires Scalus's Lean
       * library, and has that library's packages where the library's workspace has them.
@@ -139,6 +140,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
               stated.returnsWhen((config, time) => true)
             )
         )
+        .map(statement => provedBy(statement)(verify(_, scheduleBudget)))
 
     private val vestedBelowTheAmount = verifier.refute(
       "vesting.schedule.vested_below_the_amount",
@@ -245,6 +247,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             verifier
                 .statement("value.lovelace.stated_contract_holds", stated.returnsWhen(v => true))
         )
+        .map(statement => provedBy(statement)(verify(_, lovelaceBudget)))
 
     private val valueEqContractHolds = FunctionContract
         .inSource(valueEq)
@@ -254,6 +257,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
               stated.returnsWhen((a, b) => true)
             )
         )
+        .map(statement => provedBy(statement)(verify(_, valueEqBudget)))
 
     /** The contract `minus` states in its code, and that it returns, of every two values. */
     private val valueMinusContractHolds = FunctionContract
@@ -264,6 +268,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
               stated.returnsWhen((a, b) => true)
             )
         )
+        .map(statement => provedBy(statement)(proveValueMinus))
 
     /** The proof by hand of `minus`'s contract, of runs of any number of steps:
       * `src/test/lean/LinearVesting/LinearVesting/Proofs/ValueMinus.lean`.
@@ -326,6 +331,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         .map(stated =>
             verifier.statement("tx_info.find_input_or_fail.stated_contract_holds", stated)
         )
+        .map(statement => provedBy(statement)(proveFindInput))
 
     /** The proof by hand of `findInputOrFail`'s contract, of runs of any number of steps:
       * `src/test/lean/LinearVesting/LinearVesting/Proofs/FindInput.lean`.
@@ -548,15 +554,19 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     /** The statements the verifier makes of spend's clauses themselves, over the contexts of the
       * statements below: what ties those to the clauses in `VestingValidator.spend`. They are not
       * proved: each of the statements below is the same statement as one of them, and checks its
-      * clause so ([[Verifier.specifications]]). A clause changed in the code, or a statement here,
-      * would leave the clause unchecked, and fail the suite.
+      * clause so ([[Verifier.specifications]]). Each writes its clause as the code writes it, over
+      * spend's parameters (`spending`): a clause changed in the code, or a statement here, would
+      * leave the clause unchecked, and fail the suite.
       */
     verifier.guarantees(validate.ref, anyContext, Connective.Rejects)
 
-    // spend: Spec.ensures(txInfo.isSignedBy(configOf(datum).beneficiary))
     private val beneficiarySigned = verifier.statement(
       "vesting.spend.beneficiary_signed",
-      forAllData[ScriptContext](ctx => accepts(ctx) ==>?: signedByTheBeneficiary(ctx))
+      forAllData[ScriptContext](ctx =>
+          accepts(ctx) ==>?: spending(ctx)((datum, _, txInfo, _) =>
+              txInfo.isSignedBy(configOf(datum).beneficiary)
+          )
+      )
     )
 
     test("spend's first guarantee holds of every script context, with calls as unknowns") {
@@ -581,13 +591,13 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         assert(proofOf(result).assumed.isEmpty, explain(result))
     }
 
-    // spend: Spec.ensures(amountOf(redeemer) > 0)
-    //
     // Of every script context, without limits: the validator rejects a spend of no amount at its
     // first check, before it reads a list of the context. It needs no statement with limits.
     private val somethingIsWithdrawn = verifier.statement(
       "vesting.spend.something_is_withdrawn",
-      forAllData[ScriptContext](ctx => accepts(ctx) ==>?: withdrawsSomething(ctx))
+      forAllData[ScriptContext](ctx =>
+          accepts(ctx) ==>?: spending(ctx)((_, redeemer, _, _) => amountOf(redeemer) > 0)
+      )
     )
 
     test("spend's second guarantee holds of every script context: something is withdrawn") {
@@ -595,11 +605,18 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         assert(result.meets(somethingIsWithdrawn), explain(somethingIsWithdrawn, result))
     }
 
-    // spend: Spec.ensures(lockedBy(txInfo, txOutRef) - amountOf(redeemer) >=
-    //            configOf(datum).initialAmount - linearVesting(configOf(datum), validFrom))
     private val unvestedStaysLocked = verifier.statement(
       "vesting.spend.unvested_stays_locked",
-      forAllData[ScriptContext](ctx => accepts(ctx) ==>?: keepsTheUnvestedLocked(ctx))
+      forAllData[ScriptContext](ctx =>
+          accepts(ctx) ==>?: spending(ctx)((datum, redeemer, txInfo, txOutRef) =>
+              lockedBy(txInfo, txOutRef) - amountOf(redeemer) >=
+                  configOf(datum).initialAmount -
+                  VestingValidator.linearVesting(
+                    configOf(datum),
+                    txInfo.validFromOrFail(VestingValidator.NoValidityLowerBound)
+                  )
+          )
+      )
     )
 
     test("spend's third guarantee holds of every script context, with calls as unknowns") {
@@ -618,9 +635,6 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         assert(proofOf(result).assumed.isEmpty, explain(result))
     }
 
-    // spend: Spec.ensures(amountOf(redeemer) === lockedBy(txInfo, txOutRef) ||
-    //            carriesTheRest(txInfo, txOutRef, datum, amountOf(redeemer)))
-    //
     // The step of a thread of withdrawals (docs/design/verification-details/multi-transaction.md):
     // the output a withdrawal leaves is the one the next withdrawal spends, and the next reads the
     // datum and the lovelace of it as the state.
@@ -633,32 +647,22 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     private val stateIsCarried = verifier.statement(
       "vesting.spend.state_is_carried",
-      forAllData[ScriptContext](ctx => accepts(ctx) ==>?: carriesTheState(ctx))
+      forAllData[ScriptContext](ctx =>
+          accepts(ctx) ==>?: spending(ctx)((datum, redeemer, txInfo, txOutRef) =>
+              amountOf(redeemer) === lockedBy(txInfo, txOutRef) ||
+                  carriesTheRest(txInfo, txOutRef, datum, amountOf(redeemer))
+          )
+      )
     )
 
     test("spend's fourth guarantee holds of every script context, with the library's contracts") {
         // As the first and the third, with each walk an unknown. The clause reads the lovelace of
         // the output that keeps the rest; the validator compares that output's whole value with
-        // the spent one's less the lovelace withdrawn. What ties the two is the library's: the
-        // contracts that `Value.eq`, `Value.minus` and `Value.lovelace` state in their code, which
-        // the statement assumes of the unknowns of their calls
-        // (docs/design/verification-details/call-rule.md). The proof cites the proofs of those
-        // contracts as lemmas, and of `linearVesting`'s, which the validator also calls: so those
-        // proofs come first, and the guarantee rests on no contract that is not proved.
-        val lemmas = List[(Option[Statement], Statement => VerificationResult)](
-          statedContractHolds -> (verify(_, scheduleBudget)),
-          valueEqContractHolds -> (verify(_, valueEqBudget)),
-          lovelaceContractHolds -> (verify(_, lovelaceBudget)),
-          valueMinusContractHolds -> proveValueMinus,
-          findInputContractHolds -> proveFindInput
-        )
-        lemmas.foreach { (statement, prove) =>
-            val stated = statement.getOrElse(fail("a function states no contract"))
-            // A contract its own test proved is a theorem already, and is not proved again.
-            if !verifier.theorems.exists(_.statement.name == stated.name) then
-                val proved = prove(stated)
-                assert(proved.meets(stated), explain(stated, proved))
-        }
+        // the spent one's less the lovelace withdrawn. What ties the two is the specs that
+        // `Value.eq`, `Value.minus` and `Value.lovelace` state in their code, which the statement
+        // assumes of the unknowns of their calls (docs/design/verification-details/call-rule.md).
+        // The proof cites the proof of each spec it assumes, so it rests on none that is not
+        // proved.
         val result = verify(
           VerificationRequest(
             stateIsCarried,
@@ -668,11 +672,14 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           )
         )
         assert(result.meets(stateIsCarried), explain(stateIsCarried, result))
-        val proof = proofOf(result)
-        assert(proof.assumed.isEmpty, explain(result))
         assert(
-          proof.usedLemmas.map(_.statement.name).toSet ==
-              lemmas.flatMap(_._1).map(_.name).toSet,
+          result.assumesSpecs(
+            linearVesting.spec,
+            findInput.spec,
+            lovelace.spec,
+            valueMinus.spec,
+            valueEq.spec
+          ),
           explain(result)
         )
     }
@@ -688,7 +695,10 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     private val stateIsCarriedLimited = verifier.statement(
       "vesting.spend.state_is_carried_limited",
       forAllDataLimited[ScriptContext](ctx => partialWithdrawalLimited(ctx))(ctx =>
-          accepts(ctx) ==>?: carriesTheState(ctx)
+          accepts(ctx) ==>?: spending(ctx)((datum, redeemer, txInfo, txOutRef) =>
+              amountOf(redeemer) === lockedBy(txInfo, txOutRef) ||
+                  carriesTheRest(txInfo, txOutRef, datum, amountOf(redeemer))
+          )
       )
     )
 

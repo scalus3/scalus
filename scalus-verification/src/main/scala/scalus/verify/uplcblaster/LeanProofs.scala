@@ -411,6 +411,41 @@ final class LeanProofs private (
       */
     def verify(request: VerificationRequest): VerificationResult = verified(verifier, request)
 
+    /** How each statement of a spec is proved, by the statement's name ([[provedBy]]). */
+    private val specProofs =
+        new java.util.concurrent.ConcurrentHashMap[
+          String,
+          (Statement, Statement => VerificationResult)
+        ]()
+
+    /** The statements of specs being proved now, so that one is not proved inside its own proof. */
+    private val provingSpecs = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()
+
+    /** Declares how `statement`, the statement of a spec a function states in its code, is proved:
+      * a proof that assumes specs ([[CallsAsUnknowns]]) proves it first where it is not yet a
+      * theorem, so that it can cite it, as where its own test has not run.
+      */
+    def provedBy(statement: Statement)(prove: Statement => VerificationResult): Statement = {
+        specProofs.put(statement.name, statement -> prove)
+        statement
+    }
+
+    /** Proves each spec declared with [[provedBy]] that is not yet a theorem, but `goal`. */
+    private def proveSpecs(goal: Statement): Unit =
+        specProofs.values.asScala.toList.sortBy(_._1.name).foreach { (spec, prove) =>
+            if spec.name != goal.name &&
+                !verifier.theorems.exists(_.statement.name == spec.name) &&
+                provingSpecs.add(spec.name)
+            then
+                try
+                    val result = prove(spec)
+                    if !result.meets(spec) then
+                        failed(
+                          s"${spec.name}, a spec ${goal.name} assumes: ${LeanProofs.describe(result)}"
+                        )
+                finally provingSpecs.remove(spec.name)
+        }
+
     /** The budget a check within one is asked for at ([[Budget.Within]]). */
     private def withinOf(blaster: UplcBlaster): Option[Int] = blaster.budget match
         case Budget.Within(steps) => Some(steps)
@@ -425,6 +460,9 @@ final class LeanProofs private (
         val name = statement.name
         def isTheorem = verifier.theorems.exists(_.statement eq statement)
         val wasTheorem = isTheorem
+        request.tactic match
+            case unknowns: CallsAsUnknowns if unknowns.assumesSpecs => proveSpecs(statement)
+            case _                                                  =>
         val result = run(verifier, statement, request.tactic, request.premises)
         // The budget a check within one is asked for at.
         val within = request.tactic match
@@ -968,6 +1006,21 @@ final class LeanProofs private (
     def explain(statement: Statement, result: VerificationResult): String =
         s"${statement.name}: ${LeanProofs.describe(result)}"
 
+    extension (result: VerificationResult) {
+
+        /** Whether `result` is a proof that assumes `specs`, and no other, each proved: of each
+          * function whose calls it took as unknowns, the spec the function states in its code
+          * (`function.spec`), which a theorem it cites proves
+          * (docs/design/verification-details/call-rule.md). A spec's precondition is not assumed:
+          * it is what the calls owe.
+          */
+        def assumesSpecs(specs: FunctionContract[?, ?]*): Boolean = result match
+            case VerificationResult.Proven(proof) =>
+                verifier.clausesAssumed(proof) ==
+                    specs.flatMap(_.clauses).filter(_.kind != Clause.Kind.Expects).toSet
+            case _ => false
+    }
+
     /** The integer `value` is, as a variable of a counterexample. */
     def integer(value: Constant): BigInt = value match
         case Constant.Integer(integer) => integer
@@ -1083,7 +1136,11 @@ object LeanProofs {
     private[uplcblaster] def describe(result: VerificationResult): String = {
         // A proof names the contracts it rests on, which no theorem proves.
         result match
-            case VerificationResult.Proven(_) => "a proof"
+            case VerificationResult.Proven(proof) =>
+                proof.usedLemmas match
+                    case Nil => "a proof"
+                    case lemmas =>
+                        lemmas.map(_.statement.name).mkString("a proof citing ", ", ", "")
             case VerificationResult.ProvenWithin(proof, bound) =>
                 s"a proof within $bound${Clause.assuming(proof.premises)}"
             case VerificationResult.ProvenAssuming(proof) =>

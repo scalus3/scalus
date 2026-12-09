@@ -358,6 +358,37 @@ final class Verifier private (results: Option[KeptResults]) {
       */
     private var stating: Map[String, Set[Clause]] = Map.empty
 
+    /** The statement [[guarantees]] declared of each clause it states on its own. */
+    private var guaranteeByClause: Map[Clause, Statement] = Map.empty
+
+    /** The statement [[guarantees]] declared of `clause`, as a test finds the clause by its
+      * condition: `verifier.guaranteeOf(clause(f)(condition))` ([[Props.clause]]). It throws where
+      * there is none: where `guarantees` was not asked of the function, or could not state the
+      * clause.
+      */
+    def guaranteeOf(clause: Clause): Statement =
+        guaranteeByClause.getOrElse(
+          clause,
+          throw new NoSuchElementException(
+            s"no statement of the clause ${clause.where}: " +
+                unstatable.getOrElse(
+                  clause,
+                  "guarantees was not asked of the function whose code states it"
+                )
+          )
+        )
+
+    /** The clauses of the specs `proof` assumes: those the lemmas it cites state, of the functions
+      * whose calls it took as unknowns, and those it assumes that no theorem proves. A precondition
+      * is none of them: the call rule does not assume it
+      * (docs/design/verification-details/call-rule.md).
+      */
+    def clausesAssumed(proof: Proof): Set[Clause] =
+        proof.usedLemmas
+            .flatMap(lemma => stating.getOrElse(lemma.statement.name, Set.empty))
+            .toSet ++
+            proof.premises.collect { case clause: Clause => clause }
+
     /** The statements proved only where contracts that no theorem proves hold
       * ([[VerificationResult.ProvenAssuming]]), with the clauses of those contracts.
       */
@@ -669,11 +700,13 @@ final class Verifier private (results: Option[KeptResults]) {
                             conditions += holds -> line
                             stated += clause
                             val name = s"$owner/ensures#${index + 1}"
-                            statements += declare(
+                            val declared = declare(
                               name,
                               statedAs(holds),
                               Origin.Guarantee(function, line)
                             )
+                            statements += declared
+                            guaranteeByClause = guaranteeByClause.updated(clause, declared)
                             stating = stating.updated(name, Set(clause))
                         case None => cannot("not found on a path")
                 case (None, false) =>
