@@ -505,7 +505,9 @@ object CallsAsUnknowns {
                 (inner => SIR.Let(bindings, rebuild(inner), flags, anns), expression)
             case other => (identity, other)
         val (rebuild, expression) = peel(sir)
-        val loops = loopingDefinitions(definitions.values.toList)
+        val loops = Specifications.looping(
+          definitions.values.toList.map(d => (d.name, d.value, d.recursive))
+        )
         // A premise is a program of its own, among the definitions of the leaf it comes from, and
         // reads an unknown, of the prelude's Option.
         def close(premise: AnnotatedSIR): SIR =
@@ -518,48 +520,6 @@ object CallsAsUnknowns {
             SIR.Decl(table.option, rewritten)
         else rewritten
     }
-
-    /** The definitions whose code loops: a recursive one, one with a recursive `let`, and one that
-      * calls one of those.
-      */
-    private def loopingDefinitions(definitions: List[Definition]): Set[String] = {
-        val names = definitions.map(_.name).toSet
-        val direct = definitions.filter(d => d.recursive || hasRecursiveLet(d.value)).map(_.name)
-        val calls = definitions.map(d => d.name -> referenced(d.value, names)).toMap
-        var loops = direct.toSet
-        var changed = true
-        while changed do
-            val more = definitions
-                .map(_.name)
-                .filter(name => !loops(name) && calls(name).exists(loops))
-            changed = more.nonEmpty
-            loops ++= more
-        loops
-    }
-
-    private def hasRecursiveLet(sir: SIR): Boolean =
-        SIR.accumulate[Boolean](
-          sir,
-          false,
-          Set.empty,
-          (node, _, found) =>
-              found || (node match
-                  case SIR.Let(_, _, flags, _) => flags.isRec
-                  case _                       => false)
-        )
-
-    /** The definitions of `names` that `sir` refers to, and not a local value of one's name. */
-    private def referenced(sir: SIR, names: Set[String]): Set[String] =
-        SIR.accumulate[Set[String]](
-          sir,
-          Set.empty,
-          Set.empty,
-          (node, locals, found) =>
-              node match
-                  case SIR.Var(name, _, _) if names(name) && !locals(name) => found + name
-                  case SIR.ExternalVar(_, name, _, _) if names(name)       => found + name
-                  case _                                                   => found
-        )
 
     /** Whether `body` is a call that reads `name` as one of its arguments, or as the function it
       * calls, and so evaluates it whenever it is evaluated: the value or a field of it.
@@ -880,7 +840,7 @@ object CallsAsUnknowns {
       */
     private final class Leaf(
         definitions: Map[String, Definition],
-        loops: Set[String],
+        loops: Map[String, Int],
         library: String => Boolean,
         contracts: Boolean,
         variables: Set[String],
@@ -1055,7 +1015,7 @@ object CallsAsUnknowns {
         ): AnnotatedSIR =
             global(head) match
                 case Some(name)
-                    if (loops(name) || contracted(name)) &&
+                    if (loops.contains(name) || contracted(name)) &&
                         arguments.size == arity(definitions(name).value) && isValueType(tp) =>
                     val definition = definitions(name)
                     if definition.recursive || library(name) || contracted(name) then
@@ -1095,10 +1055,13 @@ object CallsAsUnknowns {
             case SIR.Let(binding :: _, _, _, _) => EraseSpecifications.isStatement(binding.value)
             case _                              => false
 
-        /** The unknown of the loop that `sir` states a contract around, with the premises of that
-          * contract: an inline function's, where it is inlined. Its conditions are the code's,
-          * written of the arguments the inlining put in place of the parameters, so the contract
-          * has none. None where the code under the contract is no loop, or no unknown.
+        /** The unknown of the walk that `sir` states a contract around, with the premises of that
+          * contract: an inline function's, where it is inlined. The walk is a loop, or a call of a
+          * definition that loops, as `List.findUniqueOrFail`'s code is a call of `findUniqueOrElse`
+          * ([[Specifications.isWalk]]): the call is then one unknown, whether the definition is one
+          * of the library or not. Its conditions are the code's, written of the arguments the
+          * inlining put in place of the parameters, so the contract has none. None where the code
+          * under the contract is no walk, or no unknown.
           */
         private def stated(
             sir: AnnotatedSIR,
@@ -1109,7 +1072,7 @@ object CallsAsUnknowns {
             else
                 for
                     loop <- annotated(Specifications.code(sir))
-                    if Specifications.isLoop(loop) && isValueType(loop.tp)
+                    if Specifications.isWalk(loop, loops) && isValueType(loop.tp)
                     written <- Specifications.stated(sir, "an inline function")
                     contract <- Contract.of(Nil, written)
                     read <- walk(loop, scope, anns, Some(contract))
@@ -1203,6 +1166,9 @@ object CallsAsUnknowns {
         private def written(sir: SIR): String = spine(sir)._1 match
             case SIR.Var(name, _, _)            => name
             case SIR.ExternalVar(_, name, _, _) => name
+            // A call behind the `let`s with which an inlining binds the arguments it passes, as
+            // `List.findUniqueOrFail`'s call of `findUniqueOrElse` is: named after the function.
+            case SIR.Let(_, body, flags, _) if !flags.isRec => written(body)
             case SIR.Let(List(binding), _, _, anns) =>
                 s"a loop (${binding.name}) at ${anns.pos.file}:${anns.pos.startLine + 1}"
             case _ => "a walk"
@@ -1359,7 +1325,7 @@ object CallsAsUnknowns {
             bound: Map[String, Int],
             depth: Int
         ): Option[Key] =
-            definitions.get(name).filterNot(_ => loops(name) || contracted(name)).flatMap {
+            definitions.get(name).filterNot(_ => loops.contains(name) || contracted(name)).flatMap {
                 definition =>
                     val (parameters, body) = lambdas(definition.value)
                     Option.when(
@@ -1406,7 +1372,7 @@ object CallsAsUnknowns {
             keyOfCode(spine(unwrapped(body))._1, values, bound, depth) match
                 case Key.Global(name) =>
                     name == toData || name == fromData || !definitions.contains(name) ||
-                    loops(name) || contracted(name)
+                    loops.contains(name) || contracted(name)
                 case _ => true
 
         /** The key of `sir`: `values` has the keys of the variables the program binds, and `bound`
