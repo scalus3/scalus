@@ -212,6 +212,21 @@
         "Value.minus's contract, stated in its code, holds of every two values"
       ]
     },
+    "vesting.control.beneficiary_signed_without_datum_check": {
+      "tactic": "uplc-blaster-unknowns",
+      "result": "proved",
+      "statement": "c472ec8a44198d72",
+      "programs": [
+        "b5b3687d5c6738c3"
+      ],
+      "notes": {
+        "budget": "984",
+        "kind": "BlasterOfUnknowns"
+      },
+      "tests": [
+        "without the datum check, spend's first guarantee still holds of every script context"
+      ]
+    },
     "vesting.control.sample_leaving_another_datum_is_accepted": {
       "tactic": "uplc-blaster",
       "result": "proved",
@@ -225,6 +240,36 @@
       },
       "tests": [
         "without the datum check, two withdrawals halfway through the period take everything"
+      ]
+    },
+    "vesting.control.something_is_withdrawn_without_datum_check": {
+      "tactic": "uplc-blaster",
+      "result": "proved",
+      "statement": "d2494909ff2e8fd2",
+      "programs": [
+        "548a9b9887b47729"
+      ],
+      "notes": {
+        "budget": "3300",
+        "kind": "Blaster"
+      },
+      "tests": [
+        "without the datum check, spend's second guarantee still holds of every script context"
+      ]
+    },
+    "vesting.control.unvested_stays_locked_without_datum_check": {
+      "tactic": "uplc-blaster-unknowns",
+      "result": "proved",
+      "statement": "c472ec8a44198d72",
+      "programs": [
+        "4a9286773f3f0409"
+      ],
+      "notes": {
+        "budget": "1328",
+        "kind": "BlasterOfUnknowns"
+      },
+      "tests": [
+        "without the datum check, spend's third guarantee still holds of every script context"
       ]
     },
     "vesting.schedule.bounded_without_condition": {
