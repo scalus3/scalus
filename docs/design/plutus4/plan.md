@@ -143,7 +143,8 @@ follow yet.
   node uses, pass at protocol version 12, and the pinned corpus still passes at protocol version 11.
   The corpus of plutus 1.73 is in: the `plutus-next` flake input, which
   `PlutusConformanceNextJvmTest` runs at protocol version 12 with its reference cost models. Every
-  case passes except those of the batch 7 builtins, which the suite ignores until they are in.
+  case passes, those of batch 7 included, and `JitConformanceNextTest` runs the batch 7 cases on
+  the JIT. Done: every item of the scope is in.
 
 ## Milestone 1: key-hash and native-script guards
 
