@@ -68,7 +68,8 @@ object MissingRequiredDatumsValidator extends STS.Validator {
                     datumOption match
                         case DatumOption.Hash(hash) => neededDatumHashes += hash
                         case DatumOption.Inline(_)  => // Inline datum, no hash to collect
-                case None if script.language == Language.PlutusV3 => // Datum for Plutus V3 script is optional
+                // From Plutus V3 on a datum is optional (CIP-69, `lang < PlutusV3` in Alonzo/UTxO.hs)
+                case None if script.language.ordinal >= Language.PlutusV3.ordinal =>
                 case None => inputsWithMissingDatumHash += input
 
         (neededDatumHashes.toSet, inputsWithMissingDatumHash.toSet)

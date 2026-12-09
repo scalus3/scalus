@@ -124,9 +124,11 @@ object JScalus {
       * @throws PlutusScriptEvaluationError
       *   if a script fails; it names the redeemer, classifies the failure, carries the script's
       *   traces and the arguments the script saw.
+      * @throws TypeError
+      *   if `protocolMajorVersion` is below 1, or the transaction does not decode at it.
       * @throws Error
-      *   for any other failure: malformed transaction or UTxO CBOR, an input no entry of the UTxO
-      *   set resolves, a script the transaction does not carry.
+      *   for any other failure: malformed UTxO CBOR, an input no entry of the UTxO set resolves, a
+      *   script the transaction does not carry.
       * @deprecated
       *   (since 1.2.0) Use `evaluator.evaluateTx(tx, utxos, slotConfig, costModels,
       *   protocolMajorVersion)`, the same evaluation. It takes the resolved inputs as CBOR
@@ -142,9 +144,7 @@ object JScalus {
         costModels: js.Array[js.Array[Double]],
         protocolMajorVersion: Int = CardanoInfo.mainnet.majorProtocolVersion.version
     ): js.Array[JRedeemerBudget] = surfacingErrors {
-        val tx = Transaction.fromCbor(txCborBytes.toByteArray)(using
-          ProtocolVersion(protocolMajorVersion, 0)
-        )
+        val tx = JEvaluator.transactionOf(txCborBytes, protocolMajorVersion)
         val utxo = JsCbor.decode[Map[TransactionInput, TransactionOutput]](utxoCborBytes)
         val cms = CostModels(costModels.zipWithIndex.map { case (cm, lang) =>
             lang -> cm.toIndexedSeq.map(_.toLong)

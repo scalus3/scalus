@@ -195,7 +195,7 @@ follow yet.
   baseline. What differs from the design:
   - `LedgerMap.readFields` reads both keyed maps, and step 3 can read the body with it.
   - An empty redeemers map already failed, through the check of `Redeemers.Map`. `Redeemers.Array`
-    is still accepted at protocol version 12: step 2 rejects it, as planned.
+    fails from protocol version 12 too, in this step rather than step 2.
   - Repeated key and bootstrap witnesses are found by their ordering, as the ledger finds them by
     `Ord`: two bootstrap witnesses of one key repeat, whatever they sign.
   - Every Plutus key fails below the protocol version of its language, not only the V4 keys: in
