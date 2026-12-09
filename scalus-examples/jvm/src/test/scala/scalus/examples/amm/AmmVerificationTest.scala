@@ -78,12 +78,12 @@ class AmmVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("a swap keeps the product of the reserves, and does not drain the pool") {
         val swapContract = swapContractHolds.getOrElse(fail("swapResult states no contract"))
         val contract = verify(swapContract)
-        assert(contract.meets(swapContract), explain(swapContract, contract))
+        assert(contract.meets(swapContract), contract.show)
         // negative control: without the fee's bound, the product falls.
         val withoutTheFeeBound = verify(productKeptWithoutTheFeeBound)
         assert(
           withoutTheFeeBound.meets(productKeptWithoutTheFeeBound),
-          explain(productKeptWithoutTheFeeBound, withoutTheFeeBound)
+          withoutTheFeeBound.show
         )
     }
 
@@ -109,12 +109,12 @@ class AmmVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("a redemption takes no more than its share") {
         val redeemContract = redeemContractHolds.getOrElse(fail("redeemDatum states no contract"))
         val contract = verify(redeemContract)
-        assert(contract.meets(redeemContract), explain(redeemContract, contract))
+        assert(contract.meets(redeemContract), contract.show)
         // negative control: a redemption of more than the supply.
         val withoutTheSupplyBound = verify(reservesKeptWithoutTheSupplyBound)
         assert(
           withoutTheSupplyBound.meets(reservesKeptWithoutTheSupplyBound),
-          explain(reservesKeptWithoutTheSupplyBound, withoutTheSupplyBound)
+          withoutTheSupplyBound.show
         )
     }
 
@@ -197,7 +197,7 @@ class AmmVerificationTest extends AnyFunSuite with LeanProofsSuite {
             lean
           )
         )
-        assert(result.isFailed, explain(depositDilutesNoToken, result))
+        assert(result.isFailed, result.show)
         val reason = result.why.getOrElse("")
         assert(reason.toLowerCase.contains("type mismatch"), reason)
     }
@@ -212,7 +212,7 @@ class AmmVerificationTest extends AnyFunSuite with LeanProofsSuite {
           depositContractHolds.getOrElse(fail("depositDatum states no contract")),
           UplcBlaster(Budget.LeanSteps(depositBudget), lean)
         )
-        assert(result.isFailed, explain(result))
+        assert(result.isFailed, result.show)
         val reason = result.why.getOrElse("")
         assert(reason.contains("translateApp: unexpected application"), reason)
         assert(reason.contains("Init.Data.Nat.Log2"), reason)

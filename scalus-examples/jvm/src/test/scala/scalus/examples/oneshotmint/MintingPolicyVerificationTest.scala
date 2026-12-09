@@ -150,7 +150,7 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // They are proved together, so that the tactic runs the policy once for both.
         val guarantees = mintGuarantees.together.getOrElse(fail("mint states no guarantee"))
         val result = verify(guarantees)
-        assert(result.meets(guarantees), explain(guarantees, result))
+        assert(result.meets(guarantees), result.show)
     }
 
     private val seedMintsTheTokens = verifier.statement(
@@ -171,10 +171,10 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("the transaction that spends the seed mints the tokens") {
         // Wherever the seed is among its inputs, and whether the mint has another policy.
         val mints = verify(seedMintsTheTokens)
-        assert(mints.meets(seedMintsTheTokens), explain(seedMintsTheTokens, mints))
+        assert(mints.meets(seedMintsTheTokens), mints.show)
         // negative control: in a quantity other than the tokens', it is rejected
         val anyQuantity = verify(seedMintsAnyQuantity)
-        assert(anyQuantity.meets(seedMintsAnyQuantity), explain(seedMintsAnyQuantity, anyQuantity))
+        assert(anyQuantity.meets(seedMintsAnyQuantity), anyQuantity.show)
     }
 
     private val burnsWithoutTheSeed = verifier.statement(
@@ -192,12 +192,12 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("a transaction that does not spend the seed burns the tokens") {
         // The tokens are not stuck once minted.
         val burns = verify(burnsWithoutTheSeed)
-        assert(burns.meets(burnsWithoutTheSeed), explain(burnsWithoutTheSeed, burns))
+        assert(burns.meets(burnsWithoutTheSeed), burns.show)
         // negative control: so the policy accepts a transaction that does not spend the seed
         val onlyWithTheSeed = verify(acceptedOnlyWithTheSeed)
         assert(
           onlyWithTheSeed.meets(acceptedOnlyWithTheSeed),
-          explain(acceptedOnlyWithTheSeed, onlyWithTheSeed)
+          onlyWithTheSeed.show
         )
     }
 
@@ -243,7 +243,7 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
           deployedOnlyTheSeedMints,
           UplcBlaster(Budget.Within(2000), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(deployedOnlyTheSeedMints, result))
+        assert(result.isInconclusive, result.show)
         val reason = result.why.getOrElse("")
         assert(reason.contains("did not finish"), reason)
     }
@@ -266,7 +266,7 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(deployedOnlyTheSeedMintsLimited, 2500)
         assert(
           result.meets(deployedOnlyTheSeedMintsLimited),
-          explain(deployedOnlyTheSeedMintsLimited, result)
+          result.show
         )
     }
 
@@ -287,7 +287,7 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
           deployedOnlyTheSeedMintsAsRead,
           UplcBlaster(Budget.Within(2000), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(deployedOnlyTheSeedMintsAsRead, result))
+        assert(result.isInconclusive, result.show)
         val reason = result.why.getOrElse("")
         assert(reason.contains("did not finish"), reason)
     }
@@ -320,7 +320,7 @@ class MintingPolicyVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(deployedOnlyTheSeedMintsAsReadLimited, 5000)
         assert(
           result.meets(deployedOnlyTheSeedMintsAsReadLimited),
-          explain(deployedOnlyTheSeedMintsAsReadLimited, result)
+          result.show
         )
     }
 }

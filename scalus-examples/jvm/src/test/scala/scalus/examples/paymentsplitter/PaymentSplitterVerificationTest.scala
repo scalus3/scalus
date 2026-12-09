@@ -109,8 +109,8 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
     private def notFinished(statement: Statement, steps: Int): Unit = {
         val result =
             verifyWithoutKeeping(statement, UplcBlaster(Budget.LeanSteps(steps), lean, 60.seconds))
-        assert(result.isInconclusive, explain(statement, result))
-        assert(result.why.exists(_.contains("did not finish")), explain(result))
+        assert(result.isInconclusive, result.show)
+        assert(result.why.exists(_.contains("did not finish")), result.show)
     }
 
     test(
@@ -232,7 +232,7 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(p.spendRedeemerNamesItsInputLimited),
-          explain(p.spendRedeemerNamesItsInputLimited, result)
+          result.show
         )
     }
 
@@ -265,7 +265,7 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(p.spendNeedsItsOwnWithdrawalLimited),
-          explain(p.spendNeedsItsOwnWithdrawalLimited, result)
+          result.show
         )
     }
 
@@ -296,7 +296,7 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(p.spendWithItsWithdrawalIsAcceptedLimited),
-          explain(p.spendWithItsWithdrawalIsAcceptedLimited, result)
+          result.show
         )
     }
 
@@ -339,12 +339,12 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val neverDelegated = verify(p.stakeIsNeverDelegated)
         assert(
           neverDelegated.meets(p.stakeIsNeverDelegated),
-          explain(p.stakeIsNeverDelegated, neverDelegated)
+          neverDelegated.show
         )
         val registration = verify(p.stakeRegistrationIsAccepted)
         assert(
           registration.meets(p.stakeRegistrationIsAccepted),
-          explain(p.stakeRegistrationIsAccepted, registration)
+          registration.show
         )
     }
 
@@ -392,7 +392,7 @@ class PaymentSplitterVerificationTest extends AnyFunSuite with LeanProofsSuite {
             )
         do
             val result = verify(sample)
-            assert(result.meets(sample), explain(sample, result))
+            assert(result.meets(sample), result.show)
             assert(artifactOf(result).kind == ProofKind.LeanNative, sample.name)
     }
 }

@@ -97,7 +97,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("nothing is vested before the start") {
         val result = verify(zeroBeforeStart, scheduleBudget)
-        assert(result.meets(zeroBeforeStart), explain(zeroBeforeStart, result))
+        assert(result.meets(zeroBeforeStart), result.show)
     }
 
     private val everythingFromTheEnd = verifier.statement(
@@ -111,7 +111,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("everything is vested from the end of the period on") {
         val result = verify(everythingFromTheEnd, scheduleBudget)
-        assert(result.meets(everythingFromTheEnd), explain(everythingFromTheEnd, result))
+        assert(result.meets(everythingFromTheEnd), result.show)
     }
 
     private val scheduleReturns = verifier.statement(
@@ -124,7 +124,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("the schedule returns for every datum and time") {
         // Whatever the datum's numbers are: it does not divide by a zero duration.
         val result = verify(scheduleReturns, scheduleBudget)
-        assert(result.meets(scheduleReturns), explain(scheduleReturns, result))
+        assert(result.meets(scheduleReturns), result.show)
     }
 
     /** The contract `linearVesting` states in its body, and that it returns: none where it states
@@ -165,19 +165,19 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // to return.
         val stated = statedContractHolds.getOrElse(fail("linearVesting states no contract"))
         val contract = verify(stated, scheduleBudget)
-        assert(contract.meets(stated), explain(stated, contract))
+        assert(contract.meets(stated), contract.show)
         // negative control: a wrong postcondition. From the end on, everything is vested.
         val belowTheAmount = verify(vestedBelowTheAmount, scheduleBudget)
         assert(
           belowTheAmount.meets(vestedBelowTheAmount),
-          explain(vestedBelowTheAmount, belowTheAmount)
+          belowTheAmount.show
         )
         // negative control: the bound needs its condition. A negative initial amount is below
         // what is vested before the start.
         val withoutCondition = verify(boundedWithoutCondition, scheduleBudget)
         assert(
           withoutCondition.meets(boundedWithoutCondition),
-          explain(boundedWithoutCondition, withoutCondition)
+          withoutCondition.show
         )
     }
 
@@ -201,12 +201,12 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("the vested amount does not decrease with time") {
         val holds = verify(doesNotDecrease, scheduleBudget)
-        assert(holds.meets(doesNotDecrease), explain(doesNotDecrease, holds))
+        assert(holds.meets(doesNotDecrease), holds.show)
         // negative control: a negative initial amount is taken away over time
         val forAnyAmount = verify(doesNotDecreaseForAnyAmount, scheduleBudget)
         assert(
           forAnyAmount.meets(doesNotDecreaseForAnyAmount),
-          explain(doesNotDecreaseForAnyAmount, forAnyAmount)
+          forAnyAmount.show
         )
     }
 
@@ -296,10 +296,10 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("Value.lovelace's contract, stated in its code, holds of every amount") {
         val stated = lovelaceContractHolds.getOrElse(fail("Value.lovelace states no contract"))
         val result = verify(stated, lovelaceBudget)
-        assert(result.meets(stated), explain(stated, result))
+        assert(result.meets(stated), result.show)
         // negative control: of no lovelace, the value is zero
         val notZero = verify(lovelaceIsNotZero, libraryControlBudget)
-        assert(notZero.meets(lovelaceIsNotZero), explain(lovelaceIsNotZero, notZero))
+        assert(notZero.meets(lovelaceIsNotZero), notZero.show)
     }
 
     /** A sample of the contract stated of the sum: `blaster-uplc` refutes no statement of `minus`
@@ -358,10 +358,10 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
     test("Value.eq's contract, stated in its code, holds of every two values") {
         val stated = valueEqContractHolds.getOrElse(fail("Value.eq states no contract"))
         val result = verify(stated, valueEqBudget)
-        assert(result.meets(stated), explain(stated, result))
+        assert(result.meets(stated), result.show)
         // negative control: the converse, as values of the same lovelace may hold other tokens
         val converse = verify(equalLovelaceIsEqual, libraryControlBudget)
-        assert(converse.meets(equalLovelaceIsEqual), explain(equalLovelaceIsEqual, converse))
+        assert(converse.meets(equalLovelaceIsEqual), converse.show)
     }
 
     test("Value.minus's contract, stated in its code, holds of every two values") {
@@ -369,8 +369,8 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // axioms (`ProofKind.LeanKernel`).
         val stated = valueMinusContractHolds.getOrElse(fail("Value.minus states no contract"))
         val result = proveValueMinus(stated)
-        assert(result.meets(stated), explain(stated, result))
-        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), explain(result))
+        assert(result.meets(stated), result.show)
+        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), result.show)
         // Of a sample, the contract's tests hold as the Scalus CEK runs them: `minus` returns, a
         // guarantee of the statement and no premise, and the lovelace of the difference is the
         // difference.
@@ -385,7 +385,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         // negative control: of the sum, which two lovelace less one refutes
         val ofTheSum = verify(minusOfTheSum, minusControlBudget)
-        assert(ofTheSum.meets(minusOfTheSum), explain(minusOfTheSum, ofTheSum))
+        assert(ofTheSum.meets(minusOfTheSum), ofTheSum.show)
     }
 
     test("TxInfo.findInputOrFail's contract, stated in its code, holds of every transaction") {
@@ -393,13 +393,13 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // hand, on Lean's own axioms (`ProofKind.LeanKernel`).
         val stated = findInputContractHolds.getOrElse(fail("findInputOrFail states no contract"))
         val result = proveFindInput(stated)
-        assert(result.meets(stated), explain(stated, result))
-        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), explain(result))
+        assert(result.meets(stated), result.show)
+        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), result.show)
         // negative control: where no input spends the reference, it does not return
         val ofAny = verify(findInputReturnsOfAnyReference, findInputControlBudget)
         assert(
           ofAny.meets(findInputReturnsOfAnyReference),
-          explain(findInputReturnsOfAnyReference, ofAny)
+          ofAny.show
         )
     }
 
@@ -425,7 +425,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("an output without a datum cannot be spent") {
         val result = verify(noDatumIsRejected, rejectionBudget)
-        assert(result.meets(noDatumIsRejected), explain(noDatumIsRejected, result))
+        assert(result.meets(noDatumIsRejected), result.show)
     }
 
     private val nonPositiveAmountIsRejected = verifier.statement(
@@ -442,7 +442,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(nonPositiveAmountIsRejected, rejectionBudget)
         assert(
           result.meets(nonPositiveAmountIsRejected),
-          explain(nonPositiveAmountIsRejected, result)
+          result.show
         )
     }
 
@@ -453,7 +453,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("the script validates nothing but spending") {
         val result = verify(onlySpending, rejectionBudget)
-        assert(result.meets(onlySpending), explain(onlySpending, result))
+        assert(result.meets(onlySpending), result.show)
     }
 
     // Withdrawals
@@ -500,7 +500,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // bound of what stays locked is exact.
         for sample <- List(sampleAccepted, sampleUnsigned, sampleOfTheVested, sampleOfMore) do
             val result = verify(sample, sampleBudget)
-            assert(result.meets(sample), explain(sample, result))
+            assert(result.meets(sample), result.show)
             assert(artifactOf(result).kind == ProofKind.LeanNative, sample.name)
     }
 
@@ -586,9 +586,9 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutContracts
           )
         )
-        assert(result.meets(beneficiarySigned), explain(beneficiarySigned, result))
+        assert(result.meets(beneficiarySigned), result.show)
         // It needs no contract of the functions the validator calls, and assumes none.
-        assert(proofOf(result).assumed.isEmpty, explain(result))
+        assert(proofOf(result).assumed.isEmpty, result.show)
     }
 
     // Of every script context, without limits: the validator rejects a spend of no amount at its
@@ -602,7 +602,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("spend's second guarantee holds of every script context: something is withdrawn") {
         val result = verify(somethingIsWithdrawn, guaranteesBudget)
-        assert(result.meets(somethingIsWithdrawn), explain(somethingIsWithdrawn, result))
+        assert(result.meets(somethingIsWithdrawn), result.show)
     }
 
     private val unvestedStaysLocked = verifier.statement(
@@ -631,8 +631,8 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutContracts
           )
         )
-        assert(result.meets(unvestedStaysLocked), explain(unvestedStaysLocked, result))
-        assert(proofOf(result).assumed.isEmpty, explain(result))
+        assert(result.meets(unvestedStaysLocked), result.show)
+        assert(proofOf(result).assumed.isEmpty, result.show)
     }
 
     // The step of a thread of withdrawals (docs/design/verification-details/multi-transaction.md):
@@ -671,7 +671,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             )
           )
         )
-        assert(result.meets(stateIsCarried), explain(stateIsCarried, result))
+        assert(result.meets(stateIsCarried), result.show)
         assert(
           result.assumesSpecs(
             linearVesting.spec,
@@ -680,7 +680,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             valueMinus.spec,
             valueEq.spec
           ),
-          explain(result)
+          result.show
         )
     }
 
@@ -723,7 +723,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           stateIsCarriedLimited,
           UplcBlaster(Budget.LeanSteps(guaranteesBudget), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(stateIsCarriedLimited, result))
+        assert(result.isInconclusive, result.show)
         val unfinished = result.why.getOrElse("")
         assert(unfinished.contains("did not finish"), unfinished)
     }
@@ -770,7 +770,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             result.why.exists(_.contains("values that their walks do not return"))
         assert(
           spurious || result.meets(stateIsCarriedWithoutDatumCheck),
-          explain(stateIsCarriedWithoutDatumCheck, result)
+          result.show
         )
     }
 
@@ -793,7 +793,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           stateIsCarriedWithoutDatumCheckLimited,
           UplcBlaster(Budget.LeanSteps(guaranteesBudget), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(stateIsCarriedWithoutDatumCheckLimited, result))
+        assert(result.isInconclusive, result.show)
         val unfinished = result.why.getOrElse("")
         assert(unfinished.contains("did not finish"), unfinished)
     }
@@ -830,7 +830,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             )
         do
             val result = verify(sample, sampleBudget)
-            assert(result.meets(sample), explain(sample, result))
+            assert(result.meets(sample), result.show)
             assert(artifactOf(result).kind == ProofKind.LeanNative, sample.name)
         for context <- List(sampleHalfwayUnder(vestedAtOnce), sampleOfTheRestUnder(vestedAtOnce))
         do
@@ -872,9 +872,9 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(beneficiarySignedWithoutDatumCheck),
-          explain(beneficiarySignedWithoutDatumCheck, result)
+          result.show
         )
-        assert(proofOf(result).assumed.isEmpty, explain(result))
+        assert(proofOf(result).assumed.isEmpty, result.show)
     }
 
     private val somethingIsWithdrawnWithoutDatumCheck = verifier.statement(
@@ -886,7 +886,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(somethingIsWithdrawnWithoutDatumCheck, guaranteesBudget)
         assert(
           result.meets(somethingIsWithdrawnWithoutDatumCheck),
-          explain(somethingIsWithdrawnWithoutDatumCheck, result)
+          result.show
         )
     }
 
@@ -906,9 +906,9 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(unvestedStaysLockedWithoutDatumCheck),
-          explain(unvestedStaysLockedWithoutDatumCheck, result)
+          result.show
         )
-        assert(proofOf(result).assumed.isEmpty, explain(result))
+        assert(proofOf(result).assumed.isEmpty, result.show)
     }
 
     test(
@@ -976,7 +976,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           owed,
           UplcBlaster(Budget.LeanSteps(obligationBudget), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(owed, result))
+        assert(result.isInconclusive, result.show)
         val unfinished = result.why.getOrElse("")
         assert(unfinished.contains("did not finish"), unfinished)
     }
@@ -993,7 +993,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result =
             verify(VerificationRequest(owed, UplcBlaster(Budget.LeanSteps(obligationBudget), lean)))
         // An obligation is declared to hold, as every one is: this one does not.
-        assert(result.isRefuted, explain(owed, result))
+        assert(result.isRefuted, result.show)
         val values = counterexampleOf(result)
         val amounts = values.collect { case (_, scalus.uplc.Constant.Data(context)) =>
             initialAmountOf(context.to[ScriptContext])
@@ -1029,7 +1029,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           assumed,
           UplcBlaster(Budget.LeanSteps(obligationBudget), lean, 60.seconds)
         )
-        assert(result.isInconclusive, explain(assumed, result))
+        assert(result.isInconclusive, result.show)
         val unfinished = result.why.getOrElse("")
         assert(unfinished.contains("did not finish"), unfinished)
     }
@@ -1047,7 +1047,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
             UplcBlaster(Budget.LeanSteps(obligationBudget), lean, 30.minutes)
           )
         )
-        assert(result.meets(assumed), explain(assumed, result))
+        assert(result.meets(assumed), result.show)
     }
 
     // Everything after the end of the period
@@ -1074,7 +1074,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
               statement,
               UplcBlaster(Budget.LeanSteps(1922), lean, 60.seconds)
             )
-            assert(result.isInconclusive, explain(statement, result))
+            assert(result.isInconclusive, result.show)
             val unfinished = result.why.getOrElse("")
             assert(unfinished.contains("did not finish"), unfinished)
         }
@@ -1113,7 +1113,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
               statement,
               UplcBlaster(Budget.LeanSteps(1922), lean, 60.seconds)
             )
-            assert(result.isInconclusive, explain(statement, result))
+            assert(result.isInconclusive, result.show)
             val unfinished = result.why.getOrElse("")
             assert(unfinished.contains("symbolically"), unfinished)
         }
