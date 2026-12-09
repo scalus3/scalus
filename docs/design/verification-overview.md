@@ -20,7 +20,10 @@ guard and shape, so that its validator, its builder and a Lean model are one ste
 [properties over several transactions](verification-details/multi-transaction.md): an invariant
 of a thread of outputs, from statements of one transaction and a lemma in Lean (proposed), and
 [the call rule](verification-details/call-rule.md): a call of a function with a proved contract
-replaced by a value of which its postcondition holds (proposed).
+replaced by a value of which its postcondition holds (proposed), and
+[proofs that read from the code](verification-details/readable-proofs.md): a test writes the
+clause it proves as a Scala expression and names the contracts it assumes by their functions, and
+the verifier prints the proof against the source lines (proposed).
 
 This document describes how logical statements about Scalus code are written in Scala and how they
 are proved. It fixes four layers and the contracts between them:
