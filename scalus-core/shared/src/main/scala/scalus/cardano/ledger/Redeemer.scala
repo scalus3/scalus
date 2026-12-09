@@ -149,48 +149,54 @@ object Redeemers:
                 }
                 w
 
-    /** CBOR decoder for Redeemers */
-    given Decoder[Redeemers] with
-        def read(r: Reader): Redeemers =
-            r.dataItem() match
-                case DataItem.ArrayHeader | DataItem.ArrayStart =>
-                    Redeemers.Array(r.read[IndexedSeq[Redeemer]]())
-                case DataItem.MapHeader | DataItem.MapStart =>
-                    // Map format
-                    given decoder: Decoder[
-                      immutable.VectorMap[(RedeemerTag, Int), (Data, ExUnits)]
-                    ] = Decoder
-                        .constructForMap[(RedeemerTag, Int), (Data, ExUnits), immutable.VectorMap[
-                          (RedeemerTag, Int),
-                          (Data, ExUnits)
-                        ]](immutable.VectorMap.empty)
-                    val redeemers =
-                        r.read[immutable.VectorMap[(RedeemerTag, Int), (Data, ExUnits)]]()
-                    Redeemers.Map(redeemers)
-                case _ => r.validationFailure("Expected Array or Map for Redeemers")
-
-    /** Reads redeemers as the ledger reads them at protocol version `pv`. From protocol version 12
-      * only the map format decodes, and a key repeated in it fails decoding (`decCBOR` of
-      * `RedeemersRaw` in Alonzo/TxWits.hs). Before it, the given decoder applies: both formats
-      * decode, and the last value of a repeated key wins.
+    /** CBOR decoder for Redeemers, as the ledger decodes them at the protocol version (`decCBOR` of
+      * `RedeemersRaw` in Alonzo/TxWits.hs):
+      *
+      *   - below protocol version 9 only the array form decodes;
+      *   - from 9 the map form decodes too, of a definite or an indefinite length, and neither form
+      *     may be empty. A key repeated in the map keeps its last value;
+      *   - from 12 only the map form decodes, and a repeated key fails.
+      *
+      * An empty array, which the ledger accepts below 9, fails as well: [[Redeemers]] has no empty
+      * value.
       */
-    private[ledger] def decoder(using pv: ProtocolVersion): Decoder[Redeemers] =
-        if pv < ProtocolVersion.dijkstraPV then summon[Decoder[Redeemers]]
-        else
-            Decoder { r =>
-                if !r.hasMapHeader && !r.hasMapStart then
-                    r.validationFailure(
-                      "List encoding of redeemers not supported starting with PV 12"
-                    )
-                var map = immutable.VectorMap.empty[(RedeemerTag, Int), (Data, ExUnits)]
-                LedgerMap.readEntries(r) {
-                    val key = r.read[(RedeemerTag, Int)]()
-                    if map.contains(key) then r.validationFailure(s"Repeated redeemer $key")
-                    map = map.updated(key, r.read[(Data, ExUnits)]())
-                }
-                if map.isEmpty then r.validationFailure("Expected redeemers map to be non-empty")
-                Redeemers.Map(map)
+    given decoder(using pv: ProtocolVersion): Decoder[Redeemers] = Decoder { r =>
+        if r.hasMapHeader || r.hasMapStart then
+            if pv < ProtocolVersion.conwayPV then
+                r.validationFailure(
+                  "Redeemers in the map form decode only from protocol version 9"
+                )
+            val distinct = pv >= ProtocolVersion.dijkstraPV
+            var map = immutable.VectorMap.empty[(RedeemerTag, Int), (Data, ExUnits)]
+            LedgerMap.readEntries(r) {
+                val key = r.read[(RedeemerTag, Int)]()
+                if distinct && map.contains(key) then r.validationFailure(s"Repeated redeemer $key")
+                map = map.updated(key, r.read[(Data, ExUnits)]())
             }
+            if map.isEmpty then r.validationFailure("Expected redeemers map to be non-empty")
+            Redeemers.Map(map)
+        else if pv >= ProtocolVersion.dijkstraPV then
+            r.validationFailure("List encoding of redeemers not supported starting with PV 12")
+        else if r.hasArrayHeader || r.hasArrayStart then
+            val redeemers = r.read[IndexedSeq[Redeemer]]()
+            if redeemers.isEmpty then
+                if pv >= ProtocolVersion.conwayPV then
+                    r.validationFailure("Empty list found, expected non-empty")
+                else
+                    r.validationFailure(
+                      "An empty list of redeemers, which the ledger accepts below protocol " +
+                          "version 9, has no Redeemers value"
+                    )
+            Redeemers.Array(redeemers)
+        else r.validationFailure("Expected Array or Map for Redeemers")
+    }
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use Redeemers.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_Redeemers extends Decoder[Redeemers]:
+        def read(r: Reader): Redeemers = decoder(using ProtocolVersion.conwayPV).read(r)
 
     /** Pretty prints Redeemers as a list */
     given Pretty[Redeemers] with

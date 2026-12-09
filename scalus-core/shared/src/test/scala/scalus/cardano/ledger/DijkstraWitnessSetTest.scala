@@ -125,8 +125,11 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
             // V3 scripts, key 7, come with protocol version 9
             if key != 7 then assert(decodeWitnessSet(bytes, v8).isSuccess, s"key $key at version 8")
         assertRejected(decodeWitnessSet(cbor(cborMap(value(8) -> cborSet())), v12), "non-empty")
-        val emptyRedeemers = cbor(cborMap(value(5) -> cborMap()))
-        for pv <- Seq(v9, v12) do assert(decodeWitnessSet(emptyRedeemers, pv).isFailure)
+        val emptyMap = cbor(cborMap(value(5) -> cborMap()))
+        for pv <- Seq(v9, v12) do
+            assertRejected(decodeWitnessSet(emptyMap, pv), "Expected redeemers map to be non-empty")
+        val emptyArray = cbor(cborMap(value(5) -> cborArray()))
+        assertRejected(decodeWitnessSet(emptyArray, v9), "Empty list found, expected non-empty")
     }
 
     // ==================== duplicates, from Binary/Golden.hs ====================
@@ -191,6 +194,35 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
             )
         // The map form still decodes at 12
         assert(decodeWitnessSet(cbor(cborMap(value(5) -> cborMap(redeemer))), v12).isSuccess)
+    }
+
+    test("redeemers in the map form fail below protocol version 9, in the array form decode") {
+        val map = cbor(cborMap(value(5) -> cborMap(redeemer)))
+        assertRejected(
+          decodeWitnessSet(map, v8),
+          "Redeemers in the map form decode only from protocol version 9"
+        )
+        assert(decodeWitnessSet(map, v9).isSuccess)
+        val array = cbor(
+          cborMap(
+            value(5) -> cborArray(
+              cborArray(value(0), value(10), value(20), cborArray(value(30), value(40)))
+            )
+          )
+        )
+        assert(decodeWitnessSet(array, v8).get.redeemers.get.value.toSeq.size == 1)
+    }
+
+    test("the given decoder of Redeemers in Scalus 1.5 reads at protocol version 9") {
+        val repeated = cbor(cborMap(redeemer, redeemer))
+        val array =
+            cbor(
+              cborArray(cborArray(value(0), value(10), value(20), cborArray(value(30), value(40))))
+            )
+        @nowarn("cat=deprecation")
+        val old = Redeemers.given_Decoder_Redeemers
+        assert(Cbor.decode(repeated).to[Redeemers](using old).value.toSeq.size == 1)
+        assert(Cbor.decode(array).to[Redeemers](using old).value.toSeq.size == 1)
     }
 
     test("two bootstrap witnesses of one key repeat at protocol version 12, whatever they sign") {
