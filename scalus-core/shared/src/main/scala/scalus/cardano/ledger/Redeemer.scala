@@ -157,6 +157,7 @@ object Redeemers:
       *     may be empty. A key repeated in the map keeps its last value;
       *   - from 12 only the map form decodes, and a repeated key fails.
       *
+      * A key repeated in the array keeps its last entry, as the ledger reads the array into a map.
       * An empty array, which the ledger accepts below 9, fails as well: [[Redeemers]] has no empty
       * value.
       */
@@ -178,7 +179,12 @@ object Redeemers:
         else if pv >= ProtocolVersion.dijkstraPV then
             r.validationFailure("List encoding of redeemers not supported starting with PV 12")
         else if r.hasArrayHeader || r.hasArrayStart then
-            val redeemers = r.read[IndexedSeq[Redeemer]]()
+            val all = r.read[IndexedSeq[Redeemer]]()
+            // The ledger reads the list into a map (`Map.fromList`): the last entry of a key wins
+            val last = all.iterator.zipWithIndex.map((e, i) => (e.tag, e.index) -> i).toMap
+            val redeemers = all.zipWithIndex.collect {
+                case (e, i) if last((e.tag, e.index)) == i => e
+            }
             if redeemers.isEmpty then
                 if pv >= ProtocolVersion.conwayPV then
                     r.validationFailure("Empty list found, expected non-empty")
