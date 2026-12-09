@@ -22,8 +22,8 @@ of a thread of outputs, from statements of one transaction and a lemma in Lean (
 [the call rule](verification-details/call-rule.md): a call of a function with a proved contract
 replaced by a value of which its postcondition holds (proposed), and
 [proofs that read from the code](verification-details/readable-proofs.md): a test writes the
-clause it proves as a Scala expression and names the contracts it assumes by their functions, and
-the verifier prints the proof against the source lines (proposed).
+clause it proves over the handler's parameters and names the specs it assumes by their functions
+(done), and the verifier prints the proof against the source lines (proposed).
 
 This document describes how logical statements about Scalus code are written in Scala and how they
 are proved. It fixes four layers and the contracts between them:
