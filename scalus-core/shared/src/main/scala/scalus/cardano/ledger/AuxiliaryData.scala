@@ -300,7 +300,7 @@ object AuxiliaryData:
       * key of a Plutus version that the protocol version does not have: key 5, the V4 scripts,
       * comes with protocol version 12.
       */
-    given decoder(using pv: ProtocolVersion = ProtocolVersion.conwayPV): Decoder[AuxiliaryData] =
+    given decoder(using pv: ProtocolVersion): Decoder[AuxiliaryData] =
         Decoder { r =>
             import io.bullet.borer.DataItem as DI
 

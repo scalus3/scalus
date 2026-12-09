@@ -242,6 +242,23 @@ filters in build.sbt: `scalus.compiler.sir.lowering`,
 take per-symbol filters only, never wildcards. Internal/compiler/prelude code
 is out of scope for interop style rules and stays fully idiomatic Scala.
 
+## Ledger Decoders and the Protocol Version
+
+The ledger decodes some types differently at different protocol versions
+(`ifDecoderVersionAtLeast` in cardano-ledger).
+
+- A type whose decoding changes at a protocol version from 9 on has one given decoder, which takes
+  the protocol version with no default: `given decoder(using ProtocolVersion): Decoder[A]`
+  (`Transaction`, `TransactionBody`, `TransactionWitnessSet`, `AuxiliaryData`, `Redeemers`). Code
+  with no protocol version in scope then fails to compile, instead of decoding at 9.
+- A type that decodes alike at every version from 9 on keeps a given that needs no protocol version,
+  documented as decoding "as at protocol version 9 and later" (`TransactionOutput`, `Address`,
+  `Withdrawals`; the tagged sets and maps take one, 9 by default). Its reading below 9 is
+  internal, `read(r)(using ProtocolVersion)`, and the decoders of the first kind call it.
+- When a protocol version changes how a type of the second kind decodes, move the type to the first
+  kind. Keep its released given as a deprecated plain object under the generated name
+  (`given_Decoder_A`), so that compiled code still links (see `Redeemers.given_Decoder_Redeemers`).
+
 ## Commit Guidelines
 
 - Use conventional commit style: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`
