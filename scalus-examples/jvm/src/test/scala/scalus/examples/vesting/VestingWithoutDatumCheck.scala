@@ -9,7 +9,9 @@ import scalus.cardano.onchain.plutus.prelude.Option.*
   * negative control of `VestingVerificationTest`'s statement that a withdrawal carries the state.
   *
   * Each withdrawal it accepts still meets the first three guarantees of `spend`, as each is of the
-  * transaction's own datum. But a withdrawal may leave the rest under a datum of its own, of a
+  * transaction's own datum: `VestingVerificationTest` proves them of it, of every script context
+  * (`vesting.control.beneficiary_signed_without_datum_check`, `something_is_withdrawn_…` and
+  * `unvested_stays_locked_…`). But a withdrawal may leave the rest under a datum of its own, of a
   * period of no time, and the next withdrawal then takes everything: a fault that shows only over
   * two transactions.
   */

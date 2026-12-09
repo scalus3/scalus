@@ -80,6 +80,9 @@ code; and a protocol of several validators with a thread token as the origin of 
   `minus`'s proof is the first of a statement about the run as Lean defines it, with only Lean's
   axioms (G5's check), with a big-step semantics of the CEK machine in Scalus's Lean library
   (`ScalusProofs.BigStep`).
+- M1 is done (2026-12-09): the copy without the datum check, vesting's negative control, keeps
+  the first three guarantees, proved of every context, and accepts a withdrawal that leaves the
+  rest under another datum, so only the fourth sees the missing check. G1's check is met.
 - Results today rest on what G1 lists. Of the exit criteria of §9, phase 0's is met. Phase 1's is
   met but for one part: a suite without a negative control does not fail yet. The criteria of the
   other phases are met in part.
@@ -129,9 +132,14 @@ datum check refutes the fourth guarantee, while the first three still hold. With
 unknowns, Lean's counterexample of that control is of no context (call rule, step 1), so the
 refutation is to come from a context: the sample the copy accepts, or a search with limits.
 
-Status, 2026-11-27: the four guarantees are proved of every script context, and the copy without
-the datum check accepts a sample that leaves the rest under another datum. Left of the exit: the
-statements that the first three still hold of the copy.
+Status, 2026-12-09: done. The four guarantees are proved of every script context (2026-11-27),
+and the copy without the datum check accepts a sample that leaves the rest under another datum.
+The first three hold of the copy, proved of every script context as of the validator: the first
+and the third with calls as unknowns, and the second without
+(`vesting.control.beneficiary_signed_without_datum_check`, `something_is_withdrawn_…` and
+`unvested_stays_locked_…`). On the Scalus CEK, on the sample that only the copy accepts, the
+fourth's statement is false, which replays the refutation on its own programs, and each of the
+three returns true, so none is vacuous.
 
 ### M2. The call rule beyond vesting (G2)
 

@@ -736,9 +736,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
       */
     private val stateIsCarriedWithoutDatumCheck = verifier.refute(
       "vesting.control.state_is_carried_without_datum_check",
-      forAllData[ScriptContext](ctx =>
-          succeeds(VestingWithoutDatumCheck.validate(ctx.toData)) ==>?: carriesTheState(ctx)
-      )
+      forAllData[ScriptContext](ctx => acceptsWithoutDatumCheck(ctx) ==>?: carriesTheState(ctx))
     )
 
     test(
@@ -835,6 +833,95 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
           halfOfTheAmount + halfOfTheAmount >
               VestingValidator.linearVesting(sampleConfig, BigInt(1500))
         )
+    }
+
+    // The first three guarantees, of the copy without the datum check, of every script context.
+    // Each is of the transaction's own datum, which the copy reads and checks as the validator
+    // does: the copy leaves out only its last check, of the datum of the output that keeps the
+    // rest. So each holds of the copy too, and is proved as of the validator. With the refutation
+    // of the fourth above, they say that the fourth guarantee is the one that sees the missing
+    // check, and that the control is no copy that breaks everything.
+
+    private val beneficiarySignedWithoutDatumCheck = verifier.statement(
+      "vesting.control.beneficiary_signed_without_datum_check",
+      forAllData[ScriptContext](ctx =>
+          acceptsWithoutDatumCheck(ctx) ==>?: signedByTheBeneficiary(ctx)
+      )
+    )
+
+    test("without the datum check, spend's first guarantee still holds of every script context") {
+        // As of the validator: with each walk an unknown, the clause's check of the signature and
+        // the copy's are one unknown. Each is checked in the rejecting form, which runs the copy
+        // only to the check that rejects, and the copy's code before its last check is the
+        // validator's: so the search comes to the budget it came to of the validator's.
+        val result = verify(
+          VerificationRequest(
+            beneficiarySignedWithoutDatumCheck,
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutContracts
+          )
+        )
+        assert(
+          result.meets(beneficiarySignedWithoutDatumCheck),
+          explain(beneficiarySignedWithoutDatumCheck, result)
+        )
+        assert(proofOf(result).assumed.isEmpty, explain(result))
+    }
+
+    private val somethingIsWithdrawnWithoutDatumCheck = verifier.statement(
+      "vesting.control.something_is_withdrawn_without_datum_check",
+      forAllData[ScriptContext](ctx => acceptsWithoutDatumCheck(ctx) ==>?: withdrawsSomething(ctx))
+    )
+
+    test("without the datum check, spend's second guarantee still holds of every script context") {
+        val result = verify(somethingIsWithdrawnWithoutDatumCheck, guaranteesBudget)
+        assert(
+          result.meets(somethingIsWithdrawnWithoutDatumCheck),
+          explain(somethingIsWithdrawnWithoutDatumCheck, result)
+        )
+    }
+
+    private val unvestedStaysLockedWithoutDatumCheck = verifier.statement(
+      "vesting.control.unvested_stays_locked_without_datum_check",
+      forAllData[ScriptContext](ctx =>
+          acceptsWithoutDatumCheck(ctx) ==>?: keepsTheUnvestedLocked(ctx)
+      )
+    )
+
+    test("without the datum check, spend's third guarantee still holds of every script context") {
+        val result = verify(
+          VerificationRequest(
+            unvestedStaysLockedWithoutDatumCheck,
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutContracts
+          )
+        )
+        assert(
+          result.meets(unvestedStaysLockedWithoutDatumCheck),
+          explain(unvestedStaysLockedWithoutDatumCheck, result)
+        )
+        assert(proofOf(result).assumed.isEmpty, explain(result))
+    }
+
+    test(
+      "without the datum check, the first three conditions return true and the fourth false, " +
+          "where only the copy accepts"
+    ) {
+        // Run on the Scalus CEK, without Lean, on the withdrawal that leaves the rest under
+        // another datum, which the validator rejects. Read with `==>:`, an implication holds
+        // wherever the copy rejects; the fourth's does not hold here, so the copy accepts the
+        // sample, and the fourth is false of it: the control's refutation, replayed on the
+        // statement's own programs. The first three return true there, so they are not vacuous of
+        // the copy.
+        val sample = Constant.Data(sampleHalfwayUnder(vestedAtOnce))
+        assert(
+          !holdsAsImplicationOn(stateIsCarriedWithoutDatumCheck, sample),
+          stateIsCarriedWithoutDatumCheck.name
+        )
+        for statement <- List(
+              beneficiarySignedWithoutDatumCheck,
+              somethingIsWithdrawnWithoutDatumCheck,
+              unvestedStaysLockedWithoutDatumCheck
+            )
+        do assert(holdsAsImplicationOn(statement, sample), statement.name)
     }
 
     test("spend's conditions return true on the samples the validator accepts") {
@@ -1270,6 +1357,12 @@ object VestingVerificationTest {
       */
     inline def accepts(inline ctx: ScriptContext): Prop =
         succeeds(VestingValidator.validate(ctx.toData))
+
+    /** That the copy without the datum check, [[VestingWithoutDatumCheck]], accepts `ctx`, as
+      * [[accepts]] is of the validator.
+      */
+    inline def acceptsWithoutDatumCheck(inline ctx: ScriptContext): Prop =
+        succeeds(VestingWithoutDatumCheck.validate(ctx.toData))
 
     /** spend's first condition, of the context `ctx`: the beneficiary named in the datum signed the
       * transaction. It reads the datum as the validator does, and fails where it cannot be read. Of
