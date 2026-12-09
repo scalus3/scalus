@@ -166,16 +166,48 @@ three returns true, so none is vacuous.
    proved statements as premises of a
    statement with unknowns, which the lookup's unknown needs to be a value
    (`VerificationRequest.assuming`, 2026-12-03).
-3. `findUniqueOrFail`'s contract speaks of its predicate: it returns the one element of which the
-   predicate holds. It is stated and proved at each call, with the lambda written there in place
-   of the predicate.
+3. `findUniqueOrFail`'s contract, generic in its predicate (§7, decision 8). It is inline, but
+   its code is no loop: it calls `findUniqueOrElse`, a function of the library compiled once, with
+   the predicate and a continuation that fails. Its contract is stated in its code, of the
+   predicate: `Spec.returnsWhen(self.count(predicate) == 1)`, and
+   `.ensuring(found => predicate(found) && self.count(predicate) == 1)`. Each call inlines it
+   with its own lambda in place of the predicate, and so has its own instance of the contract.
+   The clause is one, of its place in `List.scala`, at every call: a theorem of one call's lambda
+   would be cited at a call of another, so the theorem is of every predicate. The contract holds
+   of every predicate: where the lookup returns `r`, its run applied the predicate to `r` and had
+   `true`, and to every other element and had `false`, and a run has one result; where `count` is
+   1, the predicate returned a Boolean of every element, and the lookup applies it to the same
+   ones. Partial correctness and where the call returns need no contract of the predicate. In
+   steps:
+   1. A contract stated around a walk. The `ensuring` and the head clauses of an inline
+      function whose code is a call of a function of the library that loops, as
+      `findUniqueOrElse`, are the contract of that call's unknown, as those around a loop are
+      (`Specifications.loopClauses`, `CallsAsUnknowns`), and no guarantees of the code it is
+      inlined into. Whether the callee loops is read from the definitions linked around the
+      function's code.
+   2. Statements of every function: a variable of a function type, as `A => Boolean`. Lean's
+      variable is a term, of which the statement's programs take the value as an argument.
+      Blaster proves no such statement; a proof by hand (`lean-manual`) can.
+   3. The theorem, in Scalus's Lean library: of every list and every predicate, of runs of any
+      number of steps, proved by hand with `ScalusProofs.BigStep`, about the compiled
+      `findUniqueOrElse` and `count`.
+   4. The callers that fix the predicate, as `TxInfo.findContinuingOutputOrFail`, cite it. Where
+      the guarantee's instance compares a value of a structured type with `===`, which is
+      `equalsData`, a solver may not use it (`findInputOrFail`'s guarantee compares fields for
+      that reason): such a caller restates it by fields, proved from the generic one.
+4. The library's contracts proved in the library (§7, decision 9). `findInputOrFail`'s theorem,
+   and its proof by hand, are the vesting suite's, and so are `Value`'s (M1, item 2): a proof of
+   another program that assumes the contract cites no theorem of it, and is no theorem. The
+   proofs move into Scalus's Lean library, beside `ledger.spending.own_input_is_found`, and every
+   verifier has the library's proved contracts as theorems. So does `findUniqueOrFail`'s (3).
 
-Decided: an inline function's contract is found by the code around its loop (§7, decision 3).
-`findInputOrFail` and `findUniqueOrFail` are inline, and state where they return with
-`Spec.returnsWhen`.
+Decided: an inline function's contract is found by the code around its loop, or around its
+call of a function of the library that loops (§7, decisions 3 and 8). `findInputOrFail` and
+`findUniqueOrFail` are inline, and state where they return with `Spec.returnsWhen`.
 
 Exit: each statement tagged `Unfinished` in the example suites finishes, or its reason names the
-lemma or the upstream issue it waits for.
+lemma or the upstream issue it waits for. The library's contracts that the suites cite are
+theorems of Scalus's library (items 3 and 4).
 
 ### M3. The call rule proved, and the run as Lean defines it (G4, G5)
 
@@ -365,7 +397,7 @@ Checked on GitHub, 2026-11-26.
 | Statements harvested from `require` | overview §8.3 | no phase has it; with the call rule, a harvested statement costs little | decide (§7, decision 7) |
 | Blaster's `#kind` over a model | several transactions, open question 4 | the thread lemma covers the invariants so far | defer |
 | A blueprint's script as the scope of a UAL property; a consumer of the documents | [statements as Lean modules](verification-details/lean-export.md) | the scope fits with M5's script targets | with M5, or defer |
-| A contract of a function for every function it takes (a contract of its argument inside its own), and so obligations of calls inside a function value | [statement semantics](verification-details/prop-semantics.md#call-site-obligations) | a validator writes its lambdas at the calls, so a contract stated at each call (M2) is enough so far | defer |
+| A contract of a function for every function it takes (a contract of its argument inside its own), and so obligations of calls inside a function value | [statement semantics](verification-details/prop-semantics.md#call-site-obligations) | a contract generic in the function it takes, proved of every function (M2, item 3), needs no contract of the argument for what the call returns and where it returns | defer |
 | The Scala kernel | overview §6.7; phase 4 | no backlog of lemmas calls for it | not planned |
 | Refinement inference in the compiler; a counterexample as a runnable Scala test | the August plan, `docs/local/verification/implementation-plan.md` (not in git) | outside the phases of §9 | decide |
 
@@ -388,3 +420,11 @@ Checked on GitHub, 2026-11-26.
    open question 9). It blocks M7.
 6. `lean-direct` as a tactic of its own (M9).
 7. `scalacheck` and statements harvested from `require`: planned or dropped (§6).
+8. A contract of a function that takes a function. Decided 2026-12-09: stated in the function's
+   code, of the function it takes, and proved once of every function, by hand. Not at each call:
+   a clause is of its place, so a theorem of one call's lambda would be cited at the call of
+   another. It needs statements of a variable of a function type (M2, item 3).
+9. How a verifier has the library's theorems (M2, item 4): with the proofs in Scalus's Lean
+   library, as statements every verifier declares and whose results the library keeps, or
+   otherwise. A project's verifier checks them where it has Lean, and takes them as kept where it
+   has not.
