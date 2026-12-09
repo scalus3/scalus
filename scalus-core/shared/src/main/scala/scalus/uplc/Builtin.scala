@@ -2,6 +2,7 @@ package scalus.uplc
 
 import scalus.uplc.builtin.*
 import scalus.uplc.builtin.Builtins.*
+import scalus.uplc.builtin.internal.ArrayOps
 import scalus.cardano.ledger.ExUnits
 import scalus.cardano.onchain.plutus.prelude.List as PList
 import scalus.uplc.Constant.given
@@ -1469,9 +1470,6 @@ class CardanoBuiltins(
 
     // Batch 7 (CIP-168), as plutus 1.73 defines them
 
-    /** The most indices `multiIndexArray` takes (Plutus `maximumIndexCount`) */
-    private val MaximumIndexCount = 1024
-
     // [ forall a, array(a), list(integer) ] -> list(a)
     val MultiIndexArray: BuiltinRuntime =
         mkMeaning(
@@ -1484,20 +1482,13 @@ class CardanoBuiltins(
           (_: Logger, args: Seq[CekValue]) =>
               args(0) match
                   case VCon(Constant.Array(tpe, arr)) =>
-                      val indices = integerList(args(1))
-                      // as Plutus, index by index: the count first, then the bounds
-                      val elements = indices.zipWithIndex.map { (idx, n) =>
-                          if n >= MaximumIndexCount then
-                              throw new BuiltinException(
-                                s"multiIndexArray: too many indices (maximum is $MaximumIndexCount)"
-                              )
-                          if idx < 0 || idx >= arr.length then
-                              throw new BuiltinException(
-                                s"multiIndexArray: index $idx out of bounds for array of length ${arr.length}"
-                              )
-                          arr(idx.toInt)
-                      }
-                      VCon(Constant.List(tpe, elements))
+                      // Plutus unlifts the indices by the type of the list, so a list of another
+                      // type fails, empty or not
+                      args(1) match
+                          case VCon(Constant.List(DefaultUni.Integer, indices)) =>
+                              VCon(Constant.List(tpe, ArrayOps.multiIndexArray(arr, indices)))
+                          case _ =>
+                              throw new KnownTypeUnliftingError(DefaultUni.List(Integer), args(1))
                   case _ => throw new DeserializationError(DefaultFun.MultiIndexArray, args(0))
           ,
           builtinCostModel.multiIndexArray
@@ -1536,19 +1527,6 @@ class CardanoBuiltins(
           ,
           builtinCostModel.assetCount
         )
-
-    /** The integers of an argument of type `list integer`. Plutus unlifts it by the type of the
-      * list, so a list of another type fails, empty or not.
-      */
-    private def integerList(arg: CekValue): List[BigInt] = {
-        arg match
-            case VCon(Constant.List(DefaultUni.Integer, elements)) =>
-                elements.map {
-                    case Constant.Integer(i) => i
-                    case _ => throw new KnownTypeUnliftingError(DefaultUni.List(Integer), arg)
-                }
-            case _ => throw new KnownTypeUnliftingError(DefaultUni.List(Integer), arg)
-    }
 
     /** The policy ids of the first argument of `keepPolicies` and `dropPolicies`, of type
       * `list bytestring`. Plutus unlifts it by the type of the list, so a list of another type
