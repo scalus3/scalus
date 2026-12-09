@@ -215,7 +215,8 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
 
     test("the constructor, apply and copy of Scalus 1.5 keep working, and copy keeps V4 scripts") {
         val e = TransactionWitnessSet.empty
-        @nowarn("cat=deprecation")
+        // The test calls the deprecated constructor and apply of Scalus 1.5 on purpose
+        @nowarn("msg=use (the constructor|apply) with plutusV4Scripts")
         val built = Seq(
           new TransactionWitnessSet(
             e.vkeyWitnesses,
@@ -241,7 +242,8 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
         assert(built.forall(_ == e))
         val withV4 = TransactionWitnessSet(plutusV4Scripts = TaggedSortedStrictMap(v4Script))
         val script = Script.PlutusV3(plutus)
-        @nowarn("cat=deprecation")
+        // The test calls the deprecated copy of Scalus 1.5 on purpose
+        @nowarn("msg=use copy with named arguments")
         val copied = withV4.copy(
           e.vkeyWitnesses,
           e.nativeScripts,
@@ -363,7 +365,8 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
             encode[AuxiliaryData](AuxiliaryData.AlonzoFormat(plutusV3Scripts = IndexedSeq(plutus)))
         val v4 =
             encode[AuxiliaryData](AuxiliaryData.AlonzoFormat(plutusV4Scripts = IndexedSeq(plutus)))
-        @nowarn("cat=deprecation")
+        // The test reads with the deprecated given of Scalus 1.5 on purpose
+        @nowarn("msg=use AuxiliaryData.decoder")
         val old = AuxiliaryData.given_Decoder_AuxiliaryData
         assert(Cbor.decode(v3).to[AuxiliaryData](using old).valueTry.isSuccess)
         assert(Cbor.decode(v4).to[AuxiliaryData](using old).valueTry.isFailure)

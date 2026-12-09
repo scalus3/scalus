@@ -67,8 +67,12 @@
   repeated key witness, bootstrap witness, native script, datum or redeemer fails, and so do
   redeemers in the array form. The given decoder of `AuxiliaryData` is `AuxiliaryData.decoder`,
   which takes the protocol version, 9 by default.
-- `TransactionWitnessSet.apply` and `copy` are overloaded, so an argument whose type came from the
-  parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
+- `TransactionWitnessSet` has a ninth field, `plutusV4Scripts`, so a pattern that binds all eight
+  fields of 1.5.0 needs a ninth binder. Its `apply` and `copy` are overloaded, so an argument whose
+  type came from the parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
+- `Block.decoder` takes the protocol version of the block's era, so decoding a `Block` on its own
+  needs a `given ProtocolVersion`; `BlockFile` gives it from its era tag and fails on a Byron or an
+  unknown tag. Code compiled against 1.5.0 keeps decoding at the version in the header.
 
 ### Added
 
@@ -111,10 +115,10 @@
 
 ### Changed
 
-- The JavaScript `evaluator.evaluateTx`, `TxEvaluator`, `balanceTx` and `Emulator`, and the
-  bloxbean `ScalusTransactionEvaluator`, decode a transaction at the protocol version they are
-  given, where they decoded it at 9, so a transaction with V4 scripts decodes from 12. A
-  `protocolMajorVersion` below 1 is a `TypeError`.
+- The JavaScript `evaluator.evaluateTx`, `TxEvaluator`, `balanceTx`, `Emulator` and the deprecated
+  `evalPlutusScripts`, and the bloxbean `ScalusTransactionEvaluator`, decode a transaction at the
+  protocol version they are given, where they decoded it at 9, so a transaction with V4 scripts
+  decodes from 12. A `protocolMajorVersion` below 1 is a `TypeError`.
 
 - From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
   as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
@@ -155,6 +159,11 @@
 
 ### Fixed
 
+- `BlockFile` decodes a block's transactions at the lowest protocol version of the block's era, as
+  the node does, not at the version in the header, which may be one major version ahead: a valid
+  Conway block whose header says 12 failed on the rules of 12.
+- `MissingRequiredDatumsValidator` lets a Plutus V4 script spend an output without a datum, as
+  from V3 on; it flagged a missing datum.
 - The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
   the release script.
 - Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to

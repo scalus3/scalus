@@ -5,6 +5,7 @@ import io.bullet.borer.derivation.ArrayBasedCodecs.*
 import scalus.serialization.cbor.Cbor as ScalusCbor
 import scalus.uplc.builtin.{platform, ByteString}
 
+import scala.annotation.targetName
 import scala.collection.immutable.TreeMap
 
 /** Represents a complete block in the Cardano blockchain
@@ -98,8 +99,34 @@ object Block:
 
     /** CBOR encoder for Block */
     given Encoder[Block] = Encoder.derived
-    given decoder(using OriginalCborByteArray): Decoder[Block] =
-        // Decoder.derived[Block]
+
+    /** CBOR decoder for Block. Its transactions decode at the given protocol version, which is the
+      * lowest version of the block's era, as the node decodes a block (`eraDecoder` in
+      * Core/Era.hs). The version in the header does not tell the era: it may run one major version
+      * ahead of the ledger's (`HeaderProtVerTooHigh` in Conway/Rules/Bbody.hs). [[BlockFile]] takes
+      * the version from its era tag.
+      */
+    given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[Block] =
+        r =>
+            r.readArrayHeader()
+            Block(
+              r.read[BlockHeader](),
+              r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
+              r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
+              r.read[Map[Int, KeepRaw[AuxiliaryData]]](),
+              r.read[IndexedSeq[Int]]()
+            )
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It decodes the
+      * transactions at the protocol version in the header, which may be one major version ahead of
+      * the block's era.
+      */
+    @deprecated(
+      "use Block.decoder with the protocol version of the block's era, or BlockFile",
+      "1.5.0"
+    )
+    @targetName("decoder")
+    def decoderAtHeaderVersion(using OriginalCborByteArray): Decoder[Block] =
         r =>
             r.readArrayHeader()
             val blockHeader = r.read[BlockHeader]()
@@ -112,12 +139,41 @@ object Block:
               r.read[IndexedSeq[Int]]()
             )
 
+/** A block as the node stores it, `[era, block]`, with the era tag of `encodeDiskHfcBlock` in
+  * ouroboros-consensus (Cardano/Node.hs): 2 for Shelley to 8 for Dijkstra.
+  */
 case class BlockFile(era: Int, block: Block)
 object BlockFile:
     /** CBOR encoder for BlockFile */
     given Encoder[BlockFile] = Encoder.derived
-    given decoder(using OriginalCborByteArray): Decoder[BlockFile] =
-        Decoder.derived[BlockFile]
+
+    /** CBOR decoder for BlockFile. The block decodes at the lowest protocol version of its era
+      * (`ProtVerLow` in Definition/Era.hs), as the node decodes it. A Byron block or an unknown era
+      * tag fails.
+      */
+    given decoder(using OriginalCborByteArray): Decoder[BlockFile] = Decoder { r =>
+        val unbounded = r.readArrayOpen(2)
+        val era = r.readInt()
+        given ProtocolVersion = protocolVersionOf(era) match
+            case Some(version) => version
+            case None if era == 0 || era == 1 =>
+                r.validationFailure(s"Era tag $era is a Byron block, which does not decode")
+            case None => r.validationFailure(s"Unknown era tag $era")
+        r.readArrayClose(unbounded, BlockFile(era, r.read[Block]()))
+    }
+
+    /** The lowest protocol version of the era of a block file's era tag, at which the node decodes
+      * the block's transactions.
+      */
+    private[ledger] def protocolVersionOf(era: Int): Option[ProtocolVersion] = era match
+        case 2 => Some(ProtocolVersion.shelleyPV)
+        case 3 => Some(ProtocolVersion.allegraPV)
+        case 4 => Some(ProtocolVersion.maryPV)
+        case 5 => Some(ProtocolVersion.alonzoPV)
+        case 6 => Some(ProtocolVersion.vasilPV)
+        case 7 => Some(ProtocolVersion.conwayPV)
+        case 8 => Some(ProtocolVersion.dijkstraPV)
+        case _ => None
 
     def fromCborArray(bytes: Array[Byte]): BlockFile =
         given OriginalCborByteArray = OriginalCborByteArray(bytes)

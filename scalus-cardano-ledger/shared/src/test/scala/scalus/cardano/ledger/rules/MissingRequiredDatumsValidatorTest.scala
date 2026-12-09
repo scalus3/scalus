@@ -71,6 +71,17 @@ class MissingRequiredDatumsValidatorTest extends AnyFunSuite, ValidatorRulesTest
         assert(result.isRight)
     }
 
+    test("MissingRequiredDatumsValidator success with no datum hash for PlutusV4") {
+        val plutusV4 = Script.PlutusV4(ByteString.fromHex("04"))
+        val utxo = Map(scriptUtxo(input(0), plutusV4.scriptHash))
+        val transaction = txSpending(input(0))(
+          TransactionWitnessSet(plutusV4Scripts = TaggedSortedStrictMap(plutusV4))
+        )
+
+        val result = validate(MissingRequiredDatumsValidator, utxo, transaction)
+        assert(result.isRight)
+    }
+
     test("MissingRequiredDatumsValidator success with supplemental datum from outputs") {
         val transaction = txSpending(input(0))(TransactionWitnessSet(plutusData = datums))
             .withBody(_.copy(outputs = IndexedSeq(Sized(outputWithDatumHash(500000L)))))

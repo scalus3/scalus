@@ -599,14 +599,19 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                 )
             case other => other
 
-    /** `witnessSet` without the scripts of the Plutus versions that `pv` does not have: the ledger
-      * fails to decode them (`mkPlutusScript`).
+    /** `witnessSet` without the scripts of the Plutus versions that `pv` does not have, which the
+      * ledger fails to decode (`mkPlutusScript`), and from protocol version 12 with its redeemers
+      * in the map form, the only form that decodes there.
       */
     def witnessSetAt(pv: ProtocolVersion)(
         witnessSet: TransactionWitnessSet
-    ): TransactionWitnessSet =
+    ): TransactionWitnessSet = {
         def has(language: Language) = pv.toMajor >= language.introducedInVersion
+        val redeemers =
+            if pv < ProtocolVersion.dijkstraPV then witnessSet.redeemers
+            else witnessSet.redeemers.map(r => KeepRaw(Redeemers.from(r.value.toSeq)))
         witnessSet.copy(
+          redeemers = redeemers,
           plutusV1Scripts =
               if has(Language.PlutusV1) then witnessSet.plutusV1Scripts
               else TaggedSortedStrictMap.empty,
@@ -620,6 +625,7 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
               if has(Language.PlutusV4) then witnessSet.plutusV4Scripts
               else TaggedSortedStrictMap.empty
         )
+    }
 
     /** Auxiliary data of protocol version 12, whose Alonzo format may hold V4 scripts. The given
       * generator has none of them, as protocol versions 9 to 11 have none.
@@ -937,18 +943,20 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
 
     given Arbitrary[TransactionBody] = Arbitrary(genTransactionBody)
 
-    given arbBlock(using RedeemerUnits): Arbitrary[Block] = Arbitrary {
+    /** A block whose transactions decode at `pv`, the lowest protocol version of its era. Its
+      * header has any protocol version, as a header may run ahead of the era.
+      */
+    def genBlockAt(pv: ProtocolVersion)(using RedeemerUnits): Gen[Block] = {
+        // Derived once per call, not once per draw.
+        val genWitnessSet = arbitrary[TransactionWitnessSet].map(witnessSetAt(pv))
+        val genAuxiliaryData = arbitrary[AuxiliaryData].map(auxiliaryDataAt(pv))
         for
             header <- arbitrary[BlockHeader]
             transactionBodies <- genVectorOfSizeFromArbitrary[KeepRaw[TransactionBody]](1, 4)
             transactionBodiesSize = transactionBodies.size
-            witnessSets <- genVectorOfSizeFromArbitrary[TransactionWitnessSet](
+            witnessSets <- Gen.containerOfN[IndexedSeq, TransactionWitnessSet](
               transactionBodiesSize,
-              transactionBodiesSize
-            )
-            // The block decodes them at the header's protocol version.
-            transactionWitnessSets = witnessSets.map(witnessSet =>
-                KeepRaw(witnessSetAt(header.headerBody.protocolVersion)(witnessSet))
+              genWitnessSet
             )
             auxiliaryDataSet <-
                 for
@@ -957,11 +965,8 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                       size,
                       for
                           key <- Gen.choose(0, transactionBodiesSize - 1)
-                          value <- arbitrary[AuxiliaryData]
-                      yield (
-                        key,
-                        KeepRaw(auxiliaryDataAt(header.headerBody.protocolVersion)(value))
-                      )
+                          value <- genAuxiliaryData
+                      yield (key, KeepRaw(value))
                     )
                 yield result
             invalidTransactions <-
@@ -975,13 +980,24 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
         yield Block(
           header,
           transactionBodies,
-          transactionWitnessSets,
+          witnessSets.map(KeepRaw(_)),
           auxiliaryDataSet,
           invalidTransactions
         )
     }
 
-    given arbBlockFile(using RedeemerUnits): Arbitrary[BlockFile] = autoDerived
+    /** A block that decodes at protocol version 9, as the given decoder of the tests reads it */
+    given arbBlock(using RedeemerUnits): Arbitrary[Block] =
+        Arbitrary(genBlockAt(ProtocolVersion.conwayPV))
+
+    /** A block file of any era from Shelley to Dijkstra, whose block decodes at its era's version
+      */
+    given arbBlockFile(using RedeemerUnits): Arbitrary[BlockFile] = {
+        // Derived once per summon, not once per draw.
+        val genBlockByEra =
+            (2 to 8).map(era => era -> genBlockAt(BlockFile.protocolVersionOf(era).get)).toMap
+        Arbitrary(Gen.choose(2, 8).flatMap(era => genBlockByEra(era).map(BlockFile(era, _))))
+    }
 
     given arbTransaction(using RedeemerUnits): Arbitrary[Transaction] = Arbitrary {
         // Derived once per summon, not once per draw.

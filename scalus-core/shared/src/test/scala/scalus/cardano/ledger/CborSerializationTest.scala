@@ -2,10 +2,12 @@ package scalus.cardano.ledger
 
 import io.bullet.borer.{Decoder, Encoder}
 import org.scalacheck.Arbitrary
+import org.scalacheck.Arbitrary.arbitrary
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
 import scalus.serialization.cbor.Cbor
+import scalus.uplc.builtin.Data
 
 class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, ArbitraryInstances {
     test(s"Hash should serialize and deserialize correctly"):
@@ -234,6 +236,33 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
 
     test(s"BlockFile should serialize and deserialize correctly"):
         testSerializationRoundTrip[BlockFile]
+
+    test("a block decodes at its era's protocol version, not at the one in its header"):
+        val generated = arbitrary[Block].sample.get
+        // A Conway block whose header runs one major version ahead, as Conway allows
+        val ahead = generated.header.copy(headerBody =
+            generated.header.headerBody.copy(protocolVersion = ProtocolVersion.dijkstraPV)
+        )
+        val redeemer = Redeemer(RedeemerTag.Spend, 0, Data.I(1), ExUnits(1, 1))
+        val witnessSet =
+            TransactionWitnessSet(redeemers =
+                Some(KeepRaw[Redeemers](Redeemers.Array(IndexedSeq(redeemer))))
+            )
+        val block = generated.copy(
+          header = ahead,
+          transactionBodies = generated.transactionBodies.take(1),
+          transactionWitnessSets = IndexedSeq(KeepRaw(witnessSet)),
+          auxiliaryDataSet = Map.empty,
+          invalidTransactions = IndexedSeq.empty
+        )
+        def bytes(era: Int) = Cbor.encode(BlockFile(era, block))
+        val conway = BlockFile.fromCborArray(bytes(7))
+        assert(conway.block.transactionWitnessSets.head.value.redeemers.get.value.toSeq.size == 1)
+        // A Dijkstra block rejects the array form of redeemers
+        val dijkstra = scala.util.Try(BlockFile.fromCborArray(bytes(8)))
+        assert(dijkstra.failed.get.getMessage.contains("List encoding of redeemers"))
+        for era <- Seq(1, 9) do
+            assert(scala.util.Try(BlockFile.fromCborArray(bytes(era))).isFailure)
 
     test(s"Transaction should serialize and deserialize correctly"):
         testSerializationRoundTrip[Transaction]

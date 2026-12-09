@@ -21,6 +21,20 @@ class JScalusTest extends AnyFunSuite {
         )
     }
 
+    test("JScalus.evalPlutusScripts: a protocol version below 1 is a TypeError") {
+        val name = "743042177a25ed7675d6258211df87cd7dcc208d2fa82cb32ac3c77221bd87c3.cbor"
+        val tx = platform.readFile(s"scalus-examples/js/src/main/ts/tx-$name").toUint8Array
+        val utxo = platform.readFile(s"scalus-examples/js/src/main/ts/utxo-$name").toUint8Array
+        val costModels =
+            CardanoInfo.mainnet.protocolParams.costModels.models.values
+                .map(_.map(_.toDouble).toJSArray)
+                .toJSArray
+        val error = intercept[js.JavaScriptException](
+          JScalus.evalPlutusScripts(tx, utxo, JsSlotConfig.mainnet, costModels, 0)
+        ).exception
+        assert(error.isInstanceOf[js.TypeError], error)
+    }
+
     test("JScalus.evalPlutusScripts with CBOR files") {
         // Read transaction CBOR bytes using platform-specific file I/O
         val txBytes = platform
