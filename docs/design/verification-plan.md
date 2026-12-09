@@ -185,12 +185,24 @@ three returns true, so none is vacuous.
       (`Specifications.loopClauses`, `CallsAsUnknowns`), and no guarantees of the code it is
       inlined into. Whether the callee loops is read from the definitions linked around the
       function's code.
-   2. Statements of every function: a variable of a function type, as `A => Boolean`. Lean's
-      variable is a term, of which the statement's programs take the value as an argument.
-      Blaster proves no such statement; a proof by hand (`lean-manual`) can.
+   2. Statements of every function: a variable of a function type, as `A => Boolean`
+      (`Quantifiable[A => B]`), for any tactic, Blaster's among them (§7, decision 10). Lean's
+      variable is a Lean function, `f : Data → Bool`, which the statement's programs take as an
+      oracle: a term of our Lean evaluator whose application to a value is `f` of it. Blaster
+      reads `f` as an uninterpreted function. A statement so stated is of every oracle; the
+      bridge lemma, proved by hand once in Scalus's library, makes it a statement of every
+      closure: a closure applied to values on which it returns behaves as an oracle, so a
+      program that applies it runs as one that applies that oracle. The lemma needs the closure
+      to have returned on every value a run applied it to: a run that returns did so, and where a
+      statement says that a program returns, its premise must say it, as `count(predicate) == 1`
+      does of the predicate. A variable that is any UPLC term instead would leave Blaster with
+      code it cannot run, and every such statement to a proof by hand.
    3. The theorem, in Scalus's Lean library: of every list and every predicate, of runs of any
-      number of steps, proved by hand with `ScalusProofs.BigStep`, about the compiled
-      `findUniqueOrElse` and `count`.
+      number of steps, about the compiled `findUniqueOrElse` and `count`. By hand, with
+      `ScalusProofs.BigStep`, as a list of any length needs induction, which Blaster does not
+      do, whatever its variables: `findInputOrFail`'s and `Value.minus`'s contracts take no
+      function and are proved by hand for that reason. The induction by hand may leave its
+      cases to Blaster, with the predicate as an oracle (2).
    4. The callers that fix the predicate, as `TxInfo.findContinuingOutputOrFail`, cite it. Where
       the guarantee's instance compares a value of a structured type with `===`, which is
       `equalsData`, a solver may not use it (`findInputOrFail`'s guarantee compares fields for
@@ -421,10 +433,16 @@ Checked on GitHub, 2026-11-26.
 6. `lean-direct` as a tactic of its own (M9).
 7. `scalacheck` and statements harvested from `require`: planned or dropped (§6).
 8. A contract of a function that takes a function. Decided 2026-12-09: stated in the function's
-   code, of the function it takes, and proved once of every function, by hand. Not at each call:
-   a clause is of its place, so a theorem of one call's lambda would be cited at the call of
-   another. It needs statements of a variable of a function type (M2, item 3).
+   code, of the function it takes, and proved once of every function. Not at each call: a clause
+   is of its place, so a theorem of one call's lambda would be cited at the call of another. It
+   needs statements of a variable of a function type (M2, item 3). `findUniqueOrFail`'s is proved
+   by hand for its list of any length, not for its predicate.
 9. How a verifier has the library's theorems (M2, item 4): with the proofs in Scalus's Lean
    library, as statements every verifier declares and whose results the library keeps, or
    otherwise. A project's verifier checks them where it has Lean, and takes them as kept where it
    has not.
+10. A variable of a function type. Decided 2026-12-09: a Lean function, which the programs take
+    as an oracle of our Lean evaluator, with a bridge lemma from closures to oracles proved by
+    hand once (M2, item 3, step 2). So Blaster proves statements of functions as of other
+    values, on data of a bounded size. Not any UPLC term: Blaster cannot run a closure whose
+    code it does not know, and every statement of a function would be for a proof by hand.
