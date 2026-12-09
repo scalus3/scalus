@@ -185,36 +185,26 @@ three returns true, so none is vacuous.
       (`Specifications.loopClauses`, `CallsAsUnknowns`), and no guarantees of the code it is
       inlined into. Whether the callee loops is read from the definitions linked around the
       function's code.
-   2. The theorem, in Scalus's Lean library: of every list and every predicate, of runs of any
-      number of steps, about the compiled `findUniqueOrElse` and `count`. By hand, with
-      `ScalusProofs.BigStep`, as a list of any length needs induction, which Blaster does not
-      do, whatever its variables: `findInputOrFail`'s and `Value.minus`'s contracts take no
-      function and are proved by hand for that reason. Its statement takes the predicate as a
-      variable of a function type (`Quantifiable[A => B]`), which a proof by hand reads as any
-      term (§7, decision 10): the theorem is of every closure, and needs no oracle and no bridge.
-      Of the predicate, the induction needs only that its application to the element at hand
-      returned a Boolean, a `Big` of that application. The premise gives it: `count(predicate)
-      == 1` is a run that returns, so it applied the predicate to every element, and each
-      application returned. To read that from a run, `ScalusProofs.BigStep` needs the converse
-      of `Big.run`: a run of the machine that comes to a value has a `Big`, by induction over its
-      steps, proved once.
-   3. Statements of every function for Blaster (§7, decision 10). Blaster cannot run a closure
-      whose code it does not know, and PlutusCore's machine has no step that applies a Lean
-      function: a new one would part Scalus's PlutusCore from upstream's. So a statement for
-      Blaster takes the function as a table, a variable list of pairs of `Data` and its answer,
-      and passes the program, for the function, a closure of UPLC that looks its argument up in
-      the table. The program is unchanged: each of its applications of the variable runs the
-      lookup, and Blaster runs it as any loop, on data of a bounded size; the functions the
-      program calls run their own code. A run applies the function to a few values only, and on
-      them every function gives the answers of some table, so a statement of every table is of
-      every function: the bridge lemma, proved by hand once in Scalus's library, says that a
-      closure that returned on the values a run applied it to runs as the table of its answers
-      on them. Where a statement says that a program returns, its premise must say that the
-      closure returned, as `count(predicate) == 1` does of the predicate. Of a function of data
-      to data, as `Data → Bool`; one whose argument or result is a function is for a proof by
-      hand (2). Each application walks the table, so a run grows with the square of its list.
-      `findUniqueOrFail` does not wait for it (2); its induction by hand may leave its cases to
-      Blaster with it.
+   2. Statements of every function: a variable of a function type, as `A => Boolean`
+      (`Quantifiable[A => B]`), in Scala only: `Quantifiable` is a marker,
+      and what reads the binder makes the statement's Lean variable any term, which the
+      statement's programs take as they take their other arguments. `lean-manual` takes such a
+      statement, and its theorem is of every closure; `blaster-uplc` refuses it, and says why:
+      Blaster cannot run a closure whose code it does not know (§7, decision 10).
+      `findUniqueOrFail`'s contract, stated in the code of a function that takes a function, is
+      such a statement.
+   3. The theorems, in Scalus's Lean library: of every list and every predicate, of runs of any
+      number of steps, about the compiled `List.find`, `findUniqueOrElse` and `count`. By hand,
+      with `ScalusProofs.BigStep`, as a list of any length needs induction, which Blaster does
+      not do, whatever its variables: `findInputOrFail`'s and `Value.minus`'s contracts take no
+      function and are proved by hand for that reason. Of the predicate, an induction needs only
+      that its application to the element at hand returned a Boolean, a `Big` of that
+      application, which is its premise: `FindInput.lean`'s `find_loop` proves `List.find`'s
+      loop so, of any closure, and `find` is compiled once, with its predicate a parameter. For
+      `findUniqueOrElse`, the statement's premise gives it: `count(predicate) == 1` is a run that
+      returns, so it applied the predicate to every element, and each application returned. To
+      read that from a run, `ScalusProofs.BigStep` needs the converse of `Big.run`: a run of the
+      machine that comes to a value has a `Big`, by induction over its steps, proved once.
    4. The callers that fix the predicate, as `TxInfo.findContinuingOutputOrFail`, cite it. Where
       the guarantee's instance compares a value of a structured type with `===`, which is
       `equalsData`, a solver may not use it (`findInputOrFail`'s guarantee compares fields for
@@ -453,11 +443,13 @@ Checked on GitHub, 2026-11-26.
    library, as statements every verifier declares and whose results the library keeps, or
    otherwise. A project's verifier checks them where it has Lean, and takes them as kept where it
    has not.
-10. A variable of a function type. Decided 2026-12-09: for a proof by hand, any term, and the
-    theorem is of every closure (M2, item 3, step 2); for Blaster, a table of the function's
-    answers, which the program takes through a closure of UPLC that looks its argument up, with
-    a bridge lemma from closures to tables proved by hand once (step 3). So Blaster proves
-    statements of functions as of other values, on data of a bounded size. Not an oracle, a Lean
+10. A variable of a function type. Decided 2026-12-09: any term, and a proof by hand of a
+    statement of it is of every closure (M2, item 3, steps 2 and 3). Blaster takes no such
+    statement: it cannot run a closure whose code it does not know. Where a statement for Blaster
+    needs one later, a table of the function's answers, which the program takes through a
+    closure of UPLC that looks its argument up: a run applies the function to a few values only,
+    and on them every function gives the answers of some table, with a bridge lemma from closures
+    to tables proved by hand once; of a function of data to data only. Not an oracle, a Lean
     function that the machine applies: PlutusCore's machine has no such step, and a new one would
     part Scalus's PlutusCore from upstream's. Blaster's rewrite rules
     (input-output-hk/Lean-blaster#472) give none either: a rule is of every call of a Lean
