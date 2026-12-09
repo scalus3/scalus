@@ -58,12 +58,15 @@
   protocol version 12, where it gave D and E. The JIT's `CekBridge.builtinsFor` takes the variant.
 - `AuxiliaryData.AlonzoFormat` has a sixth field, `plutusV4Scripts`, empty by default. Code
   compiled against 1.5.0 that builds or copies an `AlonzoFormat` fails with `NoSuchMethodError`
-  until it is recompiled, and a pattern that binds all five fields needs a sixth binder.
+  until it is recompiled, a codec or generator derived through its `Mirror` fails with
+  `IndexOutOfBoundsException`, and a pattern that binds all five fields needs a sixth binder.
 - Witness sets and auxiliary data decode as the ledger decodes them, so bytes that decoded before
-  can fail: an unknown key, which was skipped, a repeated key, and from protocol version 9 an empty
-  Plutus-script map. From protocol version 12 a repeated key witness, bootstrap witness, native
-  script, datum or redeemer fails. The given decoder of `AuxiliaryData` is `AuxiliaryData.decoder`,
-  which takes the protocol version, 9 by default.
+  can fail: an unknown key, which was skipped, a repeated key, the Plutus scripts of a language
+  below the protocol version that introduced it (V2 below 7, V3 below 9), and from protocol
+  version 9 an empty Plutus-script map and a repeated metadata label. From protocol version 12 a
+  repeated key witness, bootstrap witness, native script, datum or redeemer fails. The given
+  decoder of `AuxiliaryData` is `AuxiliaryData.decoder`, which takes the protocol version, 9 by
+  default.
 - `TransactionWitnessSet.apply` and `copy` are overloaded, so an argument whose type came from the
   parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
 
@@ -108,6 +111,11 @@
 
 ### Changed
 
+- The JavaScript `evaluator.evaluateTx`, `TxEvaluator`, `balanceTx` and `Emulator`, and the
+  bloxbean `ScalusTransactionEvaluator`, decode a transaction at the protocol version they are
+  given, where they decoded it at 9, so a transaction with V4 scripts decodes from 12. A
+  `protocolMajorVersion` below 1 is a `TypeError`.
+
 - From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
   as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
   `DeBruijn.checkScope(term, protocolVersion)` makes the check of a protocol version.
@@ -140,6 +148,8 @@
 - The constructor, `apply` and `copy` of `TransactionWitnessSet` without `plutusV4Scripts`, and
   `AuxiliaryData.given_Decoder_AuxiliaryData`, which reads at protocol version 9; kept for code
   compiled against 1.5.0.
+- `StepError.UnsupportedPlutusVersion`: the builder attaches scripts of every version and no
+  longer returns it.
 - `UplcParser.stringChar`, `escapeSequence`, `decimalChar`, `octalChar`, `hexChar` and
   `unicodeChar`: they read a numeric escape as one `Char`. Use `UplcParser.stringLiteral`.
 
@@ -147,6 +157,8 @@
 
 - The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
   the release script.
+- Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to
+  decode.
 - `PlutusScript.isWellFormed` rejects a script with a constant whose type has more than 32 nodes
   or a `constr` with more than 1024 fields, as the ledger's deserialiser does (Plutus 1.70 from
   protocol version 11, 1.72 at every one). Scalus accepted them.

@@ -1,6 +1,6 @@
 package scalus.uplc.eval
 
-import scalus.cardano.ledger.{PlutusScriptEvaluator, Transaction}
+import scalus.cardano.ledger.PlutusScriptEvaluator
 import scalus.interop.{TsName, TsType}
 import scalus.utils.scalajs.internal.*
 
@@ -66,6 +66,10 @@ class JTxEvaluator(options: JTxEvaluatorOptions) extends js.Object {
         )
     }
 
+    /** The protocol version the evaluator runs at, which it decodes transactions at too. */
+    private val protocolMajorVersion: Int =
+        intOf(options.asInstanceOf[js.Dynamic].protocolMajorVersion, "protocolMajorVersion")
+
     /** Evaluates every Plutus script of a transaction and reports what each redeemer cost, as
       * `evaluator.evaluateTx` does.
       *
@@ -85,7 +89,7 @@ class JTxEvaluator(options: JTxEvaluatorOptions) extends js.Object {
         @TsType("string | Uint8Array") tx: js.Any,
         @TsType("readonly (string | Uint8Array | Utxo)[]") utxos: js.Any
     ): js.Array[JRedeemerBudget] = surfacingErrors {
-        val transaction = decodeOf(tx, "tx")(Transaction.fromCbor(_))
+        val transaction = JEvaluator.transactionOf(tx, protocolMajorVersion)
         JEvaluator.run(evaluator, transaction, JEvaluator.utxoMapOf(utxos)).toJSArray
     }
 }

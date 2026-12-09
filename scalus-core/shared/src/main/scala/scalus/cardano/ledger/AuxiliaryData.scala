@@ -314,6 +314,12 @@ object AuxiliaryData:
                 r.read[IndexedSeq[ByteString]]()
             }
 
+            /** Reads the metadata labels as the ledger's `decodeMap`: from protocol version 9 a
+              * repeated label fails
+              */
+            def readMetadata(): scalus.cardano.ledger.Metadata =
+                LedgerMap.read[Word64, Metadatum](r)
+
             r.dataItem() match
                 case DI.Tag if r.tryReadTag(Tag.Other(259)) =>
                     // Alonzo format with tag
@@ -328,7 +334,7 @@ object AuxiliaryData:
 
                     LedgerMap.readFields(r, "AuxiliaryData") {
                         case 0 =>
-                            metadata = Some(r.read[scalus.cardano.ledger.Metadata]())
+                            metadata = Some(readMetadata())
                             true
                         case 1 =>
                             nativeScripts = r.read[IndexedSeq[Timelock]]()
@@ -359,19 +365,22 @@ object AuxiliaryData:
 
                 case DI.MapHeader | DI.MapStart =>
                     // Simple metadata format
-                    AuxiliaryData.Metadata(r.read[scalus.cardano.ledger.Metadata]())
+                    AuxiliaryData.Metadata(readMetadata())
 
                 case DI.ArrayHeader | DI.ArrayStart =>
-                    // MetadataWithScripts format
-                    val size = r.readArrayHeader()
-                    if size != 2 then
-                        r.validationFailure(
-                          s"Expected 2 elements for MetadataWithScripts, got $size"
-                        )
+                    // MetadataWithScripts format, a record of 2 of a definite or indefinite length
+                    val indefinite = r.tryReadArrayStart()
+                    if !indefinite then
+                        val size = r.readArrayHeader()
+                        if size != 2 then
+                            r.validationFailure(
+                              s"Expected 2 elements for MetadataWithScripts, got $size"
+                            )
 
-                    val metadata = r.read[scalus.cardano.ledger.Metadata]()
-
+                    val metadata = readMetadata()
                     val scripts = r.read[IndexedSeq[Timelock]]()
+                    if indefinite && !r.tryReadBreak() then
+                        r.validationFailure("Expected 2 elements for MetadataWithScripts")
                     AuxiliaryData.MetadataWithScripts(metadata, scripts)
 
                 case di =>

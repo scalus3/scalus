@@ -5,6 +5,8 @@ import scalus.cardano.address.Address
 import scalus.cardano.ledger.*
 import scalus.cardano.txbuilder.TransactionBuilder.Operation
 
+import scala.annotation.nowarn
+
 /** Internal error indicating a redeemer could not be attached to any transaction component.
   *
   * This error occurs when a detached redeemer's purpose does not match any input, mint, withdrawal,
@@ -42,6 +44,8 @@ sealed trait StepError {
     def explain: String
 }
 
+// The compiler's code for the sealed trait's mirror names the deprecated case.
+@nowarn("msg=UnsupportedPlutusVersion")
 object StepError {
     // TODO: more verbose error -- we'll need to pass more information from the assertion/step.
     case class InputAlreadyExists(input: TransactionInput, step: TransactionBuilderStep)
@@ -278,6 +282,7 @@ object StepError {
       * `plutusV4Scripts`; the builder now attaches scripts of every version and no longer emits it.
       * Kept for binary compatibility.
       */
+    @deprecated("no longer emitted: the builder attaches scripts of every version", "1.5.0")
     case class UnsupportedPlutusVersion(language: Language, step: TransactionBuilderStep)
         extends StepError {
         override def explain: String =

@@ -122,7 +122,8 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
             for key <- Seq(3, 6, 7) yield key -> cbor(cborMap(value(key) -> cborSet()))
         for (key, bytes) <- emptyScripts do
             assertRejected(decodeWitnessSet(bytes, v9), "non-empty")
-            assert(decodeWitnessSet(bytes, v8).isSuccess, s"key $key at version 8")
+            // V3 scripts, key 7, come with protocol version 9
+            if key != 7 then assert(decodeWitnessSet(bytes, v8).isSuccess, s"key $key at version 8")
         assertRejected(decodeWitnessSet(cbor(cborMap(value(8) -> cborSet())), v12), "non-empty")
         val emptyRedeemers = cbor(cborMap(value(5) -> cborMap()))
         for pv <- Seq(v9, v12) do assert(decodeWitnessSet(emptyRedeemers, pv).isFailure)
@@ -245,6 +246,32 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
         assert(mirror.fromProduct(old) == TransactionWitnessSet.empty)
     }
 
+    test("the Plutus scripts of a language fail below the protocol version that introduced it") {
+        val v6 = ProtocolVersion(6, 0)
+        val v7 = ProtocolVersion.vasilPV
+        val scripts = cborArray(value(plutus))
+        val v2 = cbor(cborMap(value(6) -> scripts))
+        assertRejected(
+          decodeWitnessSet(v2, v6),
+          "PlutusV2 is not supported until protocol version 7"
+        )
+        assert(
+          decodeWitnessSet(v2, v7).get.scriptsByHash.keySet == Set(
+            Script.PlutusV2(plutus).scriptHash
+          )
+        )
+        val v3 = cbor(cborMap(value(7) -> scripts))
+        assertRejected(
+          decodeWitnessSet(v3, v8),
+          "PlutusV3 is not supported until protocol version 9"
+        )
+        assert(
+          decodeWitnessSet(v3, v9).get.scriptsByHash.keySet == Set(
+            Script.PlutusV3(plutus).scriptHash
+          )
+        )
+    }
+
     // ==================== auxiliary data, key 5 ====================
 
     test("auxiliary data with a V4 script round-trips at protocol version 12; key 5 fails at 11") {
@@ -278,6 +305,38 @@ class DijkstraWitnessSetTest extends AnyFunSuite {
         assert(
           decodeAuxiliaryData(indefinite, v9).get ==
               AuxiliaryData.AlonzoFormat(plutusV3Scripts = IndexedSeq(plutus))
+        )
+    }
+
+    test("auxiliary data: a repeated metadata label fails from protocol version 9, in every form") {
+        val labels = cborMap(value(674) -> value("a"), value(674) -> value("b"))
+        val metadata = cbor(labels)
+        val withScripts = cbor(cborArray(labels, cborArray()))
+        val alonzo = cbor { w =>
+            w.writeTag(Tag.Other(259))
+            cborMap(value(0) -> labels)(w)
+        }
+        for bytes <- Seq(metadata, withScripts, alonzo) do
+            assertRejected(decodeAuxiliaryData(bytes, v9), "Repeated map key")
+            assert(
+              decodeAuxiliaryData(bytes, v8).get.getMetadata.values.toSeq ==
+                  Seq(Metadatum.Text("b"))
+            )
+    }
+
+    test("auxiliary data in the array form may have an indefinite length") {
+        def indefinite(items: (Writer => Unit)*): Array[Byte] = cbor { w =>
+            w.writeArrayStart()
+            items.foreach(_(w))
+            w.writeBreak()
+        }
+        assert(
+          decodeAuxiliaryData(indefinite(cborMap(), cborArray()), v9).get ==
+              AuxiliaryData.MetadataWithScripts(Map.empty, IndexedSeq.empty)
+        )
+        assertRejected(
+          decodeAuxiliaryData(indefinite(cborMap(), cborArray(), cborArray()), v9),
+          "Expected 2 elements for MetadataWithScripts"
         )
     }
 

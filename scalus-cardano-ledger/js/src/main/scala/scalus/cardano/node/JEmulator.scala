@@ -141,7 +141,7 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
     ): js.Array[JRedeemerBudget] =
         surfacingErrors {
             syncClock()
-            val tx = Transaction.fromCbor(txCborBytes.toByteArray)
+            val tx = transactionOf(txCborBytes)
             val info = emulator.cardanoInfo
             JEvaluator
                 .evaluate(
@@ -166,7 +166,7 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
     def ledgerFailures(txCborBytes: Uint8Array): js.Array[String] =
         surfacingErrors {
             syncClock()
-            val tx = Transaction.fromCbor(txCborBytes.toByteArray)
+            val tx = transactionOf(txCborBytes)
             emulator.ledgerFailures(tx).flatMap(TransactionException.ledgerNames).toJSArray
         }
 
@@ -239,6 +239,16 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
         formatSubmitResult(emulator.submitSync(tx, debugScriptsMap))
     }
 
+    /** The transaction in `txCborBytes`, decoded at the emulator's protocol version, as a node
+      * decodes it: a V4 script, for example, decodes only from protocol version 12.
+      */
+    private def transactionOf(txCborBytes: Uint8Array): Transaction =
+        Transaction.fromCbor(txCborBytes.toByteArray)(using protocolVersion)
+
+    /** The protocol version of the emulator's current parameters. */
+    private def protocolVersion: ProtocolVersion =
+        emulator.cardanoInfo.protocolParams.protocolVersion
+
     /** The transaction in `txCborBytes`, or the failure result to hand back instead.
       *
       * `submitTx` promises a result object for every input, and a caller feeding it bytes off the
@@ -246,7 +256,7 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
       * other: a node would refuse these bytes too, just earlier.
       */
     private def decodeTx(txCborBytes: Uint8Array): Either[JSubmitResult, Transaction] =
-        try Right(Transaction.fromCbor(txCborBytes.toByteArray))
+        try Right(transactionOf(txCborBytes))
         catch
             case NonFatal(e) =>
                 Left(
@@ -528,14 +538,16 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
       */
     def produceBlockOn(on: JsChainPoint, txs: js.Array[Uint8Array]): JChainResult = {
         val parent = JEmulator.chainPointOf(on)
-        JEmulator.chainResult(emulator.produceBlock(parent, JEmulator.txsOf(txs)))
+        JEmulator.chainResult(emulator.produceBlock(parent, JEmulator.txsOf(txs, protocolVersion)))
     }
 
     /** As above, at `slot`, which must be greater than `on.slot`. */
     def produceBlockOn(on: JsChainPoint, txs: js.Array[Uint8Array], slot: Double): JChainResult = {
         val parent = JEmulator.chainPointOf(on)
         val at = longOf(slot, "slot")
-        JEmulator.chainResult(emulator.produceBlock(parent, at, JEmulator.txsOf(txs)))
+        JEmulator.chainResult(
+          emulator.produceBlock(parent, at, JEmulator.txsOf(txs, protocolVersion))
+        )
     }
 
     /** Removes the last `n` blocks of the chain, and returns the new tip. Their transactions follow
@@ -1977,10 +1989,15 @@ object JEmulator {
         ChainPoint(longOf(point.slot, "on.slot"), hash)
     }
 
-    /** The transactions in `txs`. Throws a `TypeError` for an element that is not one. */
-    private def txsOf(txs: js.Array[Uint8Array]): Seq[Transaction] =
+    /** The transactions in `txs`, decoded at `protocolVersion`. Throws a `TypeError` for an element
+      * that is not one.
+      */
+    private def txsOf(
+        txs: js.Array[Uint8Array],
+        protocolVersion: ProtocolVersion
+    ): Seq[Transaction] =
         txs.toSeq.zipWithIndex.map { (bytes, index) =>
-            try Transaction.fromCbor(bytes.toByteArray)
+            try Transaction.fromCbor(bytes.toByteArray)(using protocolVersion)
             catch
                 case NonFatal(e) => typeError(s"txs[$index] is not a transaction: ${e.getMessage}")
         }

@@ -599,6 +599,28 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                 )
             case other => other
 
+    /** `witnessSet` without the scripts of the Plutus versions that `pv` does not have: the ledger
+      * fails to decode them (`mkPlutusScript`).
+      */
+    def witnessSetAt(pv: ProtocolVersion)(
+        witnessSet: TransactionWitnessSet
+    ): TransactionWitnessSet =
+        def has(language: Language) = pv.toMajor >= language.introducedInVersion
+        witnessSet.copy(
+          plutusV1Scripts =
+              if has(Language.PlutusV1) then witnessSet.plutusV1Scripts
+              else TaggedSortedStrictMap.empty,
+          plutusV2Scripts =
+              if has(Language.PlutusV2) then witnessSet.plutusV2Scripts
+              else TaggedSortedStrictMap.empty,
+          plutusV3Scripts =
+              if has(Language.PlutusV3) then witnessSet.plutusV3Scripts
+              else TaggedSortedStrictMap.empty,
+          plutusV4Scripts =
+              if has(Language.PlutusV4) then witnessSet.plutusV4Scripts
+              else TaggedSortedStrictMap.empty
+        )
+
     /** Auxiliary data of protocol version 12, whose Alonzo format may hold V4 scripts. The given
       * generator has none of them, as protocol versions 9 to 11 have none.
       */
@@ -908,16 +930,17 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
     given Arbitrary[TransactionBody] = Arbitrary(genTransactionBody)
 
     given arbBlock(using RedeemerUnits): Arbitrary[Block] = Arbitrary {
-        // Derived once per summon, not once per draw.
-        given Arbitrary[KeepRaw[TransactionWitnessSet]] =
-            Arbitrary(arbitrary[TransactionWitnessSet].map(KeepRaw(_)))
         for
             header <- arbitrary[BlockHeader]
             transactionBodies <- genVectorOfSizeFromArbitrary[KeepRaw[TransactionBody]](1, 4)
             transactionBodiesSize = transactionBodies.size
-            transactionWitnessSets <- genVectorOfSizeFromArbitrary[KeepRaw[TransactionWitnessSet]](
+            witnessSets <- genVectorOfSizeFromArbitrary[TransactionWitnessSet](
               transactionBodiesSize,
               transactionBodiesSize
+            )
+            // The block decodes them at the header's protocol version.
+            transactionWitnessSets = witnessSets.map(witnessSet =>
+                KeepRaw(witnessSetAt(header.headerBody.protocolVersion)(witnessSet))
             )
             auxiliaryDataSet <-
                 for

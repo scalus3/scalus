@@ -109,10 +109,10 @@ object JBalancer {
         changeOutputIndex: Double,
         @TsType("readonly string[]") extraSigners: js.Any
     ): Uint8Array = surfacingErrors {
-        val transaction = decodeOf(tx, "tx")(Transaction.fromCbor(_))
+        val protocolParams = paramsOf(params, "params")
+        val transaction = JEvaluator.transactionOf(tx, protocolParams.protocolVersion.major)
         val resolved = JEvaluator.utxoMapOf(utxos)
         val slots = slotConfig.asInstanceOf[js.Dynamic]
-        val protocolParams = paramsOf(params, "params")
         val info = CardanoInfo(
           protocolParams,
           // Balancing never reads the network. Measured: the same parameters declared mainnet
