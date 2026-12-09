@@ -152,6 +152,39 @@ object SpecifiedExamples {
     /** A caller of it: `incremented`'s clauses are guarantees of this, as a handler's are. */
     def afterIncremented(x: BigInt): BigInt = incremented(x) + BigInt(1)
 
+    /** The one positive element, after a check the call does not read: the code under the clauses
+      * is no walk, so they are guarantees of the code it is inlined into.
+      */
+    inline def checkedOnlyPositive(xs: PList[BigInt]): BigInt = {
+        require(xs.nonEmpty, "no element")
+        xs.findUniqueOrFail(_ > BigInt(0), "not exactly one positive element")
+    }.ensuring(found => found > BigInt(0))
+
+    def afterCheckedOnlyPositive(xs: PList[BigInt]): BigInt =
+        checkedOnlyPositive(xs) + BigInt(1)
+
+    /** A local function whose own contract is around a call of the library that loops: the contract
+      * is the local function's, as a function value's.
+      */
+    def withLocalSumOfSquares(xs: PList[BigInt]): BigInt = {
+        def sumOfSquares(ys: PList[BigInt]): BigInt =
+            ys.foldLeft(BigInt(0))((acc, y) => acc + y * y).ensuring(t => t >= BigInt(0))
+        sumOfSquares(xs) + BigInt(1)
+    }
+
+    /** Calls itself only in its clause, which is no part of its code: no loop. */
+    def settled(x: BigInt): BigInt =
+        (x + BigInt(0)).ensuring(r => r == x || settled(r) == r)
+
+    /** Calls itself: a loop. */
+    def countDown(n: BigInt): BigInt =
+        if n <= BigInt(0) then BigInt(0) else countDown(n - BigInt(1))
+
+    /** Call each other: both loop. */
+    def isEven(n: BigInt): Boolean = if n == BigInt(0) then true else isOdd(n - BigInt(1))
+
+    def isOdd(n: BigInt): Boolean = if n == BigInt(0) then false else isEven(n - BigInt(1))
+
     /** Its precondition is written after another statement, where it is part of no contract. */
     def expectsLate(x: BigInt, limit: BigInt): BigInt = {
         val doubled = x + x
@@ -220,6 +253,15 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
       (xs: PList[BigInt]) => SpecifiedExamples.onlyPositive(xs)
     )
     private val afterIncremented = FunctionDef(SpecifiedExamples.afterIncremented)
+    private val afterCheckedOnlyPositive = FunctionDef(SpecifiedExamples.afterCheckedOnlyPositive)
+    private val withLocalSumOfSquares = FunctionDef(SpecifiedExamples.withLocalSumOfSquares)
+
+    /** The definitions that loop, of those linked around a function's code. */
+    private def loopsAround(function: FunctionDef[?, ?]): Set[String] =
+        Specifications
+            .loopingAround(scalus.compiler.sir.linking.Wrappers.of(function(Representation.Sir))._1)
+            .keySet
+            .map(_.split('.').last)
 
     private def inSource[A, R](function: FunctionDef[A, R]): FunctionContract[A, R] =
         FunctionContract.inSource(function).getOrElse(fail(s"${function.name} states no contract"))
@@ -321,6 +363,38 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
               Set(Clause.Kind.Ensures, Clause.Kind.Ensuring),
           around.specifications.map(_.describe)
         )
+    }
+
+    test("clauses around code that does more than call a walk are guarantees of their caller") {
+        // The check before the call is no argument of it: the code is no walk.
+        val verifier = Verifier.empty
+        verifier.addFunction(afterCheckedOnlyPositive)
+        assert(
+          verifier.specifications.map(_.clause.kind) == List(Clause.Kind.Ensuring),
+          verifier.specifications.map(_.describe)
+        )
+    }
+
+    test("a function value's own contract around a walk is its own, and so is not dropped") {
+        // A local function's `ensuring` around its call of `foldLeft` is the local function's
+        // contract, not a walk's: the verifier lists it, and says it is inside a function value.
+        val verifier = Verifier.empty
+        verifier.addFunction(withLocalSumOfSquares)
+        assert(
+          verifier.specifications.map(_.clause.kind) == List(Clause.Kind.Ensuring),
+          verifier.specifications.map(_.describe)
+        )
+        assert(
+          verifier.guarantees(withLocalSumOfSquares.ref).unsupported.nonEmpty,
+          "the clause is inside a function value"
+        )
+    }
+
+    test("a definition loops by its code, not by its clauses") {
+        assert(!loopsAround(FunctionDef(SpecifiedExamples.settled)).contains("settled"))
+        assert(loopsAround(FunctionDef(SpecifiedExamples.countDown)).contains("countDown"))
+        val parity = loopsAround(FunctionDef(SpecifiedExamples.isEven))
+        assert(Set("isEven", "isOdd").subsetOf(parity), parity)
     }
 
     test("a contract read from the body is proved about the compiled function") {

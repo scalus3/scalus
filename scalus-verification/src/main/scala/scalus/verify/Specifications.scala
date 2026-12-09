@@ -28,8 +28,8 @@ import scalus.uplc.Constant
   * A contract stated around a loop is the loop's: the `ensuring` and the head clauses of an
   * expression that is a walk, as an inline function's code is where it is inlined
   * ([[loopClauses]]). Its clauses are no guarantee of the function they are inlined into, as those
-  * of a function it calls are not. A walk is a loop, or a call of a definition that loops
-  * ([[isWalk]]), as `List.findUniqueOrFail`'s code is a call of `findUniqueOrElse`.
+  * of a function it calls are not. A walk is a loop, or a call of a definition of the library that
+  * loops ([[isWalk]]), as `List.findUniqueOrFail`'s code is a call of `findUniqueOrElse`.
   */
 private[verify] object Specifications {
 
@@ -278,57 +278,97 @@ private[verify] object Specifications {
 
     /** Whether `sir` is a walk: a loop, or a call that loops ([[callsLoop]]). `loops` are the
       * definitions linked around the code that loop, with the number of their parameters
-      * ([[looping]]).
+      * ([[looping]]), and `library` says which definitions are of the library.
       */
-    def isWalk(sir: SIR, loops: Map[String, Int]): Boolean = isLoop(sir) || callsLoop(sir, loops)
+    def isWalk(sir: SIR, loops: Map[String, Int], library: String => Boolean): Boolean =
+        isLoop(sir) || callsLoop(sir, loops, library)
 
-    /** Whether `sir` is a call that loops: behind the `let`s with which an inlining binds the
-      * arguments of the function it inlines, a call of a definition of `loops` on all its
-      * parameters, as an inline function's call of `List.findUniqueOrElse` is.
+    /** Whether `sir` is a call that loops: a call of a definition of the library that loops, on all
+      * its parameters, as an inline function's call of `List.findUniqueOrElse` is. Before it may be
+      * the `let`s with which an inlining binds the arguments it passes: each binds a value the call
+      * reads as one of its arguments, so `sir` computes what the call of those values computes. A
+      * `let` the call does not read so, as the code of a handler before its last call, makes no
+      * walk of `sir`.
       */
-    def callsLoop(sir: SIR, loops: Map[String, Int]): Boolean = sir match
-        case SIR.Decl(_, inner)                         => callsLoop(inner, loops)
-        case SIR.Cast(inner, _, _)                      => callsLoop(inner, loops)
-        case SIR.Let(_, body, flags, _) if !flags.isRec => callsLoop(body, loops)
-        case SIR.Apply(_, _, _, _) =>
-            val (head, arguments) = spine(sir)
-            val name = head match
-                case SIR.Var(name, _, _)            => Some(name)
-                case SIR.ExternalVar(_, name, _, _) => Some(name)
-                case _                              => None
-            name.flatMap(loops.get).contains(arguments.size)
-        case _ => false
-
-    /** The definitions of `definitions` that loop, each with the number of its parameters: a
-      * recursive one, one whose code has a recursive `let`, and one that calls one of those. Each
-      * is given by its name, its code, and whether the `let` that binds it is recursive. A
-      * definition's clauses are no part of its code: a walk in a condition makes no loop of it.
-      */
-    def looping(definitions: List[(String, SIR, Boolean)]): Map[String, Int] = {
-        val code = definitions.map((name, value, recursive) =>
-            (name, EraseSpecifications(value), recursive)
-        )
-        val names = code.map(_._1).toSet
-        val direct = code.filter((_, value, recursive) => recursive || hasRecursiveLet(value))
-        val calls = code.map((name, value, _) => name -> referenced(value, names)).toMap
-        var loops = direct.map(_._1).toSet
-        var changed = true
-        while changed do
-            val more = names.filter(name => !loops(name) && calls(name).exists(loops))
-            changed = more.nonEmpty
-            loops ++= more
-        code.collect { case (name, value, _) if loops(name) => name -> arity(value) }.toMap
+    def callsLoop(sir: SIR, loops: Map[String, Int], library: String => Boolean): Boolean = {
+        def reads(argument: SIR, name: String): Boolean = argument match
+            case SIR.Var(read, _, _)   => read == name
+            case SIR.Cast(inner, _, _) => reads(inner, name)
+            case _                     => false
+        def call(sir: SIR, bound: List[String]): Boolean = sir match
+            case SIR.Decl(_, inner)    => call(inner, bound)
+            case SIR.Cast(inner, _, _) => call(inner, bound)
+            case SIR.Let(bindings, body, flags, _) if !flags.isRec =>
+                call(body, bound ++ bindings.map(_.name))
+            case SIR.Apply(_, _, _, _) =>
+                val (head, arguments) = spine(sir)
+                val callsLoop = nameOf(head).exists(name =>
+                    library(name) && loops.get(name).contains(arguments.size)
+                )
+                callsLoop && bound.forall(name => arguments.exists(reads(_, name)))
+            case _ => false
+        call(sir, Nil)
     }
 
-    /** [[looping]] of the definitions that linking put around a function's code. */
-    def loopingAround(wrappers: Wrappers): Map[String, Int] =
-        looping(wrappers.layers.flatMap {
-            case Wrappers.Let(bindings, flags, _) =>
-                bindings.map(binding => (binding.name, binding.value, flags.isRec))
-            case _: Wrappers.Decl => Nil
-        })
+    /** The definitions of `definitions`, each given by its name and its code, that loop, with the
+      * number of their parameters: one whose code has a recursive `let`, one that calls itself,
+      * through others or not, and one that calls one of those. A definition's clauses are no part
+      * of its code: a walk in a condition makes no loop of it, and neither does a call of itself
+      * there, which a recursive `let` of the linker's counts.
+      */
+    def looping(definitions: List[(String, SIR)]): Map[String, Int] = {
+        val code = definitions.map((name, value) => name -> EraseSpecifications(value))
+        val names = code.map(_._1).toSet
+        val calls = code.map((name, value) => name -> referenced(value, names)).toMap
+        // The definitions `name` calls, itself or through others.
+        def reached(name: String): Set[String] = {
+            val seen = scala.collection.mutable.Set.empty[String]
+            val pending = scala.collection.mutable.Stack.from(calls(name))
+            while pending.nonEmpty do
+                val next = pending.pop()
+                if seen.add(next) then pending.pushAll(calls(next))
+            seen.toSet
+        }
+        val reach = names.iterator.map(name => name -> reached(name)).toMap
+        val direct = code.collect {
+            case (name, value) if hasRecursiveLet(value) || reach(name)(name) => name
+        }.toSet
+        code.collect {
+            case (name, value) if direct(name) || reach(name).exists(direct) =>
+                name -> arity(value)
+        }.toMap
+    }
 
-    private def hasRecursiveLet(sir: SIR): Boolean =
+    /** [[looping]] of the definitions of modules that linking put around a function's code: the
+      * leading `let`s all of whose bindings are of a module, as [[CallsAsUnknowns]] reads them.
+      */
+    def loopingAround(wrappers: Wrappers): Map[String, Int] = {
+        val definitions = wrappers.layers.iterator
+            .takeWhile {
+                case Wrappers.Let(bindings, _, _) =>
+                    bindings.nonEmpty && bindings.forall(binding => isModuleName(binding.name))
+                case _: Wrappers.Decl => true
+            }
+            .flatMap {
+                case Wrappers.Let(bindings, _, _) => bindings.map(b => b.name -> b.value)
+                case _: Wrappers.Decl             => Nil
+            }
+            .toList
+        looping(definitions)
+    }
+
+    /** Whether `name` is of a module's definition, as
+      * `scalus.cardano.onchain.plutus.v1.Value$.zero`: the functions whose calls may be walks.
+      */
+    def isModuleName(name: String): Boolean = name.contains("$.")
+
+    /** Whether the definition `name` is of Scalus's library: the walks whose contract the library
+      * states, and whose code a statement does not reason about.
+      */
+    def inLibrary(name: String): Boolean =
+        name.startsWith("scalus.cardano.onchain.plutus.") || name.startsWith("scalus.uplc.")
+
+    private def hasRecursiveLet(sir: SIR): Boolean = {
         SIR.accumulate[Boolean](
           sir,
           false,
@@ -338,9 +378,10 @@ private[verify] object Specifications {
                   case SIR.Let(_, _, flags, _) => flags.isRec
                   case _                       => false)
         )
+    }
 
     /** The definitions of `names` that `sir` refers to, and not a local value of one's name. */
-    private def referenced(sir: SIR, names: Set[String]): Set[String] =
+    private def referenced(sir: SIR, names: Set[String]): Set[String] = {
         SIR.accumulate[Set[String]](
           sir,
           Set.empty,
@@ -351,6 +392,7 @@ private[verify] object Specifications {
                   case SIR.ExternalVar(_, name, _, _) if names(name)       => found + name
                   case _                                                   => found
         )
+    }
 
     /** The parameters of a function's value, through a declaration or a cast around it. */
     private def arity(value: SIR): Int = value match
@@ -370,6 +412,11 @@ private[verify] object Specifications {
             (head, arguments :+ arg)
         case other => (other, Nil)
 
+    private def nameOf(head: SIR): Option[String] = head match
+        case SIR.Var(name, _, _)            => Some(name)
+        case SIR.ExternalVar(_, name, _, _) => Some(name)
+        case _                              => None
+
     /** Whether `sir` is a loop: a recursive local function applied to all its parameters. */
     def isLoop(sir: SIR): Boolean = sir match
         case SIR.Decl(_, inner)    => isLoop(inner)
@@ -388,12 +435,17 @@ private[verify] object Specifications {
 
     /** The calls of the clauses of the contracts stated around walks inside `term`, by identity: an
       * `ensuring` whose body, under its head clauses, is a walk ([[isWalk]], of the definitions
-      * `loops`), and those head clauses; or head clauses that a walk follows. They are the walks'
-      * contracts, as an inline function's is where it is inlined, and no part of the contract of
-      * the function `term` is the body of: the contract `term` states itself, at its head, is left
-      * out.
+      * `loops` and `library`), and those head clauses; or head clauses that a walk follows. They
+      * are the walks' contracts, as an inline function's is where it is inlined, and no part of the
+      * contract of the function `term` is the body of. The contract `term` states itself, at its
+      * head, is left out, and so is the one a function value inside it states at the head of its
+      * body: that is the function value's own.
       */
-    def loopClauses(term: SIR, loops: Map[String, Int]): java.util.Set[SIR] = {
+    def loopClauses(
+        term: SIR,
+        loops: Map[String, Int],
+        library: String => Boolean
+    ): java.util.Set[SIR] = {
         val found = java.util.Collections.newSetFromMap(
           new java.util.IdentityHashMap[SIR, java.lang.Boolean]
         )
@@ -429,8 +481,12 @@ private[verify] object Specifications {
         }
         def visit(sir: SIR, own: Boolean): Unit = {
             val (calls, code) = contract(sir)
-            if !own && calls.nonEmpty && isWalk(code, loops) then calls.foreach(found.add)
-            children(sir).foreach(visit(_, own = false))
+            if !own && calls.nonEmpty && isWalk(code, loops, library) then calls.foreach(found.add)
+            // The head of a function value's body is its own contract.
+            val ownOfLambda = sir match
+                case _: SIR.LamAbs => true
+                case _             => false
+            children(sir).foreach(visit(_, own = ownOfLambda))
         }
         val (own, code) = contract(term)
         // The code under the function's own contract is visited, and so are the conditions of its

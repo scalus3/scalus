@@ -639,7 +639,7 @@ final class Verifier private (results: Option[KeptResults]) {
         val clauses = clausesIn(
           function.name,
           body.term,
-          Specifications.loopingAround(body.wrappers)
+          loopingAround(definition(Representation.Sir))
         ).filter((_, clause) =>
             clause.kind != Clause.Kind.Expects && clause.kind != Clause.Kind.ReturnsWhen
         )
@@ -1158,6 +1158,24 @@ final class Verifier private (results: Option[KeptResults]) {
         openedClauses = openedClauses.updated(function.name -> line, reason)
     }
 
+    /** The definitions linked around a function's code that loop ([[Specifications.looping]]),
+      * found once for each code: a verifier asks them of every function, each time it lists its
+      * specifications.
+      */
+    private val loopingOf = new java.util.IdentityHashMap[SIR, Map[String, Int]]()
+
+    /** Of a function's code, as linked: a definition's code is computed once, so it is its own key.
+      */
+    private def loopingAround(sir: SIR): Map[String, Int] = {
+        synchronized {
+            Option(loopingOf.get(sir)).getOrElse {
+                val loops = Specifications.loopingAround(Wrappers.of(sir)._1)
+                loopingOf.put(sir, loops)
+                loops
+            }
+        }
+    }
+
     /** The clauses in `term`, the code of the function `function`, with their sites: each numbered
       * by its occurrence, of its place, in the order of the code ([[Clause]]). `loops` are the
       * definitions linked around the code that loop ([[Specifications.looping]]).
@@ -1171,7 +1189,7 @@ final class Verifier private (results: Option[KeptResults]) {
         // A contract stated around a walk, a loop or a call of a definition that loops, is the
         // walk's, as an inline function's is where it is inlined: the function's clauses are no
         // guarantees of the code it is inlined into.
-        val ofLoops = Specifications.loopClauses(term, loops)
+        val ofLoops = Specifications.loopClauses(term, loops, Specifications.inLibrary)
         Obligations
             .sites(term, clauseArities)
             .filterNot(found => ofLoops.contains(found._1.node))
@@ -1235,7 +1253,7 @@ final class Verifier private (results: Option[KeptResults]) {
                 else
                     unread += definition.name
                     sir
-            val loops = Specifications.loopingAround(Wrappers.of(sir)._1)
+            val loops = loopingAround(sir)
             clausesIn(definition.name, term, loops).foreach((_, clause) =>
                 found += clause -> definition
             )
