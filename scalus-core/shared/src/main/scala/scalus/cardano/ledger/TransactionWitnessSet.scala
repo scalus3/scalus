@@ -331,7 +331,6 @@ object TransactionWitnessSet:
                     else r.read[KeepRaw[TaggedSortedMap[DataHash, KeepRaw[Data]]]]()
                     true
                 case 5 =>
-                    given Decoder[Redeemers] = Redeemers.decoder
                     redeemers = Some(r.read[KeepRaw[Redeemers]]())
                     true
                 case 6 =>

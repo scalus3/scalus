@@ -600,15 +600,19 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
             case other => other
 
     /** `witnessSet` without the scripts of the Plutus versions that `pv` does not have, which the
-      * ledger fails to decode (`mkPlutusScript`), and from protocol version 12 with its redeemers
-      * in the map form, the only form that decodes there.
+      * ledger fails to decode (`mkPlutusScript`), with its redeemers in the array form below
+      * protocol version 9 and in the map form from 12, the only form that decodes there.
       */
     def witnessSetAt(pv: ProtocolVersion)(
         witnessSet: TransactionWitnessSet
     ): TransactionWitnessSet = {
         def has(language: Language) = pv.toMajor >= language.introducedInVersion
         val redeemers =
-            if pv < ProtocolVersion.dijkstraPV then witnessSet.redeemers
+            if pv < ProtocolVersion.conwayPV then
+                witnessSet.redeemers.map(r =>
+                    KeepRaw(Redeemers.Array(r.value.toIndexedSeq): Redeemers)
+                )
+            else if pv < ProtocolVersion.dijkstraPV then witnessSet.redeemers
             else witnessSet.redeemers.map(r => KeepRaw(Redeemers.from(r.value.toSeq)))
         witnessSet.copy(
           redeemers = redeemers,
