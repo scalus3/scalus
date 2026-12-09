@@ -170,8 +170,10 @@ class ScalusTransactionEvaluator(
         inputUtxos: util.Set[Utxo]
     ): Result[util.List[EvaluationResult]] = {
         try {
-            // Parse CBOR to Scalus Transaction
-            val scalusTx = ledger.Transaction.fromCbor(cbor)
+            // Parse CBOR to Scalus Transaction, as a node of the parameters' version decodes it
+            val scalusTx = ledger.Transaction.fromCbor(cbor)(using
+              ledger.ProtocolVersion(protocolParams.getProtocolMajorVer, 0)
+            )
 
             // Convert Bloxbean UTxOs to Scalus format
             val inputUtxosMap = convertInputUtxos(inputUtxos)

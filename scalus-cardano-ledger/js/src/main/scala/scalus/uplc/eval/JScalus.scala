@@ -142,7 +142,9 @@ object JScalus {
         costModels: js.Array[js.Array[Double]],
         protocolMajorVersion: Int = CardanoInfo.mainnet.majorProtocolVersion.version
     ): js.Array[JRedeemerBudget] = surfacingErrors {
-        val tx = Transaction.fromCbor(txCborBytes.toByteArray)
+        val tx = Transaction.fromCbor(txCborBytes.toByteArray)(using
+          ProtocolVersion(protocolMajorVersion, 0)
+        )
         val utxo = JsCbor.decode[Map[TransactionInput, TransactionOutput]](utxoCborBytes)
         val cms = CostModels(costModels.zipWithIndex.map { case (cm, lang) =>
             lang -> cm.toIndexedSeq.map(_.toLong)

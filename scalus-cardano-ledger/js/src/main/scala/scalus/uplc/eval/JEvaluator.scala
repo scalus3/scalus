@@ -113,13 +113,21 @@ object JEvaluator {
         protocolMajorVersion: Double,
         maxBudget: js.Any
     ): js.Array[JRedeemerBudget] = surfacingErrors {
-        val transaction = decodeOf(tx, "tx")(Transaction.fromCbor(_))
-        val resolved = utxoMapOf(utxos)
-        run(
-          evaluatorOf(slotConfig, costModels, protocolMajorVersion, maxBudget, null),
-          transaction,
-          resolved
-        ).toJSArray
+        val evaluator = evaluatorOf(slotConfig, costModels, protocolMajorVersion, maxBudget, null)
+        val transaction =
+            transactionOf(tx, intOf(protocolMajorVersion, "protocolMajorVersion"))
+        run(evaluator, transaction, utxoMapOf(utxos)).toJSArray
+    }
+
+    /** The transaction in `tx`, as hex or bytes, decoded as a node of protocol version
+      * `protocolMajorVersion` decodes it: a V4 script, for example, decodes only from 12. Throws a
+      * `TypeError` if it does not decode.
+      */
+    private[scalus] def transactionOf(tx: js.Any, protocolMajorVersion: Int): Transaction = {
+        if protocolMajorVersion < 1 then
+            typeError(s"protocolMajorVersion must be positive, got $protocolMajorVersion")
+        given ProtocolVersion = ProtocolVersion(protocolMajorVersion, 0)
+        decodeOf(tx, "tx")(Transaction.fromCbor(_))
     }
 
     /** The transaction evaluator the JavaScript arguments describe. Throws a `TypeError` for an

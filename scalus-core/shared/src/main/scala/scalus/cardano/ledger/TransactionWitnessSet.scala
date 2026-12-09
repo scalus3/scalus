@@ -274,17 +274,29 @@ object TransactionWitnessSet:
     /** CBOR decoder for TransactionWitnessSet, as the ledger decodes a witness set at the protocol
       * version (`AlonzoTxWitsRaw` in Alonzo/TxWits.hs):
       *
-      *   - the map may have a definite or an indefinite length; a repeated key and a key the
-      *     protocol version does not have fail. Key 8, the V4 scripts, comes with protocol version
-      *     12;
+      *   - the map may have a definite or an indefinite length; a repeated key and an unknown key
+      *     fail. Key 8, the V4 scripts, is known from protocol version 12;
+      *   - the Plutus scripts of a language fail below the protocol version that introduced it, as
+      *     `mkPlutusScript` fails for a language the era does not have: V2 (key 6) below 7, V3 (key
+      *     7) below 9;
       *   - from protocol version 9 an empty field fails;
-      *   - from protocol version 12 a repeated element fails in every field. Below 12, key and
-      *     bootstrap witnesses, native scripts, Plutus data and redeemers keep one of the repeated
-      *     elements, and Plutus scripts fail on a repeated one from protocol version 9.
+      *   - from protocol version 12 a repeated element fails in every field, except in redeemers of
+      *     the array form, which still decode at 12 though the ledger rejects them. Below 12, key
+      *     and bootstrap witnesses, native scripts, Plutus data and redeemers keep one of the
+      *     repeated elements, and Plutus scripts fail on a repeated one from protocol version 9.
       */
     given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[TransactionWitnessSet] with
         def read(r: Reader): TransactionWitnessSet = {
-            val distinct = summon[ProtocolVersion] >= ProtocolVersion.dijkstraPV
+            val pv = summon[ProtocolVersion]
+            val distinct = pv >= ProtocolVersion.dijkstraPV
+
+            /** Fails unless the protocol version has `language` */
+            def checkLanguage(language: Language): Unit =
+                if pv.toMajor < language.introducedInVersion then
+                    r.validationFailure(
+                      s"$language is not supported until protocol version " +
+                          s"${language.introducedInVersion.version}"
+                    )
 
             var vkeyWitnesses = TaggedSortedSet.empty[VKeyWitness]
             var nativeScripts = TaggedSortedMap.empty[ScriptHash, Script.Native]
@@ -308,6 +320,7 @@ object TransactionWitnessSet:
                         if distinct then TaggedSortedSet.readDistinct(r) else r.read()
                     true
                 case 3 =>
+                    checkLanguage(Language.PlutusV1)
                     plutusV1Scripts = r.read()
                     true
                 case 4 =>
@@ -322,9 +335,11 @@ object TransactionWitnessSet:
                     redeemers = Some(r.read[KeepRaw[Redeemers]]())
                     true
                 case 6 =>
+                    checkLanguage(Language.PlutusV2)
                     plutusV2Scripts = r.read()
                     true
                 case 7 =>
+                    checkLanguage(Language.PlutusV3)
                     plutusV3Scripts = r.read()
                     true
                 case 8 if distinct =>

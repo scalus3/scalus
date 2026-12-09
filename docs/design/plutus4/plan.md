@@ -198,8 +198,12 @@ follow yet.
     is still accepted at protocol version 12: step 2 rejects it, as planned.
   - Repeated key and bootstrap witnesses are found by their ordering, as the ledger finds them by
     `Ord`: two bootstrap witnesses of one key repeat, whatever they sign.
-  - Every Plutus key of the auxiliary data fails below the protocol version of its language, as
-    the ledger's `guardPlutus` makes it, not only key 5.
+  - Every Plutus key fails below the protocol version of its language, not only the V4 keys: in
+    the auxiliary data as the ledger's `guardPlutus` makes it, in the witness set as
+    `mkPlutusScript` does. A repeated metadata label fails from protocol version 9, as
+    `decodeMap` makes it.
+  - The JavaScript API and the bloxbean evaluator decode a transaction at the protocol version
+    they are given, not at 9, so a transaction with V4 scripts reaches them at 12.
   - The accessors are `scriptsByHash` and `plutusScriptsByHash`. `AllWitnessesScripts` uses them;
     the two `Pretty` instances still list the scripts by version, to keep their order.
   - The old given of `AuxiliaryData` stays as the deprecated `given_Decoder_AuxiliaryData`, which

@@ -389,8 +389,10 @@ enum Language extends java.lang.Enum[Language] {
     case PlutusV3
 
     /** Plutus V4, introduced in the Dijkstra hard fork (protocol version 12), which is not enacted
-      * yet. No cost model exists for it and the ledger and the transaction builder reject V4
-      * scripts, so it cannot be evaluated on-chain. Prefer PlutusV3 with a `targetProtocolVersion`.
+      * yet. A transaction carries V4 scripts in its witness set and auxiliary data, and the
+      * transaction builder attaches them, but such a transaction decodes only from protocol version
+      * 12, and no cost model exists for V4, so it cannot be evaluated on-chain. Prefer PlutusV3
+      * with a `targetProtocolVersion`.
       */
     case PlutusV4
 
