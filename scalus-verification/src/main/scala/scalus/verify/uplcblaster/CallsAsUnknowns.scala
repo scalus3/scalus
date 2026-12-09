@@ -53,6 +53,9 @@ final class CallsAsUnknowns(
       */
     def withoutContracts: CallsAsUnknowns = new CallsAsUnknowns(inner, library, false)
 
+    /** Whether the statement assumes the specs of the functions it calls ([[withoutContracts]]). */
+    def assumesSpecs: Boolean = contracts
+
     override type Prepared = CallsAsUnknowns.Prepared
 
     override val name: String = s"${inner.name}-unknowns"

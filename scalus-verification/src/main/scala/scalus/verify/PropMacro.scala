@@ -1,5 +1,7 @@
 package scalus.verify
 
+import scalus.cardano.onchain.plutus.prelude
+import scalus.cardano.onchain.plutus.v3.{ScriptContext, ScriptInfo, TxInfo, TxOutRef}
 import scalus.uplc.builtin.{Data, FromData}
 
 import scala.quoted.*
@@ -19,6 +21,57 @@ import scala.quoted.*
   * A binder and a leaf name a variable the same way, from its symbol ([[variableName]]).
   */
 private[verify] object PropMacro {
+
+    /** [[Props.spending]]: `condition`'s body with the arguments `Validator` gives `spend` in place
+      * of its parameters. They are put in place, and not bound to values first, as applying the
+      * lambda would bind them: so the statement compiles to the program of one that writes them in
+      * place, `ctx.txInfo` where the clause reads `txInfo`, and a parameter the condition does not
+      * use is read nowhere.
+      */
+    def spending(
+        ctx: Expr[ScriptContext],
+        condition: Expr[(prelude.Option[Data], Data, TxInfo, TxOutRef) => Boolean]
+    )(using Quotes): Expr[Boolean] = {
+        import quotes.reflect.*
+        def parts(term: Term): (List[Symbol], Term) = term match
+            case Inlined(_, Nil, inner) => parts(inner)
+            case Block(Nil, inner)      => parts(inner)
+            case Block(List(DefDef(_, List(TermParamClause(params)), _, Some(body))), _: Closure) =>
+                params.map(_.symbol) -> body
+            case _ =>
+                report.errorAndAbort(
+                  "spending takes a lambda of spend's parameters: " +
+                      "(datum, redeemer, txInfo, txOutRef) => condition",
+                  condition.asTerm.pos
+                )
+        val (parameters, body) = parts(condition.asTerm)
+        def inPlace(arguments: List[Term]): Expr[Boolean] = {
+            val replacements = parameters.zip(arguments).toMap
+            new TreeMap {
+                override def transformTerm(tree: Term)(owner: Symbol): Term = tree match
+                    case ident: Ident if replacements.contains(ident.symbol) =>
+                        replacements(ident.symbol)
+                    case _ => super.transformTerm(tree)(owner)
+            }.transformTerm(body)(Symbol.spliceOwner)
+                .changeOwner(Symbol.spliceOwner)
+                .asExprOf[Boolean]
+        }
+        '{
+            $ctx.scriptInfo match
+                case ScriptInfo.SpendingScript(txOutRef, datum) =>
+                    ${
+                        inPlace(
+                          List(
+                            'datum.asTerm,
+                            '{ $ctx.redeemer }.asTerm,
+                            '{ $ctx.txInfo }.asTerm,
+                            'txOutRef.asTerm
+                          )
+                        )
+                    }
+                case _ => true
+        }
+    }
 
     def forAll[A: Type](body: Expr[A => Prop | Boolean])(using Quotes): Expr[Prop] =
         binders(body, List(Type.of[A]), "forAll")((idents, inner) => universal(idents, inner))

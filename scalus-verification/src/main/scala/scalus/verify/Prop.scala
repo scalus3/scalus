@@ -1,8 +1,12 @@
 package scalus.verify
 
 import scalus.compiler.sir.{SIR, SIRType}
+import scalus.compiler.compileInlineWithOptions
 import scalus.compiler.sir.linking.Wrappers
-import scalus.uplc.builtin.FromData
+import scalus.verify.uplcblaster.UplcBlaster
+import scalus.cardano.onchain.plutus.prelude
+import scalus.cardano.onchain.plutus.v3.{ScriptContext, TxInfo, TxOutRef}
+import scalus.uplc.builtin.{Data, FromData}
 import scala.language.implicitConversions
 
 enum PropExpr[A] {
@@ -277,6 +281,68 @@ object Props {
     /** Constructs an explicit universal quantifier from an identifier and a proposition. */
     def forAllSIR[A](ident: PropExpr.Ident[A], body: Prop): Prop = Prop.Forall(ident, body)
 
+    /** The `Spec.ensures` clause of `function` whose condition is `condition`, written over the
+      * function's parameters as the code writes it:
+      *
+      * {{{
+      * clause(VestingValidator.spend)((datum, redeemer, txInfo, txOutRef) =>
+      *     amountOf(redeemer) > 0
+      * )
+      * }}}
+      *
+      * The clause is found by the normal form of its condition, and not by a name: its variables
+      * named by where they are bound, without positions and types ([[ClauseExpression]]). It throws
+      * where the function states no such clause, with the clauses it states and where the nearest
+      * differs. Its statement is among those [[Verifier.guarantees]] declares
+      * ([[StatedGuarantees.apply]]).
+      */
+    inline def clause[A, R](inline function: A => R)(inline condition: A => Boolean): Clause =
+        ClauseExpression.find(
+          compileInlineWithOptions(UplcBlaster.options, function),
+          1,
+          compileInlineWithOptions(UplcBlaster.options, condition)
+        )
+
+    /** [[clause]] of a function of two parameters. */
+    inline def clause[A, B, R](inline function: (A, B) => R)(
+        inline condition: (A, B) => Boolean
+    ): Clause =
+        ClauseExpression.find(
+          compileInlineWithOptions(UplcBlaster.options, function),
+          2,
+          compileInlineWithOptions(UplcBlaster.options, condition)
+        )
+
+    /** [[clause]] of a function of three parameters. */
+    inline def clause[A, B, C, R](inline function: (A, B, C) => R)(
+        inline condition: (A, B, C) => Boolean
+    ): Clause =
+        ClauseExpression.find(
+          compileInlineWithOptions(UplcBlaster.options, function),
+          3,
+          compileInlineWithOptions(UplcBlaster.options, condition)
+        )
+
+    /** [[clause]] of a function of four parameters, as a validator's `spend`. */
+    inline def clause[A, B, C, D, R](inline function: (A, B, C, D) => R)(
+        inline condition: (A, B, C, D) => Boolean
+    ): Clause =
+        ClauseExpression.find(
+          compileInlineWithOptions(UplcBlaster.options, function),
+          4,
+          compileInlineWithOptions(UplcBlaster.options, condition)
+        )
+
+    /** [[clause]] of a function of five parameters. */
+    inline def clause[A, B, C, D, E, R](inline function: (A, B, C, D, E) => R)(
+        inline condition: (A, B, C, D, E) => Boolean
+    ): Clause =
+        ClauseExpression.find(
+          compileInlineWithOptions(UplcBlaster.options, function),
+          5,
+          compileInlineWithOptions(UplcBlaster.options, condition)
+        )
+
     /** Every value of `A` satisfies the body. The body is a statement about the lambda's parameter,
       * such as `forAll[BigInt](x => denotes(BigInt(10) / x) ==>: (x != BigInt(0)))`, or a Boolean
       * test, such as `forAll[BigInt](x => Math.abs(x) >= 0)`. A Boolean body is one test, whatever
@@ -352,6 +418,23 @@ object Props {
         inline decode: FromData[A]
     ): Prop =
         ${ PropMacro.forAllData[A]('body) }
+
+    /** A condition of a validator's `spend`, of the script context `ctx`: `condition` of the datum,
+      * the redeemer, the transaction and the spent output's reference, as `Validator` gives them to
+      * `spend`; `true` of a context that is no spend, where `spend` is not called. So a statement
+      * of a clause of `spend` writes the clause as the code writes it, over `spend`'s parameters:
+      *
+      * {{{
+      * forAllData[ScriptContext](ctx =>
+      *     accepts(ctx) ==>?: spending(ctx)((datum, _, txInfo, _) =>
+      *         txInfo.isSignedBy(configOf(datum).beneficiary)
+      *     )
+      * )
+      * }}}
+      */
+    inline def spending(inline ctx: ScriptContext)(
+        inline condition: (prelude.Option[Data], Data, TxInfo, TxOutRef) => Boolean
+    ): Boolean = ${ PropMacro.spending('ctx, 'condition) }
 
     /** [[forAllData]] of the values of `A` that meet the limits `limit` says of the variable: on
       * how many elements its collections have ([[Limits]]). It is the statement
