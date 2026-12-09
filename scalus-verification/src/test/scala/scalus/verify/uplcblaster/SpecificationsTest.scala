@@ -131,6 +131,27 @@ object SpecifiedExamples {
     /** A caller of the lookup: the lookup's contract is its loop's, and no guarantee of this. */
     def afterFirstPositive(xs: PList[BigInt]): BigInt = firstPositive(xs) + BigInt(1)
 
+    /** The one positive element, with its contract around its walk: the code under its clauses is a
+      * call of the library's `findUniqueOrElse`, which loops, as
+      * `TxInfo.findContinuingOutputOrFail`'s code is.
+      */
+    inline def onlyPositive(xs: PList[BigInt]): BigInt = {
+        Spec.returnsWhen(xs.count(_ > BigInt(0)) == BigInt(1))
+        xs.findUniqueOrFail(_ > BigInt(0), "not exactly one positive element")
+    }.ensuring(found => found > BigInt(0))
+
+    /** A caller of it: its contract is its walk's, and no guarantee of this. */
+    def afterOnlyPositive(xs: PList[BigInt]): BigInt = onlyPositive(xs) + BigInt(1)
+
+    /** Clauses around a call of a function that does not loop: no walk's contract. */
+    inline def incremented(x: BigInt): BigInt = {
+        Spec.ensures(x > BigInt(0))
+        plain(x)
+    }.ensuring(r => r > x)
+
+    /** A caller of it: `incremented`'s clauses are guarantees of this, as a handler's are. */
+    def afterIncremented(x: BigInt): BigInt = incremented(x) + BigInt(1)
+
     /** Its precondition is written after another statement, where it is part of no contract. */
     def expectsLate(x: BigInt, limit: BigInt): BigInt = {
         val doubled = x + x
@@ -192,6 +213,13 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
       "first_positive",
       (xs: PList[BigInt]) => SpecifiedExamples.firstPositive(xs)
     )
+
+    private val afterOnlyPositive = FunctionDef(SpecifiedExamples.afterOnlyPositive)
+    private val onlyPositive = FunctionDef.named(
+      "only_positive",
+      (xs: PList[BigInt]) => SpecifiedExamples.onlyPositive(xs)
+    )
+    private val afterIncremented = FunctionDef(SpecifiedExamples.afterIncremented)
 
     private def inSource[A, R](function: FunctionDef[A, R]): FunctionContract[A, R] =
         FunctionContract.inSource(function).getOrElse(fail(s"${function.name} states no contract"))
@@ -260,6 +288,39 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
         val handled = Verifier.empty
         handled.addFunction(entry)
         assert(handled.specifications.nonEmpty)
+    }
+
+    test(
+      "a contract stated around a call of a definition that loops is the call's, no guarantee of " +
+          "the code it is inlined in"
+    ) {
+        // `onlyPositive` is inline, and its code is a call of the library's `findUniqueOrElse`,
+        // which loops: in its caller's code, its clauses are around that call. They are the call's
+        // contract, as those around a loop are, and the caller states none.
+        val verifier = Verifier.empty
+        verifier.addFunction(afterOnlyPositive)
+        assert(verifier.specifications.isEmpty, verifier.specifications.map(_.describe))
+        assert(verifier.guarantees(afterOnlyPositive.ref).statements.isEmpty)
+        // Of the function itself, they are its own contract.
+        val contract = inSource(onlyPositive)
+        assert(
+          contract.clauses.map(_.kind).toSet == Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
+          contract.clauses
+        )
+        verifier.addFunction(onlyPositive)
+        assert(
+          verifier.specifications.map(_.clause).toSet == contract.clauses.toSet,
+          verifier.specifications.map(_.describe)
+        )
+        // Clauses around a call of a definition that does not loop are no walk's contract: they
+        // are the guarantees of the code they are inlined in, as a handler's are.
+        val around = Verifier.empty
+        around.addFunction(afterIncremented)
+        assert(
+          around.specifications.map(_.clause.kind).toSet ==
+              Set(Clause.Kind.Ensures, Clause.Kind.Ensuring),
+          around.specifications.map(_.describe)
+        )
     }
 
     test("a contract read from the body is proved about the compiled function") {

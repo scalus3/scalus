@@ -121,6 +121,22 @@ object CallsAsUnknownsContracts {
         val found = firstPositive(xs)
         found + BigInt(1)
     }
+
+    /** The one positive element, with its contract around its walk: the code under its clauses is a
+      * call of the library's `findUniqueOrElse`, which loops, as `List.findUniqueOrFail`'s is.
+      */
+    inline def onlyPositive(xs: prelude.List[BigInt]): BigInt = {
+        Spec.returnsWhen(xs.count(_ > BigInt(0)) == BigInt(1))
+        xs.findUniqueOrFail(_ > BigInt(0), "not exactly one positive element")
+    }.ensuring(found => found > BigInt(0))
+
+    /** What `onlyPositive` returns, bound in a definition, whose code the rewrite reads without its
+      * clauses: the call's unknown is made there.
+      */
+    def onlyPositivePlusOne(xs: prelude.List[BigInt]): BigInt = {
+        val found = onlyPositive(xs)
+        found + BigInt(1)
+    }
 }
 
 /** The tactic of calls as unknowns ([[CallsAsUnknowns]]): what it makes unknowns of, and that a
@@ -689,6 +705,72 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         assert(
           rewritten.assumed.map(_.kind).toSet == Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
           rewritten.assumed
+        )
+    }
+
+    /** The library's lookup of the one element of which a predicate holds. */
+    private val findUniqueOrElse = "scalus.cardano.onchain.plutus.prelude.List$.findUniqueOrElse"
+
+    private val onlyPositiveReturns =
+        forAll[prelude.List[BigInt]](xs =>
+            (xs.count(_ > BigInt(0)) == BigInt(1)) ==>:
+                succeeds(CallsAsUnknownsContracts.onlyPositive(xs))
+        )
+
+    test("a contract stated around a call of a definition that loops is assumed of its unknown") {
+        // `onlyPositive`'s code is a call of `findUniqueOrElse`, whose code loops: the call is an
+        // unknown, and so is `count`, of the claim and of the clause alike.
+        val written = unknownsOf(onlyPositiveReturns)
+        assert(written.count(_ == findUniqueOrElse) == 1, written)
+        assert(
+          written.count(_ == "scalus.cardano.onchain.plutus.prelude.List$.count") == 1,
+          written
+        )
+        val assumed = assumedOf(onlyPositiveReturns)
+        assert(
+          assumed.map(_.kind).toSet == Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
+          assumed
+        )
+        assert(assumed.forall(_.file.endsWith("CallsAsUnknownsTest.scala")), assumed)
+        // Without contracts, none.
+        val bare = CallsAsUnknowns
+            .rewrite(onlyPositiveReturns, CallsAsUnknowns.inLibrary, contracts = false)
+            .fold(reason => fail(reason), identity)
+        assert(bare.assumed.isEmpty, bare.assumed)
+    }
+
+    test("a call that loops, inlined with its clauses, has the key of the call without them") {
+        // The premise reads the call without its clauses, from a definition, and makes its
+        // unknown; the claim, which states them, has that unknown, and its contract still.
+        val prop = forAll[prelude.List[BigInt]](xs =>
+            (CallsAsUnknownsContracts.onlyPositivePlusOne(xs) > BigInt(1)) ==>:
+                (CallsAsUnknownsContracts.onlyPositive(xs) > BigInt(0))
+        )
+        val rewritten = CallsAsUnknowns
+            .rewrite(prop, CallsAsUnknowns.inLibrary)
+            .fold(reason => fail(reason), identity)
+        val written = rewritten.unknowns.map(_.written)
+        assert(written.count(_ == findUniqueOrElse) == 1, written)
+        assert(
+          rewritten.assumed.map(_.kind).toSet == Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
+          rewritten.assumed
+        )
+    }
+
+    private val onlyPositiveReturnsStatement =
+        verifier.statement("calls_as_unknowns.only_positive_returns", onlyPositiveReturns)
+
+    test(
+      "where the contract around a call that loops says it returns, a statement that it does is " +
+          "proved assuming it"
+    ) {
+        val result = verify(VerificationRequest(onlyPositiveReturnsStatement, unknowns))
+        assert(result.isProvenAssuming, explain(onlyPositiveReturnsStatement, result))
+        assert(
+          proofOf(result).premises
+              .collect { case c: Clause => c.kind }
+              .contains(Clause.Kind.ReturnsWhen),
+          proofOf(result).premises
         )
     }
 

@@ -1,6 +1,7 @@
 package scalus.verify
 
 import scalus.compiler.sir.SIR
+import scalus.compiler.sir.linking.Wrappers
 import scalus.compiler.sir.transform.EraseSpecifications
 
 /** A named proposition declared in a [[Verifier]], where it comes from, and what checking it is
@@ -635,7 +636,11 @@ final class Verifier private (results: Option[KeptResults]) {
         // The `ensures` and `ensuring` clauses, numbered as [[specifications]] numbers them. A
         // `returnsWhen` says where the function returns, and not what holds there: its contract
         // states it ([[FunctionContract.inSource]]).
-        val clauses = clausesIn(function.name, body.term).filter((_, clause) =>
+        val clauses = clausesIn(
+          function.name,
+          body.term,
+          Specifications.loopingAround(body.wrappers)
+        ).filter((_, clause) =>
             clause.kind != Clause.Kind.Expects && clause.kind != Clause.Kind.ReturnsWhen
         )
         clauses.zipWithIndex.foreach { case (((site, inLambda), clause), index) =>
@@ -1154,16 +1159,19 @@ final class Verifier private (results: Option[KeptResults]) {
     }
 
     /** The clauses in `term`, the code of the function `function`, with their sites: each numbered
-      * by its occurrence, of its place, in the order of the code ([[Clause]]).
+      * by its occurrence, of its place, in the order of the code ([[Clause]]). `loops` are the
+      * definitions linked around the code that loop ([[Specifications.looping]]).
       */
     private def clausesIn(
         function: String,
-        term: SIR
+        term: SIR,
+        loops: Map[String, Int]
     ): List[((Obligations.Site, Boolean), Clause)] = {
         val seen = scala.collection.mutable.Map.empty[(String, Int, Int, Clause.Kind), Int]
-        // A contract stated around a loop is the loop's, as an inline function's is where it is
-        // inlined: the function's clauses are no guarantees of the code it is inlined into.
-        val ofLoops = Specifications.loopClauses(term)
+        // A contract stated around a walk, a loop or a call of a definition that loops, is the
+        // walk's, as an inline function's is where it is inlined: the function's clauses are no
+        // guarantees of the code it is inlined into.
+        val ofLoops = Specifications.loopClauses(term, loops)
         Obligations
             .sites(term, clauseArities)
             .filterNot(found => ofLoops.contains(found._1.node))
@@ -1227,7 +1235,10 @@ final class Verifier private (results: Option[KeptResults]) {
                 else
                     unread += definition.name
                     sir
-            clausesIn(definition.name, term).foreach((_, clause) => found += clause -> definition)
+            val loops = Specifications.loopingAround(Wrappers.of(sir)._1)
+            clausesIn(definition.name, term, loops).foreach((_, clause) =>
+                found += clause -> definition
+            )
         val notRead = unread.result()
         found
             .result()

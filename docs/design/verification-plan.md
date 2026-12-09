@@ -184,7 +184,10 @@ three returns true, so none is vacuous.
       `findUniqueOrElse`, are the contract of that call's unknown, as those around a loop are
       (`Specifications.loopClauses`, `CallsAsUnknowns`), and no guarantees of the code it is
       inlined into. Whether the callee loops is read from the definitions linked around the
-      function's code.
+      function's code. Done (2026-12-09): `Specifications.isWalk`, of the definitions
+      `Specifications.looping` finds, which the tactic and the verifier share; the call is one
+      unknown, named after the function it calls, and a statement that it returns where its
+      `returnsWhen` says is proved assuming the clause (`CallsAsUnknownsTest`, `onlyPositive`).
    2. Statements of every function: a variable of a function type, as `A => Boolean`
       (`Quantifiable[A => B]`), in Scala only: `Quantifiable` is a marker,
       and what reads the binder makes the statement's Lean variable any term, which the
