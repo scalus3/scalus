@@ -280,10 +280,10 @@ object TransactionWitnessSet:
       *     `mkPlutusScript` fails for a language the era does not have: V2 (key 6) below 7, V3 (key
       *     7) below 9;
       *   - from protocol version 9 an empty field fails;
-      *   - from protocol version 12 a repeated element fails in every field, except in redeemers of
-      *     the array form, which still decode at 12 though the ledger rejects them. Below 12, key
-      *     and bootstrap witnesses, native scripts, Plutus data and redeemers keep one of the
-      *     repeated elements, and Plutus scripts fail on a repeated one from protocol version 9.
+      *   - from protocol version 12 a repeated element fails in every field, and redeemers decode
+      *     only in the map form. Below 12, key and bootstrap witnesses, native scripts, Plutus data
+      *     and redeemers keep one of the repeated elements, and Plutus scripts fail on a repeated
+      *     one from protocol version 9.
       */
     given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[TransactionWitnessSet] with
         def read(r: Reader): TransactionWitnessSet = {

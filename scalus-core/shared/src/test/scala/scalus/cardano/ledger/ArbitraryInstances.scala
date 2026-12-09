@@ -662,14 +662,18 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
         yield Redeemer(tag, index, data, exUnits)
     }
 
+    /** Redeemers in the map form, the only form that decodes from protocol version 12 */
+    def genRedeemersMap(using units: RedeemerUnits): Gen[Redeemers] = {
+        given Arbitrary[Int] = Arbitrary(Gen.choose(0, Int.MaxValue))
+        given Arbitrary[ExUnits] = Arbitrary(units.gen)
+        genMapOfSizeFromArbitrary[(RedeemerTag, Int), (Data, ExUnits)](1, 3)
+            .map(Redeemers.Map.apply)
+    }
+
     given arbRedeemers(using units: RedeemerUnits): Arbitrary[Redeemers] = Arbitrary {
         Gen.oneOf(
-          genVectorOfSizeFromArbitrary[Redeemer](1, 3).map(Redeemers.Array.apply), {
-              given Arbitrary[Int] = Arbitrary(Gen.choose(0, Int.MaxValue))
-              given Arbitrary[ExUnits] = Arbitrary(units.gen)
-              genMapOfSizeFromArbitrary[(RedeemerTag, Int), (Data, ExUnits)](1, 3)
-                  .map(Redeemers.Map.apply)
-          }
+          genVectorOfSizeFromArbitrary[Redeemer](1, 3).map(Redeemers.Array.apply),
+          genRedeemersMap
         )
     }
 
@@ -721,15 +725,19 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
       genSetOfSizeFromArbitrary(1, 3).map(TaggedSortedStrictMap.from[K, A])
     )
 
-    /** A witness set of protocol version 12, which may hold V4 scripts. The given generator has
-      * none of them, as protocol versions 9 to 11 have none.
+    /** A witness set of protocol version 12, which may hold V4 scripts and has its redeemers in the
+      * map form. The given generator has no V4 scripts, as protocol versions 9 to 11 have none, and
+      * has redeemers in either form.
       */
-    def genDijkstraWitnessSet(using RedeemerUnits): Gen[TransactionWitnessSet] =
+    def genDijkstraWitnessSet(using RedeemerUnits): Gen[TransactionWitnessSet] = {
+        given Arbitrary[Redeemers] = Arbitrary(genRedeemersMap)
         autoDerived[TransactionWitnessSet].arbitrary
+    }
 
     given arbTransactionWitnessSet(using RedeemerUnits): Arbitrary[TransactionWitnessSet] =
         Arbitrary(
-          genDijkstraWitnessSet.map(_.copy(plutusV4Scripts = TaggedSortedStrictMap.empty))
+          autoDerived[TransactionWitnessSet].arbitrary
+              .map(_.copy(plutusV4Scripts = TaggedSortedStrictMap.empty))
         )
 
     given Arbitrary[UnitInterval] = Arbitrary {

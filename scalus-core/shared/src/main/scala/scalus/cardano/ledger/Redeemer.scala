@@ -170,24 +170,26 @@ object Redeemers:
                 case _ => r.validationFailure("Expected Array or Map for Redeemers")
 
     /** Reads redeemers as the ledger reads them at protocol version `pv`. From protocol version 12
-      * a key repeated in the map format fails decoding (`decodeMapRedeemersNoDuplicates` in
-      * Alonzo/TxWits.hs). Before it, the given decoder applies: the last value of the key wins.
+      * only the map format decodes, and a key repeated in it fails decoding (`decCBOR` of
+      * `RedeemersRaw` in Alonzo/TxWits.hs). Before it, the given decoder applies: both formats
+      * decode, and the last value of a repeated key wins.
       */
     private[ledger] def decoder(using pv: ProtocolVersion): Decoder[Redeemers] =
         if pv < ProtocolVersion.dijkstraPV then summon[Decoder[Redeemers]]
         else
             Decoder { r =>
-                if r.hasMapHeader || r.hasMapStart then
-                    var map = immutable.VectorMap.empty[(RedeemerTag, Int), (Data, ExUnits)]
-                    LedgerMap.readEntries(r) {
-                        val key = r.read[(RedeemerTag, Int)]()
-                        if map.contains(key) then r.validationFailure(s"Repeated redeemer $key")
-                        map = map.updated(key, r.read[(Data, ExUnits)]())
-                    }
-                    if map.isEmpty then
-                        r.validationFailure("Expected redeemers map to be non-empty")
-                    Redeemers.Map(map)
-                else r.read[Redeemers]()
+                if !r.hasMapHeader && !r.hasMapStart then
+                    r.validationFailure(
+                      "List encoding of redeemers not supported starting with PV 12"
+                    )
+                var map = immutable.VectorMap.empty[(RedeemerTag, Int), (Data, ExUnits)]
+                LedgerMap.readEntries(r) {
+                    val key = r.read[(RedeemerTag, Int)]()
+                    if map.contains(key) then r.validationFailure(s"Repeated redeemer $key")
+                    map = map.updated(key, r.read[(Data, ExUnits)]())
+                }
+                if map.isEmpty then r.validationFailure("Expected redeemers map to be non-empty")
+                Redeemers.Map(map)
             }
 
     /** Pretty prints Redeemers as a list */
