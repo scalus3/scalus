@@ -163,6 +163,26 @@ object SpecifiedExamples {
     def afterCheckedOnlyPositive(xs: PList[BigInt]): BigInt =
         checkedOnlyPositive(xs) + BigInt(1)
 
+    /** A clause the function writes in its own code, around a call of the library that loops: a
+      * guarantee of the function, which no inlining put there.
+      */
+    def sumOfSquaresPlusOne(xs: PList[BigInt]): BigInt = {
+        val total = xs
+            .foldLeft(BigInt(0))((acc, x) => acc + x * x)
+            .ensuring(t => t >= BigInt(0))
+        total + BigInt(1)
+    }
+
+    /** A clause the function writes in an argument of an inline call, around a call of the library
+      * that loops: the argument is the function's code, so the clause is its own.
+      */
+    def requiredSumOfSquares(xs: PList[BigInt]): Unit =
+        require(
+          xs.foldLeft(BigInt(0))((acc, x) => acc + x * x).ensuring(t => t >= BigInt(0)) >=
+              BigInt(0),
+          "negative"
+        )
+
     /** A local function whose own contract is around a call of the library that loops: the contract
       * is the local function's, as a function value's.
       */
@@ -254,6 +274,8 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
     )
     private val afterIncremented = FunctionDef(SpecifiedExamples.afterIncremented)
     private val afterCheckedOnlyPositive = FunctionDef(SpecifiedExamples.afterCheckedOnlyPositive)
+    private val sumOfSquaresPlusOne = FunctionDef(SpecifiedExamples.sumOfSquaresPlusOne)
+    private val requiredSumOfSquares = FunctionDef(SpecifiedExamples.requiredSumOfSquares)
     private val withLocalSumOfSquares = FunctionDef(SpecifiedExamples.withLocalSumOfSquares)
 
     /** The definitions that loop, of those linked around a function's code. */
@@ -363,6 +385,20 @@ class SpecificationsTest extends AnyFunSuite with LeanProofsSuite {
               Set(Clause.Kind.Ensures, Clause.Kind.Ensuring),
           around.specifications.map(_.describe)
         )
+    }
+
+    test("a clause a function writes around a walk is its guarantee, not the walk's contract") {
+        // Only an inline function's clauses are a walk's contract: the plugin records the inline
+        // calls a clause was inlined through, and these were inlined through none, in the code
+        // and in an argument of `require`, which is the caller's code.
+        for function <- List(sumOfSquaresPlusOne, requiredSumOfSquares) do
+            val verifier = Verifier.empty
+            verifier.addFunction(function)
+            assert(
+              verifier.specifications.map(_.clause.kind) == List(Clause.Kind.Ensuring),
+              (function.name, verifier.specifications.map(_.describe))
+            )
+            assert(verifier.guarantees(function.ref).statements.nonEmpty, function.name)
     }
 
     test("clauses around code that does more than call a walk are guarantees of their caller") {

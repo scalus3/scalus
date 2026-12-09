@@ -188,6 +188,11 @@ three returns true, so none is vacuous.
       `Specifications.looping` finds, which the tactic and the verifier share; the call is one
       unknown, named after the function it calls, and a statement that it returns where its
       `returnsWhen` says is proved assuming the clause (`CallsAsUnknownsTest`, `onlyPositive`).
+      Before the call there may be only the `let`s that bind its arguments, and the clauses must
+      be an inline function's: the compiler plugin records, on each call of `Spec`, the inline
+      calls it was inlined through (`SIRPosition.inlinedFrom`, an inline call's argument leaving
+      its call), so a clause a function writes in its own code around a walk stays its guarantee
+      (`Specifications.isInlined`). The same holds of a contract around a loop.
    2. Statements of every function: a variable of a function type, as `A => Boolean`
       (`Quantifiable[A => B]`), in Scala only: `Quantifiable` is a marker,
       and what reads the binder makes the statement's Lean variable any term, which the

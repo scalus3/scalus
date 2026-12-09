@@ -1,6 +1,6 @@
 package scalus.verify
 
-import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, ConstrDecl, DataDecl, SIR, SIRType, TypeBinding}
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, ConstrDecl, DataDecl, SIR, SIRPosition, SIRType, TypeBinding}
 import scalus.compiler.sir.linking.Wrappers
 import scalus.compiler.sir.transform.EraseSpecifications
 import scalus.uplc.Constant
@@ -437,9 +437,10 @@ private[verify] object Specifications {
       * `ensuring` whose body, under its head clauses, is a walk ([[isWalk]], of the definitions
       * `loops` and `library`), and those head clauses; or head clauses that a walk follows. They
       * are the walks' contracts, as an inline function's is where it is inlined, and no part of the
-      * contract of the function `term` is the body of. The contract `term` states itself, at its
-      * head, is left out, and so is the one a function value inside it states at the head of its
-      * body: that is the function value's own.
+      * contract of the function `term` is the body of. Only clauses an inline function brought are
+      * ([[isInlined]]): one the code states itself, around a walk or not, is a guarantee of the
+      * code. The contract `term` states, at its head, is its own, and so is the one a function
+      * value inside it states at the head of its body.
       */
     def loopClauses(
         term: SIR,
@@ -449,39 +450,10 @@ private[verify] object Specifications {
         val found = java.util.Collections.newSetFromMap(
           new java.util.IdentityHashMap[SIR, java.lang.Boolean]
         )
-        // The calls of the clause statements a term starts with, and what follows them.
-        def leading(term: SIR): (List[SIR], SIR) = term match
-            case SIR.Decl(_, inner)    => leading(inner)
-            case SIR.Cast(inner, _, _) => leading(inner)
-            case SIR.Let(bindings, body, flags, anns) =>
-                val here = bindings.takeWhile(binding => clause(binding.value).nonEmpty)
-                // The call itself, as `Obligations.sites` finds it.
-                def call(value: SIR): SIR = value match
-                    case SIR.Cast(inner, _, _) => call(inner)
-                    case other                 => other
-                if here.size < bindings.size then
-                    here.map(b => call(b.value)) -> SIR.Let(
-                      bindings.drop(here.size),
-                      body,
-                      flags,
-                      anns
-                    )
-                else
-                    val (further, rest) = leading(body)
-                    (here.map(b => call(b.value)) ++ further, rest)
-            case other => Nil -> other
-        // The clause calls of the contract `sir` states, and the code under it.
-        def contract(sir: SIR): (List[SIR], SIR) = {
-            val (head, rest) = leading(sir)
-            ensuringNode(rest) match
-                case Some(node @ SIR.Apply(SIR.Apply(_, body, _, _), _, _, _)) =>
-                    val (within, code) = leading(body)
-                    (head ++ (node :: within), code)
-                case _ => head -> rest
-        }
         def visit(sir: SIR, own: Boolean): Unit = {
             val (calls, code) = contract(sir)
-            if !own && calls.nonEmpty && isWalk(code, loops, library) then calls.foreach(found.add)
+            if !own && calls.nonEmpty && calls.forall(isInlined) && isWalk(code, loops, library)
+            then calls.foreach(found.add)
             // The head of a function value's body is its own contract.
             val ownOfLambda = sir match
                 case _: SIR.LamAbs => true
@@ -497,6 +469,61 @@ private[verify] object Specifications {
         visit(code, own = true)
         own.foreach(call => visit(condition(call), own = false))
         found
+    }
+
+    /** Whether the clauses of the contract `term` states were all brought by an inline function
+      * ([[isInlined]]): none where it states none.
+      */
+    def statesInlined(term: SIR): Boolean = {
+        val (calls, _) = contract(term)
+        calls.nonEmpty && calls.forall(isInlined)
+    }
+
+    /** Whether the clause call `call` was brought by an inline function, inlined into the code it
+      * is found in: the compiler plugin records the inline calls a call of `Spec` was inlined
+      * through, and it was inlined through one beyond `Spec`'s own inline method, whose expansion
+      * `Spec.ensures` and `Spec.returnsWhen` are.
+      */
+    def isInlined(call: SIR): Boolean = {
+        val position = call match
+            case annotated: AnnotatedSIR => annotated.anns.pos
+            case SIR.Decl(_, _)          => SIRPosition.empty
+        val ofSpec = nameOf(spine(call)._1) match
+            case Some(EraseSpecifications.Ensures | EraseSpecifications.ReturnsWhen) => 1
+            case _                                                                   => 0
+        position.inlinedFrom.drop(ofSpec).nonEmpty
+    }
+
+    /** The calls of the clause statements a term starts with, and what follows them. */
+    private def leading(term: SIR): (List[SIR], SIR) = term match
+        case SIR.Decl(_, inner)    => leading(inner)
+        case SIR.Cast(inner, _, _) => leading(inner)
+        case SIR.Let(bindings, body, flags, anns) =>
+            val here = bindings.takeWhile(binding => clause(binding.value).nonEmpty)
+            // The call itself, as `Obligations.sites` finds it.
+            def call(value: SIR): SIR = value match
+                case SIR.Cast(inner, _, _) => call(inner)
+                case other                 => other
+            if here.size < bindings.size then
+                here.map(b => call(b.value)) -> SIR.Let(
+                  bindings.drop(here.size),
+                  body,
+                  flags,
+                  anns
+                )
+            else
+                val (further, rest) = leading(body)
+                (here.map(b => call(b.value)) ++ further, rest)
+        case other => Nil -> other
+
+    /** The clause calls of the contract `sir` states, and the code under it. */
+    private def contract(sir: SIR): (List[SIR], SIR) = {
+        val (head, rest) = leading(sir)
+        ensuringNode(rest) match
+            case Some(node @ SIR.Apply(SIR.Apply(_, body, _, _), _, _, _)) =>
+                val (within, code) = leading(body)
+                (head ++ (node :: within), code)
+            case _ => head -> rest
     }
 
     /** The terms `sir` is made of. */

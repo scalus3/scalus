@@ -1054,11 +1054,12 @@ object CallsAsUnknowns {
             case _                              => false
 
         /** The unknown of the walk that `sir` states a contract around, with the premises of that
-          * contract: an inline function's, where it is inlined. The walk is a loop, or a call of a
-          * definition of the library that loops, as `List.findUniqueOrFail`'s code is a call of
-          * `findUniqueOrElse` ([[Specifications.isWalk]]). Its conditions are the code's, written
-          * of the arguments the inlining put in place of the parameters, so the contract has none.
-          * None where the code under the contract is no walk, or no unknown.
+          * contract: an inline function's, where it is inlined, and only such a contract
+          * ([[Specifications.statesInlined]]). The walk is a loop, or a call of a definition of the
+          * library that loops, as `List.findUniqueOrFail`'s code is a call of `findUniqueOrElse`
+          * ([[Specifications.isWalk]]). Its conditions are the code's, written of the arguments the
+          * inlining put in place of the parameters, so the contract has none. None where the code
+          * under the contract is no walk, or no unknown.
           */
         private def stated(
             sir: AnnotatedSIR,
@@ -1072,7 +1073,8 @@ object CallsAsUnknowns {
                     // function literal is not read.
                     written <- Specifications.stated(sir, "an inline function")
                     loop <- annotated(Specifications.code(sir))
-                    if Specifications.isWalk(loop, loops, library) && isValueType(loop.tp)
+                    if Specifications.isWalk(loop, loops, library) &&
+                        Specifications.statesInlined(sir) && isValueType(loop.tp)
                     contract <- Contract.of(Nil, written)
                     read <- walk(loop, scope, anns, Some(contract))
                 yield read

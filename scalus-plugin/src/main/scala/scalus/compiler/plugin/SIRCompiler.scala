@@ -1233,6 +1233,10 @@ final class SIRCompiler(
         else sirVar
     }
 
+    /** Whether `sym` is a method of `Spec`, whose calls are the clauses of specifications. */
+    private def isSpecificationCall(sym: Symbol): Boolean =
+        sym.exists && sym.owner.fullName.toString == "scalus.cardano.onchain.plutus.prelude.Spec$"
+
     private def isNoArgsMethod(sym: Symbol): Boolean = {
         sym.flags.is(Flags.Method) && !sym.flags.is(Flags.CaseAccessor) &&
         sym.paramSymss.flatten.forall(_.isType)
@@ -2704,7 +2708,13 @@ final class SIRCompiler(
         // we can check this, assuming that result type is not function which returns FromData/ToData
         val mbPartiallyApplied = retrieveAnnsData(applyTpe.widen).nonEmpty
         val annsData = if mbPartiallyApplied then Map.empty else annsData0
-        val applyAnns = AnnotationsDecl.fromSrcPos(applyTree.srcPos) ++ annsData
+        // A call of `Spec`, a clause of a specification, keeps the inline calls it was inlined
+        // through: by them a verifier tells the clauses an inline function states, which are its
+        // own contract, from those the code they are found in states itself.
+        val position =
+            if isSpecificationCall(f.symbol) then mkAnns(applyTree.srcPos, env)
+            else AnnotationsDecl.fromSrcPos(applyTree.srcPos)
+        val applyAnns = position ++ annsData
         if argsSir.isEmpty then
             SIR.Apply(
               fSir,
@@ -3546,8 +3556,10 @@ final class SIRCompiler(
                     println(
                       s"Inlined: call=$call, call.isEmpty=${call.isEmpty}, call.srcPos=${call.srcPos}, tree.srcPos=${tree.srcPos}"
                     )
+                // An `Inlined` with no call is an argument of an inline call: code of the call's
+                // caller, which the innermost inline call did not bring.
                 val newEnv =
-                    if call.isEmpty then env
+                    if call.isEmpty then env.popInlineCall
                     else env.pushInlineCall(SIRPosition.fromSrcPos(call.srcPos))
                 // Filter out synthetic scope proxy bindings from inline expansion of opaque types.
                 // These bindings form a chain:
@@ -4598,9 +4610,17 @@ object SIRCompiler {
 
         def withoutDebug: Env = copy(debug = false)
 
+        /** The inline calls the code is inlined through, innermost first, with `pos`, a call's. A
+          * call is kept where its position is unknown, so that an argument of it cancels it and not
+          * the call around it.
+          */
         def pushInlineCall(pos: SIRPosition): Env =
-            if pos.isEmpty then this
-            else copy(inlineCallStack = pos :: inlineCallStack)
+            copy(inlineCallStack = pos :: inlineCallStack)
+
+        /** Leaves the innermost inline call: in an argument of it, the code is its caller's, as the
+          * compiler's `inlineContext` reads an `Inlined` with no call.
+          */
+        def popInlineCall: Env = copy(inlineCallStack = inlineCallStack.drop(1))
 
     }
 

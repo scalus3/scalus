@@ -757,6 +757,19 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         )
     }
 
+    test("a contract the statement's own code states around a walk is not assumed") {
+        // The `ensuring` is the statement's own code, an argument of `forAll`, and no inline
+        // function's: it is no contract of the walk.
+        val prop = forAll[prelude.List[BigInt]](xs =>
+            xs.foldLeft(BigInt(0))((acc, x) => acc + x * x).ensuring(t => t >= BigInt(0)) >=
+                BigInt(0)
+        )
+        val rewritten = CallsAsUnknowns
+            .rewrite(prop, CallsAsUnknowns.inLibrary)
+            .fold(reason => fail(reason), identity)
+        assert(rewritten.assumed.isEmpty, rewritten.assumed)
+    }
+
     private val onlyPositiveReturnsStatement =
         verifier.statement("calls_as_unknowns.only_positive_returns", onlyPositiveReturns)
 
