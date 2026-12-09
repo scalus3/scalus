@@ -166,6 +166,8 @@
   Conway block whose header says 12 failed on the rules of 12.
 - `MissingRequiredDatumsValidator` lets a Plutus V4 script spend an output without a datum, as
   from V3 on; it flagged a missing datum.
+- A redeemer repeated in the array form keeps only its last entry, as the ledger reads the array
+  into a map; both were kept, and counted twice in `totalExUnits`.
 - The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
   the release script.
 - Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to
