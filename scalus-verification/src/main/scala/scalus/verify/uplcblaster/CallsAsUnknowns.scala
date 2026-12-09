@@ -166,8 +166,7 @@ object CallsAsUnknowns {
     /** The functions of the ledger's types and of the prelude: their calls are walks where they
       * loop.
       */
-    def inLibrary(name: String): Boolean =
-        name.startsWith("scalus.cardano.onchain.plutus.") || name.startsWith("scalus.uplc.")
+    def inLibrary(name: String): Boolean = Specifications.inLibrary(name)
 
     /** What a call computes, of the statement's variables: two calls of one key compute one value,
       * or both fail. A key keeps what may fail of a call: a `let` inside it is one ([[Bind]]),
@@ -255,10 +254,13 @@ object CallsAsUnknowns {
       * local `go`, or a call of a function of `library`, or of a recursive one, whose code loops,
       * applied to all its arguments, and not to a function. A call of another function whose code
       * loops is inlined, its parameters bound by `let`s in the order the call evaluates them, so
-      * that the walks in its code are found. A walk whose key is of the variables, of the values
-      * the program binds of them and of earlier walks is replaced by an unknown, a variable added
-      * after the statement's own: at the call, `None` fails, as the walk would, and `Some(v)` is
-      * `v`. A walk under a lambda, of the lambda's parameter, stays, as does a walk of constants.
+      * that the walks in its code are found. Where an inline function states a contract around a
+      * call of a function of `library` that loops, as `List.findUniqueOrFail` around its call of
+      * `findUniqueOrElse`, the call is one walk, whose contract that is. A walk whose key is of the
+      * variables, of the values the program binds of them and of earlier walks is replaced by an
+      * unknown, a variable added after the statement's own: at the call, `None` fails, as the walk
+      * would, and `Some(v)` is `v`. A walk under a lambda, of the lambda's parameter, stays, as
+      * does a walk of constants.
       *
       * A call of a function whose code states a contract is a walk whether it loops or not, as the
       * call rule replaces it. The statement assumes the contract of its unknown, a premise of its
@@ -474,10 +476,8 @@ object CallsAsUnknowns {
       */
     val mostNested: Int = 4
 
-    /** Whether `name` is of a module's definition, as
-      * `scalus.cardano.onchain.plutus.v1.Value$.zero`: the functions whose calls may be walks.
-      */
-    private def isModuleName(name: String): Boolean = name.contains("$.")
+    /** Whether `name` is of a module's definition ([[Specifications.isModuleName]]). */
+    private def isModuleName(name: String): Boolean = Specifications.isModuleName(name)
 
     /** `sir`, a test's program, with its walks as unknowns: `table` keeps them for all the leaves.
       */
@@ -505,9 +505,7 @@ object CallsAsUnknowns {
                 (inner => SIR.Let(bindings, rebuild(inner), flags, anns), expression)
             case other => (identity, other)
         val (rebuild, expression) = peel(sir)
-        val loops = Specifications.looping(
-          definitions.values.toList.map(d => (d.name, d.value, d.recursive))
-        )
+        val loops = Specifications.looping(definitions.values.toList.map(d => d.name -> d.value))
         // A premise is a program of its own, among the definitions of the leaf it comes from, and
         // reads an unknown, of the prelude's Option.
         def close(premise: AnnotatedSIR): SIR =
@@ -1057,11 +1055,10 @@ object CallsAsUnknowns {
 
         /** The unknown of the walk that `sir` states a contract around, with the premises of that
           * contract: an inline function's, where it is inlined. The walk is a loop, or a call of a
-          * definition that loops, as `List.findUniqueOrFail`'s code is a call of `findUniqueOrElse`
-          * ([[Specifications.isWalk]]): the call is then one unknown, whether the definition is one
-          * of the library or not. Its conditions are the code's, written of the arguments the
-          * inlining put in place of the parameters, so the contract has none. None where the code
-          * under the contract is no walk, or no unknown.
+          * definition of the library that loops, as `List.findUniqueOrFail`'s code is a call of
+          * `findUniqueOrElse` ([[Specifications.isWalk]]). Its conditions are the code's, written
+          * of the arguments the inlining put in place of the parameters, so the contract has none.
+          * None where the code under the contract is no walk, or no unknown.
           */
         private def stated(
             sir: AnnotatedSIR,
@@ -1071,9 +1068,11 @@ object CallsAsUnknowns {
             if !contracts then None
             else
                 for
-                    loop <- annotated(Specifications.code(sir))
-                    if Specifications.isWalk(loop, loops) && isValueType(loop.tp)
+                    // The clauses first: the code under an `ensuring` whose condition is no
+                    // function literal is not read.
                     written <- Specifications.stated(sir, "an inline function")
+                    loop <- annotated(Specifications.code(sir))
+                    if Specifications.isWalk(loop, loops, library) && isValueType(loop.tp)
                     contract <- Contract.of(Nil, written)
                     read <- walk(loop, scope, anns, Some(contract))
                 yield read
@@ -1163,7 +1162,7 @@ object CallsAsUnknowns {
                     isModuleName(name)
             )
 
-        private def written(sir: SIR): String = spine(sir)._1 match
+        private def written(sir: SIR): String = spine(unwrapped(sir))._1 match
             case SIR.Var(name, _, _)            => name
             case SIR.ExternalVar(_, name, _, _) => name
             // A call behind the `let`s with which an inlining binds the arguments it passes, as
