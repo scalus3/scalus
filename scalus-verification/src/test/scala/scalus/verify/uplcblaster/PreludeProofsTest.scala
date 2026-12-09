@@ -283,82 +283,82 @@ class PreludeProofsTest extends AnyFunSuite with LeanProofsSuite {
         test(s"the samples of ${sample.function.name} hold on the Lean model") {
             // A closed statement: Lean decides it by running the programs.
             val result = verify(sample.statement, sample.budget)
-            assert(result.meets(sample.statement), explain(sample.statement, result))
+            assert(result.meets(sample.statement), result.show)
             assert(artifactOf(result).kind == ProofKind.LeanNative)
         }
     }
 
     test("abs is a non-negative magnitude") {
         val nonNegative = verify(absIsNonNegative, 100)
-        assert(nonNegative.meets(absIsNonNegative), explain(absIsNonNegative, nonNegative))
+        assert(nonNegative.meets(absIsNonNegative), nonNegative.show)
         val argumentOrNegation = verify(absIsTheArgumentOrItsNegation, 100)
         assert(
           argumentOrNegation.meets(absIsTheArgumentOrItsNegation),
-          explain(absIsTheArgumentOrItsNegation, argumentOrNegation)
+          argumentOrNegation.show
         )
         val positive = verify(absIsPositive, 100)
-        assert(positive.meets(absIsPositive), explain(absIsPositive, positive))
+        assert(positive.meets(absIsPositive), positive.show)
     }
 
     test("min is a lower bound and one of its arguments") {
         val lowerBound = verify(minIsALowerBound, 100)
-        assert(lowerBound.meets(minIsALowerBound), explain(minIsALowerBound, lowerBound))
+        assert(lowerBound.meets(minIsALowerBound), lowerBound.show)
         val anArgument = verify(minIsAnArgument, 100)
-        assert(anArgument.meets(minIsAnArgument), explain(minIsAnArgument, anArgument))
+        assert(anArgument.meets(minIsAnArgument), anArgument.show)
         val upperBound = verify(minIsAnUpperBound, 100)
-        assert(upperBound.meets(minIsAnUpperBound), explain(minIsAnUpperBound, upperBound))
+        assert(upperBound.meets(minIsAnUpperBound), upperBound.show)
     }
 
     test("max is an upper bound, and min + max is the sum") {
         val upperBound = verify(maxIsAnUpperBound, 100)
-        assert(upperBound.meets(maxIsAnUpperBound), explain(maxIsAnUpperBound, upperBound))
+        assert(upperBound.meets(maxIsAnUpperBound), upperBound.show)
         val sum = verify(minPlusMaxIsTheSum, 120)
-        assert(sum.meets(minPlusMaxIsTheSum), explain(minPlusMaxIsTheSum, sum))
+        assert(sum.meets(minPlusMaxIsTheSum), sum.show)
         val atMostTheFirst = verify(maxIsAtMostTheFirst, 100)
         assert(
           atMostTheFirst.meets(maxIsAtMostTheFirst),
-          explain(maxIsAtMostTheFirst, atMostTheFirst)
+          atMostTheFirst.show
         )
     }
 
     test("clamp stays in range, and keeps a value already in range") {
         val inRange = verify(clampStaysInRange, 120)
-        assert(inRange.meets(clampStaysInRange), explain(clampStaysInRange, inRange))
+        assert(inRange.meets(clampStaysInRange), inRange.show)
         val keepsAValue = verify(clampKeepsAValueInRange, 120)
         assert(
           keepsAValue.meets(clampKeepsAValueInRange),
-          explain(clampKeepsAValueInRange, keepsAValue)
+          keepsAValue.show
         )
         val inAnyRange = verify(clampStaysInAnyRange, 120)
-        assert(inAnyRange.meets(clampStaysInAnyRange), explain(clampStaysInAnyRange, inAnyRange))
+        assert(inAnyRange.meets(clampStaysInAnyRange), inAnyRange.show)
     }
 
     test("exp2 of a negative exponent is zero") {
         val zero = verify(exp2OfANegativeExponentIsZero, 60)
         assert(
           zero.meets(exp2OfANegativeExponentIsZero),
-          explain(exp2OfANegativeExponentIsZero, zero)
+          zero.show
         )
         val one = verify(exp2OfANegativeExponentIsOne, 60)
-        assert(one.meets(exp2OfANegativeExponentIsOne), explain(exp2OfANegativeExponentIsOne, one))
+        assert(one.meets(exp2OfANegativeExponentIsOne), one.show)
     }
 
     test("an Option match doubles a positive value and defaults otherwise") {
         val doubled = verify(aPositiveValueIsDoubled, 160)
-        assert(doubled.meets(aPositiveValueIsDoubled), explain(aPositiveValueIsDoubled, doubled))
+        assert(doubled.meets(aPositiveValueIsDoubled), doubled.show)
         val theDefault = verify(otherwiseTheDefault, 160)
-        assert(theDefault.meets(otherwiseTheDefault), explain(otherwiseTheDefault, theDefault))
+        assert(theDefault.meets(otherwiseTheDefault), theDefault.show)
         val everyValueDoubled = verify(everyValueIsDoubled, 160)
         assert(
           everyValueDoubled.meets(everyValueIsDoubled),
-          explain(everyValueIsDoubled, everyValueDoubled)
+          everyValueDoubled.show
         )
     }
 
     test("a fold over a two-element list is the sum") {
         val sum = verify(theFoldIsTheSum, 320)
-        assert(sum.meets(theFoldIsTheSum), explain(theFoldIsTheSum, sum))
+        assert(sum.meets(theFoldIsTheSum), sum.show)
         val product = verify(theFoldIsTheProduct, 320)
-        assert(product.meets(theFoldIsTheProduct), explain(theFoldIsTheProduct, product))
+        assert(product.meets(theFoldIsTheProduct), product.show)
     }
 }

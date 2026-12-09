@@ -55,13 +55,13 @@ class LedgerProofsTest extends AnyFunSuite with LeanProofsSuite {
           "ScalusProofs.Proofs.OwnInput",
           "ScalusProofs.Proofs.OwnInput.own_input_is_found"
         )
-        assert(result.meets(ownInputIsFound), explain(ownInputIsFound, result))
-        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), explain(result))
+        assert(result.meets(ownInputIsFound), result.show)
+        assert(proofOf(result).kinds == Set(ProofKind.LeanKernel), result.show)
         // negative control: without the ledger's rules, a context need not have its own input
         val ofAny = verify(ownInputIsFoundOfAnyContext, controlBudget)
         assert(
           ofAny.meets(ownInputIsFoundOfAnyContext),
-          explain(ownInputIsFoundOfAnyContext, ofAny)
+          ofAny.show
         )
     }
 

@@ -2,6 +2,8 @@ package scalus.verify
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.compiler.sir.{AnnotationsDecl, SIR, SIRType}
+import scalus.uplc.Constant
+import scalus.verify.uplcblaster.UplcBlaster
 import Props.*
 
 class VerifierTest extends AnyFunSuite {
@@ -62,6 +64,38 @@ class VerifierTest extends AnyFunSuite {
                 assert(proof.kinds == Set(ProofKind.Blaster, ProofKind.LeanKernel))
             case other => fail(s"expected a proof, got $other")
         assert(verifier.theorems.size == 2)
+    }
+
+    test("a result shows, for the message of an assert, what it is") {
+        val verifier = Verifier.empty
+        val statement = verifier.statement("one_is_positive", Prop(BigInt(1) > BigInt(0)))
+        val proved = verifier.verify(
+          statement,
+          tactic(_ => VerificationResult.Proven(Proof(TestArtifact(ProofKind.LeanKernel, "t"))))
+        )
+        assert(proved.show == "a proof")
+        val citing = Proof(TestArtifact(ProofKind.Blaster, "t"), verifier.theorems.toList)
+        assert(VerificationResult.Proven(citing).show == "a proof citing one_is_positive")
+        // The counterexample is the artifact's, as Lean's proof replays it.
+        val replayed = UplcBlaster.Artifact(
+          Nil,
+          0,
+          "",
+          List("x" -> Constant.Integer(3)),
+          "",
+          ProofKind.Blaster,
+          kept = false
+        )
+        assert(
+          VerificationResult.Refuted(Proof(replayed)).show ==
+              "a refutation, replayed with x = Integer(3)"
+        )
+        assert(
+          VerificationResult.Refuted(Proof(TestArtifact(ProofKind.Blaster, "t"))).show ==
+              "a refutation"
+        )
+        assert(VerificationResult.Inconclusive("a timeout").show == "no result: a timeout")
+        assert(VerificationResult.Failed("an error").show == "a failure: an error")
     }
 
     test("function resolution is left to the tactic and foreign statements fail first") {

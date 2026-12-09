@@ -489,7 +489,10 @@ object UplcBlaster {
           * counterexample, in the order they are in the statement ([[LeafFormula.Satisfies]]).
           */
         verdicts: List[Boolean] = Nil
-    ) extends ProofArtifact
+    ) extends ProofArtifact {
+        override def shownCounterexample: List[String] =
+            counterexample.map((variable, value) => s"$variable = $value")
+    }
 
     /** A lowered statement over its leaves, retaining its quantifiers and connectives.
       *

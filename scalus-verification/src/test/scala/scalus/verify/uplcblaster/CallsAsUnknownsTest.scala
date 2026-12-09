@@ -371,7 +371,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(VerificationRequest(longerThanNothingStatement, unknowns))
         assert(
           result.meets(longerThanNothingStatement),
-          explain(longerThanNothingStatement, result)
+          result.show
         )
     }
 
@@ -430,11 +430,11 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         // below: the contract is what the proof rests on, and no proof here proves it. So the
         // statement is proved only where the contract holds, which is no theorem.
         val result = verify(VerificationRequest(countIsNotNegativeStatement, unknowns))
-        assert(result.isProvenAssuming, explain(countIsNotNegativeStatement, result))
+        assert(result.isProvenAssuming, result.show)
         assert(!result.meets(countIsNotNegativeStatement))
         val premises = proofOf(result).premises
         assert(premises == assumedOf(countIsNotNegative), premises)
-        assert(explain(result).contains("assuming the contracts of ensuring at"), explain(result))
+        assert(result.show.contains("assuming the contracts of ensuring at"), result.show)
         assert(!verifier.theorems.exists(_.statement eq countIsNotNegativeStatement))
     }
 
@@ -456,9 +456,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
 
     test("a proof cites the contract it assumes as a lemma, where the verifier has proved it") {
         val contract = verify(twiceContract)
-        assert(contract.meets(twiceContract), explain(twiceContract, contract))
+        assert(contract.meets(twiceContract), contract.show)
         val result = verify(VerificationRequest(twiceIsEven, unknowns))
-        assert(result.meets(twiceIsEven), explain(twiceIsEven, result))
+        assert(result.meets(twiceIsEven), result.show)
         val proof = proofOf(result)
         assert(proof.premises.isEmpty, proof.premises)
         assert(proof.usedLemmas.map(_.statement.name) == List(twiceContract.name))
@@ -477,7 +477,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         // empty list, where the call returns 0: the statement is false there, and its premise
         // does not hide it.
         val result = verifyWithoutKeeping(lengthOfSomeIsPositive, unknowns)
-        assert(result.meets(lengthOfSomeIsPositive), explain(lengthOfSomeIsPositive, result))
+        assert(result.meets(lengthOfSomeIsPositive), result.show)
     }
 
     private val outerIsTheDifference = verifier.statement(
@@ -491,7 +491,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
     test("a contract through two functions whose code calls the next binds each one's arguments") {
         // Proved assuming the contract of `difference`, which nothing here proves.
         val result = verify(VerificationRequest(outerIsTheDifference, unknowns))
-        assert(result.isProvenAssuming, explain(outerIsTheDifference, result))
+        assert(result.isProvenAssuming, result.show)
         assert(proofOf(result).premises == assumedOf(outerIsTheDifference.prop))
     }
 
@@ -521,7 +521,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         // statement that assumes `ninefold`'s contract cannot cite it, and rests on that contract.
         val List(guarantee) = ninefoldHolds.statements: @unchecked
         val assuming = verify(VerificationRequest(guarantee, unknowns))
-        assert(assuming.isProvenAssuming, explain(guarantee, assuming))
+        assert(assuming.isProvenAssuming, assuming.show)
         val ofThrice = proofOf(assuming).premises
         assert(
           ofThrice.size == 1 &&
@@ -531,7 +531,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           ofThrice
         )
         val before = verify(VerificationRequest(ninefoldMinusOne, unknowns))
-        assert(before.isProvenAssuming, explain(ninefoldMinusOne, before))
+        assert(before.isProvenAssuming, before.show)
         assert(proofOf(before).usedLemmas.isEmpty)
         assert(!proofOf(before).premises.contains(ofThrice.head), proofOf(before).premises)
         // The clause of `ninefold` is not checked: its statement is proved only assuming another.
@@ -546,12 +546,12 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         // With `thrice`'s contract proved, the guarantee cites it and is a theorem, and so is the
         // statement that cites the guarantee.
         val contract = verify(thriceContract)
-        assert(contract.meets(thriceContract), explain(thriceContract, contract))
+        assert(contract.meets(thriceContract), contract.show)
         val proved = verify(VerificationRequest(guarantee, unknowns))
-        assert(proved.meets(guarantee), explain(guarantee, proved))
+        assert(proved.meets(guarantee), proved.show)
         assert(proofOf(proved).usedLemmas.map(_.statement.name) == List(thriceContract.name))
         val after = verify(VerificationRequest(ninefoldMinusOne, unknowns))
-        assert(after.meets(ninefoldMinusOne), explain(ninefoldMinusOne, after))
+        assert(after.meets(ninefoldMinusOne), after.show)
         assert(proofOf(after).usedLemmas.map(_.statement.name) == List(guarantee.name))
     }
 
@@ -608,7 +608,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val without = verify(VerificationRequest(firstPositiveOfPositiveHead, unknowns))
         assert(
           !without.meets(firstPositiveOfPositiveHead) && !without.isProvenAssuming,
-          explain(firstPositiveOfPositiveHead, without)
+          without.show
         )
         // With it, not proved yet: the proof rests on it, and says so.
         val premised =
@@ -616,18 +616,18 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
               headPositiveHasPositive
             )
         val assuming = verify(premised)
-        assert(assuming.isProvenAssuming, explain(firstPositiveOfPositiveHead, assuming))
+        assert(assuming.isProvenAssuming, assuming.show)
         val stated = Assumption.Stated(headPositiveHasPositive)
         assert(proofOf(assuming).premises.contains(stated), proofOf(assuming).premises)
-        assert(explain(assuming).contains("the statements " + headPositiveHasPositive.name))
+        assert(assuming.show.contains("the statements " + headPositiveHasPositive.name))
         // Proved, it is cited as a lemma, and the proof rests on the lookup's contract only.
         val premise = verify(headPositiveHasPositive, 100)
-        assert(premise.meets(headPositiveHasPositive), explain(headPositiveHasPositive, premise))
+        assert(premise.meets(headPositiveHasPositive), premise.show)
         val cited = verify(premised)
         assert(!proofOf(cited).premises.contains(stated), proofOf(cited).premises)
         assert(
           proofOf(cited).usedLemmas.exists(_.statement.name == headPositiveHasPositive.name),
-          explain(cited)
+          cited.show
         )
     }
 
@@ -778,7 +778,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           "proved assuming it"
     ) {
         val result = verify(VerificationRequest(onlyPositiveReturnsStatement, unknowns))
-        assert(result.isProvenAssuming, explain(onlyPositiveReturnsStatement, result))
+        assert(result.isProvenAssuming, result.show)
         assert(
           proofOf(result).premises
               .collect { case c: Clause => c.kind }
@@ -794,7 +794,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
       "where a loop's contract says it returns, a statement that it does is proved assuming it"
     ) {
         val result = verify(VerificationRequest(firstPositiveReturnsStatement, unknowns))
-        assert(result.isProvenAssuming, explain(firstPositiveReturnsStatement, result))
+        assert(result.isProvenAssuming, result.show)
         assert(
           proofOf(result).premises
               .collect { case c: Clause => c.kind }
@@ -822,7 +822,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         // Where the list is not empty, the unknown of `headOf` is a value: the premise of its
         // `returnsWhen`. With the contract proved, the proof cites it, and is a theorem.
         val assuming = verify(VerificationRequest(headOfReturns, unknowns))
-        assert(assuming.isProvenAssuming, explain(headOfReturns, assuming))
+        assert(assuming.isProvenAssuming, assuming.show)
         assert(
           proofOf(assuming).premises.size == 1 &&
               proofOf(assuming).premises.collect { case c: Clause => c.kind } ==
@@ -830,9 +830,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           proofOf(assuming).premises
         )
         val contract = verify(headOfContract)
-        assert(contract.meets(headOfContract), explain(headOfContract, contract))
+        assert(contract.meets(headOfContract), contract.show)
         val proved = verify(VerificationRequest(headOfReturns, unknowns))
-        assert(proved.meets(headOfReturns), explain(headOfReturns, proved))
+        assert(proved.meets(headOfReturns), proved.show)
         assert(proofOf(proved).usedLemmas.map(_.statement.name) == List(headOfContract.name))
     }
 
@@ -846,7 +846,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           ),
           unknowns
         )
-        assert(result.isInconclusive, explain(result))
+        assert(result.isInconclusive, result.show)
         val reason = result.why.getOrElse("")
         assert(reason.contains("values that their walks do not return"), reason)
     }

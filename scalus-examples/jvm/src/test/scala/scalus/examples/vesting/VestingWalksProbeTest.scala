@@ -67,7 +67,7 @@ class VestingWalksProbeTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(unvestedStaysLockedGivenWalks),
-          explain(unvestedStaysLockedGivenWalks, result)
+          result.show
         )
     }
 
@@ -91,7 +91,7 @@ class VestingWalksProbeTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(nothingIsWithdrawnGivenWalks),
-          explain(nothingIsWithdrawnGivenWalks, result)
+          result.show
         )
     }
 
@@ -118,7 +118,7 @@ class VestingWalksProbeTest extends AnyFunSuite with LeanProofsSuite {
             )
           )
         )
-        assert(result.meets(stateIsCarriedGivenWalks), explain(stateIsCarriedGivenWalks, result))
+        assert(result.meets(stateIsCarriedGivenWalks), result.show)
     }
 
     /** The control of the lemma: without it, the value the validator checks says nothing of the
@@ -143,7 +143,7 @@ class VestingWalksProbeTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(stateIsCarriedWithoutTheLemma),
-          explain(stateIsCarriedWithoutTheLemma, result)
+          result.show
         )
     }
 
@@ -170,7 +170,7 @@ class VestingWalksProbeTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(
           result.meets(stateIsCarriedWithoutDatumCheck),
-          explain(stateIsCarriedWithoutDatumCheck, result)
+          result.show
         )
     }
 

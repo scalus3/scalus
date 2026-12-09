@@ -135,6 +135,11 @@ enum ProofKind {
   */
 trait ProofArtifact {
     def kind: ProofKind
+
+    /** The counterexample of a refutation, each variable with its value, as
+      * [[VerificationResult.show]] shows it: none where the artifact has none.
+      */
+    def shownCounterexample: List[String] = Nil
 }
 
 /** Evidence supplied by a proof tactic, including its artifact and the lemmas it used.
@@ -267,6 +272,27 @@ enum VerificationResult {
     case Unsupported(report: CompatibilityReport)
     case Inconclusive(reason: String)
     case Failed(reason: String)
+
+    /** The result in a few words, for the message of a test that asserts another: what a proof
+      * cites, what it assumes that is not proved, the counterexample of a refutation, or why there
+      * is no result.
+      */
+    def show: String = this match
+        case Proven(proof) =>
+            proof.usedLemmas match
+                case Nil    => "a proof"
+                case lemmas => lemmas.map(_.statement.name).mkString("a proof citing ", ", ", "")
+        case ProvenWithin(proof, bound) =>
+            s"a proof within $bound${Clause.assuming(proof.premises)}"
+        case ProvenAssuming(proof) =>
+            s"a proof${Clause.assuming(proof.premises)}, which are not proved"
+        case Refuted(proof) =>
+            proof.artifact.shownCounterexample match
+                case Nil    => "a refutation"
+                case values => values.mkString("a refutation, replayed with ", ", ", "")
+        case Inconclusive(reason) => s"no result: $reason"
+        case Failed(reason)       => s"a failure: $reason"
+        case Unsupported(report)  => s"an unsupported statement: $report"
 
     /** Whether the statement is proved: a theorem of the verifier. */
     def isProven: Boolean = this match

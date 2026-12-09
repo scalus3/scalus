@@ -69,10 +69,10 @@ test("spend's fourth guarantee holds of every script context, with the library's
         new CallsAsUnknowns(UplcBlaster(Budget.LeanSteps(stateIsCarriedBudget), lean, 60.minutes))
       )
     )
-    assert(result.meets(stateIsCarried), explain(stateIsCarried, result))
+    assert(result.meets(stateIsCarried), result.show)
     assert(
       result.assumesSpecs(linearVesting.spec, findInput.spec, lovelace.spec, valueMinus.spec, valueEq.spec),
-      explain(result)
+      result.show
     )
 }
 ```
@@ -175,7 +175,7 @@ that is not yet a theorem. Where the spec's own test ran first, nothing is prove
 test of the guarantee runs alone, it proves the specs first. Kept results make each such proof a
 lookup. The loop over pairs of the old test is gone.
 
-Not done: where `assumesSpecs` fails, `explain(result)` lists the lemmas the proof cites by their
+Not done: where `assumesSpecs` fails, `result.show` lists the lemmas the proof cites by their
 statements' names. It should say, as `Clause.where` does, "the proof assumes the ensuring at
 Value.scala:360, which the test does not list".
 

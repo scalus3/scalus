@@ -24,7 +24,7 @@ import scala.util.Using
   * val proofs = LeanProofs(LeanProofs.projectWorkspace, Some(keptFile))
   * val zero = proofs.verifier.statement("plus_zero", forAll[BigInt](x => x + BigInt(0) == x))
   * val result = proofs.verify(zero, 40)
-  * assert(result.meets(zero), proofs.explain(zero, result))
+  * assert(result.meets(zero), result.show)
   * }}}
   *
   * The anonymous `proven`, `refuted` and `inconclusive` state a statement without a name, in a
@@ -441,7 +441,7 @@ final class LeanProofs private (
                     val result = prove(spec)
                     if !result.meets(spec) then
                         failed(
-                          s"${spec.name}, a spec ${goal.name} assumes: ${LeanProofs.describe(result)}"
+                          s"${spec.name}, a spec ${goal.name} assumes: ${result.show}"
                         )
                 finally provingSpecs.remove(spec.name)
         }
@@ -719,7 +719,7 @@ final class LeanProofs private (
             case other =>
                 failed(
                   s"${statement.name}: a statement is written where it is proved, " +
-                      s"got ${LeanProofs.describe(other)}"
+                      s"got ${other.show}"
                 )
         val (module, file, directory, written) = provedModule(verifier, statement, result, tactic)
         claimed(statement, module, file)
@@ -793,7 +793,7 @@ final class LeanProofs private (
             case other =>
                 failed(
                   s"${statement.name}: a statement is exported where it is proved, " +
-                      s"got ${LeanProofs.describe(other)}"
+                      s"got ${other.show}"
                 )
         val id = scalus.verify.ual.UalExport.propertyId(statement.name)
         tactic
@@ -830,7 +830,7 @@ final class LeanProofs private (
             case VerificationResult.ProvenAssuming(proof)  => proof
             case VerificationResult.Refuted(proof)         => proof
             case other =>
-                failed(s"expected a proof or a refutation, got ${LeanProofs.describe(other)}")
+                failed(s"expected a proof or a refutation, got ${other.show}")
         proof.artifact match
             case artifact: UplcBlaster.Artifact => artifact
             case other => failed(s"expected UPLC Blaster's artifact, got $other")
@@ -841,7 +841,7 @@ final class LeanProofs private (
       */
     def counterexampleOf(result: VerificationResult): Map[String, Constant] = result match
         case VerificationResult.Refuted(_) => artifactOf(result).counterexample.toMap
-        case other => failed(s"expected a refutation, got ${LeanProofs.describe(other)}")
+        case other                         => failed(s"expected a refutation, got ${other.show}")
 
     /** `tactic`, writing the checks of `statement` into a directory of its own
       * ([[LeanProofs.checksDirectoryName]], with the test that runs), under the directory of these
@@ -923,7 +923,7 @@ final class LeanProofs private (
             case VerificationResult.Proven(_) | VerificationResult.ProvenWithin(_, _) =>
                 artifactOf(result)
             case other =>
-                failed(s"${statement.name}: expected a proof, got ${LeanProofs.describe(other)}")
+                failed(s"${statement.name}: expected a proof, got ${other.show}")
     }
 
     /** The replayed counterexample of a statement that is refuted at a budget of `budget` steps.
@@ -947,7 +947,7 @@ final class LeanProofs private (
             case refutation @ VerificationResult.Refuted(_) => counterexampleOf(refutation)
             case other =>
                 failed(
-                  s"${statement.name}: expected a refutation, got ${LeanProofs.describe(other)}"
+                  s"${statement.name}: expected a refutation, got ${other.show}"
                 )
     }
 
@@ -994,17 +994,8 @@ final class LeanProofs private (
             case other =>
                 failed(
                   s"${statement.name}: expected an inconclusive result, got " +
-                      LeanProofs.describe(other)
+                      other.show
                 )
-
-    /** `result` in words, for the message of a test that expected another: what was proved, or the
-      * counterexample of a refutation, or why there is no result.
-      */
-    def explain(result: VerificationResult): String = LeanProofs.describe(result)
-
-    /** `result` of `statement` in words, with the statement's name. */
-    def explain(statement: Statement, result: VerificationResult): String =
-        s"${statement.name}: ${LeanProofs.describe(result)}"
 
     extension (result: VerificationResult) {
 
@@ -1128,33 +1119,6 @@ object LeanProofs {
                     .take(100)
                     .map(c => if plain(c) then c else '_')
             s"$plainTest.$hash"
-    }
-
-    /** A result in a few words, for a failure: a refutation with its replayed counterexample, or
-      * the reason there is no result.
-      */
-    private[uplcblaster] def describe(result: VerificationResult): String = {
-        // A proof names the contracts it rests on, which no theorem proves.
-        result match
-            case VerificationResult.Proven(proof) =>
-                proof.usedLemmas match
-                    case Nil => "a proof"
-                    case lemmas =>
-                        lemmas.map(_.statement.name).mkString("a proof citing ", ", ", "")
-            case VerificationResult.ProvenWithin(proof, bound) =>
-                s"a proof within $bound${Clause.assuming(proof.premises)}"
-            case VerificationResult.ProvenAssuming(proof) =>
-                s"a proof${Clause.assuming(proof.premises)}, which are not proved"
-            case VerificationResult.Refuted(proof) =>
-                proof.artifact match
-                    case artifact: UplcBlaster.Artifact if artifact.counterexample.nonEmpty =>
-                        artifact.counterexample
-                            .map((variable, value) => s"$variable = $value")
-                            .mkString("a refutation, replayed with ", ", ", "")
-                    case _ => "a refutation"
-            case VerificationResult.Inconclusive(reason) => s"no result: $reason"
-            case VerificationResult.Failed(reason)       => s"a failure: $reason"
-            case VerificationResult.Unsupported(report)  => s"an unsupported statement: $report"
     }
 
     /** What ends the servers of proofs that are no longer used. It does not hold the proofs. */

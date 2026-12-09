@@ -114,7 +114,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(outputWithoutADatumIsRejected, rejectionBudget)
         assert(
           result.meets(outputWithoutADatumIsRejected),
-          explain(outputWithoutADatumIsRejected, result)
+          result.show
         )
     }
 
@@ -127,7 +127,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
 
     test("the script validates nothing but spending") {
         val result = verify(onlySpendingIsValidated, rejectionBudget)
-        assert(result.meets(onlySpendingIsValidated), explain(onlySpendingIsValidated, result))
+        assert(result.meets(onlySpendingIsValidated), result.show)
     }
 
     private val redeemerOfNeitherActionIsRejected = verifier.statement(
@@ -147,7 +147,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(redeemerOfNeitherActionIsRejected, rejectionBudget)
         assert(
           result.meets(redeemerOfNeitherActionIsRejected),
-          explain(redeemerOfNeitherActionIsRejected, result)
+          result.show
         )
     }
 
@@ -179,8 +179,8 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
           statement,
           UplcBlaster(Budget.LeanSteps(budget), lean, unfinishedTime)
         )
-        assert(result.isInconclusive, explain(statement, result))
-        assert(result.why.exists(_.contains("did not finish")), explain(result))
+        assert(result.isInconclusive, result.show)
+        assert(result.why.exists(_.contains("did not finish")), result.show)
     }
 
     // A refund
@@ -224,19 +224,19 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val unlessTheCommitterSigns = verify(refundRejectedUnlessTheCommitterSignsLimited, budget)
         assert(
           unlessTheCommitterSigns.meets(refundRejectedUnlessTheCommitterSignsLimited),
-          explain(refundRejectedUnlessTheCommitterSignsLimited, unlessTheCommitterSigns)
+          unlessTheCommitterSigns.show
         )
         // negative controls: with any signature, the solver finds a refund that is accepted, of
         // these contexts and of every one
         val whoeverSignsLimited = verify(refundRejectedWhoeverSignsLimited, budget)
         assert(
           whoeverSignsLimited.meets(refundRejectedWhoeverSignsLimited),
-          explain(refundRejectedWhoeverSignsLimited, whoeverSignsLimited)
+          whoeverSignsLimited.show
         )
         val whoeverSigns = verify(refundRejectedWhoeverSigns, budget)
         assert(
           whoeverSigns.meets(refundRejectedWhoeverSigns),
-          explain(refundRejectedWhoeverSigns, whoeverSigns)
+          whoeverSigns.show
         )
     }
 
@@ -261,13 +261,13 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val beforeTheTimeout = verify(refundRejectedBeforeTheTimeout, budget)
         assert(
           beforeTheTimeout.meets(refundRejectedBeforeTheTimeout),
-          explain(refundRejectedBeforeTheTimeout, beforeTheTimeout)
+          beforeTheTimeout.show
         )
         // negative control: at the timeout itself a refund is accepted
         val atTheTimeout = verify(refundRejectedAtTheTimeout, budget)
         assert(
           atTheTimeout.meets(refundRejectedAtTheTimeout),
-          explain(refundRejectedAtTheTimeout, atTheTimeout)
+          atTheTimeout.show
         )
     }
 
@@ -317,18 +317,18 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val fromTheTimeout = verify(committerRefundsFromTheTimeoutLimited, budget)
         assert(
           fromTheTimeout.meets(committerRefundsFromTheTimeoutLimited),
-          explain(committerRefundsFromTheTimeoutLimited, fromTheTimeout)
+          fromTheTimeout.show
         )
         // negative controls: not at every time, of these contexts and of every one
         val atAnyTimeLimited = verify(committerRefundsAtAnyTimeLimited, budget)
         assert(
           atAnyTimeLimited.meets(committerRefundsAtAnyTimeLimited),
-          explain(committerRefundsAtAnyTimeLimited, atAnyTimeLimited)
+          atAnyTimeLimited.show
         )
         val atAnyTime = verify(committerRefundsAtAnyTime, budget)
         assert(
           atAnyTime.meets(committerRefundsAtAnyTime),
-          explain(committerRefundsAtAnyTime, atAnyTime)
+          atAnyTime.show
         )
     }
 
@@ -363,7 +363,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(revealRejectedUnlessTheReceiverSignsLimited, budget)
         assert(
           result.meets(revealRejectedUnlessTheReceiverSignsLimited),
-          explain(revealRejectedUnlessTheReceiverSignsLimited, result)
+          result.show
         )
     }
 
@@ -382,7 +382,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(revealRejectedAfterTheTimeout, budget)
         assert(
           result.meets(revealRejectedAfterTheTimeout),
-          explain(revealRejectedAfterTheTimeout, result)
+          result.show
         )
     }
 
@@ -416,7 +416,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(revealRejectedWithoutAPreimageLimited, budget)
         assert(
           result.meets(revealRejectedWithoutAPreimageLimited),
-          explain(revealRejectedWithoutAPreimageLimited, result)
+          result.show
         )
     }
 
@@ -443,7 +443,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
           noRevealIsAccepted,
           UplcBlaster(Budget.LeanSteps(budget), lean, 10.minutes)
         )
-        assert(result.isInconclusive, explain(noRevealIsAccepted, result))
+        assert(result.isInconclusive, result.show)
         val spurious = result.why.getOrElse("")
         assert(spurious.contains("is spurious"), spurious)
         assert(spurious.contains("The programs apply sha3_256"), spurious)
@@ -484,7 +484,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(receiverRevealsUpToTheTimeoutLimited, budget)
         assert(
           result.meets(receiverRevealsUpToTheTimeoutLimited),
-          explain(receiverRevealsUpToTheTimeoutLimited, result)
+          result.show
         )
     }
 
@@ -520,7 +520,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(revealEndsBeforeRefundBegins, budget)
         assert(
           result.meets(revealEndsBeforeRefundBegins),
-          explain(revealEndsBeforeRefundBegins, result)
+          result.show
         )
     }
 
@@ -560,8 +560,8 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
                   statement,
                   UplcBlaster(Budget.LeanSteps(budget), lean, unfinishedTime)
                 )
-                assert(result.isInconclusive, explain(statement, result))
-                assert(result.why.exists(_.contains("did not finish")), explain(result))
+                assert(result.isInconclusive, result.show)
+                assert(result.why.exists(_.contains("did not finish")), result.show)
         }
     }
 
@@ -596,12 +596,12 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val lowerBound = verify(closureOfTheLowerBoundDoesNotMatterLimited, budget)
         assert(
           lowerBound.meets(closureOfTheLowerBoundDoesNotMatterLimited),
-          explain(closureOfTheLowerBoundDoesNotMatterLimited, lowerBound)
+          lowerBound.show
         )
         val upperBound = verify(closureOfTheUpperBoundDoesNotMatterLimited, budget)
         assert(
           upperBound.meets(closureOfTheUpperBoundDoesNotMatterLimited),
-          explain(closureOfTheUpperBoundDoesNotMatterLimited, upperBound)
+          upperBound.show
         )
     }
 
@@ -725,7 +725,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // it are both accepted.
         def kind(statement: Statement): ProofKind = {
             val result = verify(statement, budget)
-            assert(result.meets(statement), explain(statement, result))
+            assert(result.meets(statement), result.show)
             artifactOf(result).kind
         }
         assert(kind(sampleRevealIsAccepted) == ProofKind.LeanNative)
@@ -793,7 +793,7 @@ class HtlcVerificationTest extends AnyFunSuite with LeanProofsSuite {
         // windows overlap, each of a transaction the ledger accepts.
         def kind(statement: Statement): ProofKind = {
             val result = verify(statement, budget)
-            assert(result.meets(statement), explain(statement, result))
+            assert(result.meets(statement), result.show)
             artifactOf(result).kind
         }
         assert(kind(validSpendWithoutADatum) == ProofKind.LeanNative)
