@@ -20,8 +20,9 @@ object Quantifiable {
     given Quantifiable[Data] = new Quantifiable[Data] {}
 
     /** A case class whose fields can be quantified over. Its values are those of its constructor,
-      * with every field in its own domain (prop-semantics.md §1). A field of a function type is
-      * not: a function is a variable as a quantifier's own, and not inside a value ([[function]]).
+      * with every field in its own domain (prop-semantics.md §1). A direct field of a function type
+      * is not: a function is a variable as a quantifier's own, and not inside a value
+      * ([[function]]). One deeper, as in an enum's constructor or an `Option`, the tactic refuses.
       */
     inline given product[A](using mirror: Mirror.ProductOf[A]): Quantifiable[A] = {
         fields[mirror.MirroredElemTypes]
@@ -55,8 +56,8 @@ object Quantifiable {
       * another type, so the variable is one only where it stands for every value: in a `forAll` in
       * a positive position, or an `exists` in a negative one. Blaster cannot run a function whose
       * code it does not know: `blaster-uplc` takes such a statement only where no expression of it
-      * uses the variable (docs/design/verification-plan.md, §7, decision 10). A function is not a
-      * field of a quantified class ([[product]]).
+      * uses the variable (docs/design/verification-plan.md, §7, decision 10). A function inside a
+      * quantified value is no variable ([[product]]).
       */
     given function[A, B]: Quantifiable[A => B] = marker[A => B]
 

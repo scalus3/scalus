@@ -446,10 +446,11 @@ object CallsAsUnknowns {
         VerificationResult.Inconclusive(reason)
 
     /** The reasons of `report`, as one text. */
-    private def reasons(report: CompatibilityReport): String =
+    private def reasons(report: CompatibilityReport): String = {
         report.issues
             .map { case CompatibilityIssue.UnsupportedFeature(_, reason) => reason }
             .mkString("; ")
+    }
 
     /** The unknowns, as their calls are written. */
     def described(unknowns: List[Unknown]): String =

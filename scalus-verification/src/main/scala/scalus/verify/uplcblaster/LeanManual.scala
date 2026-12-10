@@ -88,25 +88,26 @@ final class LeanManual private (
         if mapping.isDefined then this
         else new LeanManual(module, theorem, budget, servers, timeout, Some(preferred))
 
-    /** The statement as written, its variables of a function type included: a proof by hand is of
-      * every function, whose code it does not run ([[FunctionVariables]]). Of runs of any number of
-      * steps only: at a budget the module runs the programs ahead (`#prep_uplc_run`), and a run
-      * that applies a lambda whose body it does not know does not end.
+    /** The statement as written, its variables of a function type that it uses included: a proof by
+      * hand is of every function, whose code it does not run ([[FunctionVariables]]). Of runs of
+      * any number of steps only: at a budget the module runs the programs ahead (`#prep_uplc_run`),
+      * and a run that applies a lambda whose body it does not know does not end.
       */
     override def prepare(goal: Goal): Either[CompatibilityReport, Prepared] =
-        lowering.lowered(goal, goal.statement.prop).flatMap { lowered =>
-            val functions = lowered.binders.filter(binder => SIRType.isPolyFunOrFun(binder.tp))
-            if budget.isDefined && functions.nonEmpty then
-                Left(
-                  UplcBlaster.unsupported(
-                    goal,
-                    s"${functions.map(binder => PropIdentity.written(binder.name)).mkString(", ")}: " +
-                        "a function, whose statement is proved by hand of runs of any number of " +
-                        "steps (`LeanManual.ofAnyRun`): at a budget the programs are run ahead, " +
-                        "and a run that applies a lambda whose body it does not know does not end"
-                  )
-                )
-            else Right(LeanManual.Prepared(goal, lowered))
+        lowering.lowered(goal, FunctionVariables.withoutUnused(goal.statement.prop)).flatMap {
+            lowered =>
+                val functions = lowered.binders.filter(binder => SIRType.isPolyFunOrFun(binder.tp))
+                if budget.isDefined && functions.nonEmpty then
+                    Left(
+                      UplcBlaster.unsupported(
+                        goal,
+                        s"${functions.map(binder => PropIdentity.written(binder.name)).mkString(", ")}: " +
+                            "a function, whose statement is proved by hand of runs of any number of " +
+                            "steps (`LeanManual.ofAnyRun`): at a budget the programs are run ahead, " +
+                            "and a run that applies a lambda whose body it does not know does not end"
+                      )
+                    )
+                else Right(LeanManual.Prepared(goal, lowered))
         }
 
     /** The module of the statement in `workspace`, as this tactic writes it: without the axiom
