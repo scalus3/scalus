@@ -197,7 +197,7 @@ final class FunctionDef[A, R] private (
     /** The spec this function states in its own code: its `Spec.expects`, `Spec.ensures`,
       * `ensuring` and `Spec.returnsWhen` ([[FunctionContract.inSource]]). A proof with calls as
       * unknowns assumes it of the function's calls ([[scalus.verify.uplcblaster.LeanProofs]],
-      * `assumesSpecs`). It throws where the function states none.
+      * `usesSpecs`). It throws where the function states none.
       */
     def spec: FunctionContract[A, R] =
         FunctionContract

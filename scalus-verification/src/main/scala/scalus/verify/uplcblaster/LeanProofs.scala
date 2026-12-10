@@ -999,13 +999,14 @@ final class LeanProofs private (
 
     extension (result: VerificationResult) {
 
-        /** Whether `result` is a proof that assumes `specs`, and no other, each proved: of each
+        /** Whether `result` is a proof that uses `specs`, and no other, each proved: of each
           * function whose calls it took as unknowns, the spec the function states in its code
           * (`function.spec`), which a theorem it cites proves
-          * (docs/design/verification-details/call-rule.md). A spec's precondition is not assumed:
-          * it is what the calls owe.
+          * (docs/design/verification-details/call-rule.md). It checks the proof and directs
+          * nothing: the tactic uses the spec of every call it takes as an unknown. A spec's
+          * precondition is not used: it is what the calls owe.
           */
-        def assumesSpecs(specs: FunctionContract[?, ?]*): Boolean = result match
+        def usesSpecs(specs: FunctionContract[?, ?]*): Boolean = result match
             case VerificationResult.Proven(proof) =>
                 verifier.clausesAssumed(proof) ==
                     specs.flatMap(_.clauses).filter(_.kind != Clause.Kind.Expects).toSet

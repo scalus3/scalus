@@ -673,7 +673,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         )
         assert(result.meets(stateIsCarried), result.show)
         assert(
-          result.assumesSpecs(
+          result.usesSpecs(
             linearVesting.spec,
             findInput.spec,
             lovelace.spec,
