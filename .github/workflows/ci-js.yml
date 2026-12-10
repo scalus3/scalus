@@ -78,6 +78,9 @@ jobs:
       # used memory every 20 s, so a run that still dies shows how close it came.
       # sbt 2.1's default workerMaxInstances (2) caps only forked JVM test groups; Scala.js tests
       # run Node, not a forked JVM, so this Tags.Test limit is still the only cap on them.
+      # The sbt client leaves its server running, with some 10 GB, and Chromium, started next,
+      # then gave no answer within the browser test's 30 s in about one run in eight
+      # (2026-12-10). The server is shut down first.
       - name: Build and test in Nix devshell
         run: |
           (while sleep 20; do free -m | awk '/^Mem:/ {m=$3} /^Swap:/ {s=$3} END {print "[mem] used " m " MB, swap " s " MB"}'; done) &
@@ -85,6 +88,7 @@ jobs:
           set -o pipefail
           nix develop .#ci --accept-flake-config --command bash -c '
             sbt "set Global / concurrentRestrictions ++= Seq(Tags.limit(Tags.Test, 2), Tags.limit(ScalaJSTags.Link, 2)); ci-js" &&
+            sbt shutdown &&
             npm --prefix scalus-cardano-ledger/js/src/main/npm run test:browser
           ' 2>&1 | tee build.log
           kill $sampler
