@@ -6,14 +6,16 @@ import scalus.uplc.builtin.Data
 import scalus.verify.*
 import scalus.verify.Props.*
 import scalus.verify.lean.{LeanServer, LeanServerProvider}
+import scalus.verify.lean.LeanServer.{Message, Result, Severity}
 
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 import scala.concurrent.duration.*
 
 /** Statements of every function ([[Quantifiable.function]]): what `blaster-uplc` takes of them
-  * ([[FunctionVariables]]), and how a proof by hand is given one. Without Lean.
+  * ([[FunctionVariables]]), how a proof by hand is given one, and that Lean reads the module such a
+  * proof is of.
   */
-class FunctionVariablesTest extends AnyFunSuite {
+class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
 
     private val noLean = new LeanServerProvider {
         def server(): Either[String, LeanServer] = Left("no Lean here")
@@ -67,6 +69,69 @@ class FunctionVariablesTest extends AnyFunSuite {
             .prepare(goalOf("passed", passed))
             .fold(report => fail(report.toString), identity)
         assert(!prepared.lowered.binders.exists(binder => SirTypes.isFunction(binder.tp)))
+    }
+
+    test("a proof by hand takes a function only where it stands for every value") {
+        val manual = LeanManual.ofAnyRun("Vault.Proofs.Some", "Vault.Proofs.Some.p", noLean)
+        // False of every function: where `f 0` returns an integer, `f 0 + 1` does. Of a lambda
+        // that returns a Bool it holds, and that lambda is no function of the type.
+        val witnessed = exists[BigInt => BigInt](f =>
+            denotes(f(BigInt(0))) && !denotes(f(BigInt(0)) + BigInt(1))
+        )
+        val refused = manual.prepare(goalOf("witnessed", witnessed))
+        assert(refused.left.exists(_.toString.contains("a function, which is any lambda")), refused)
+        // A forAll in a premise asks for a witness as well.
+        val premised = forAll[BigInt => Boolean](p => p(BigInt(0))) ==>: Prop(true)
+        assert(manual.prepare(goalOf("premised", premised)).isLeft)
+        assert(manual.prepare(goalOf("applied", applied)).isRight)
+    }
+
+    test("a function given as a witness is one whose code Blaster has") {
+        val supplied =
+            forAll[BigInt](x => existsLet[BigInt => BigInt](y => y + BigInt(1))(f => f(x) > x))
+        val lowered = blaster
+            .prepare(goalOf("supplied", supplied))
+            .fold(report => fail(report.toString), identity)
+        assert(lowered.binders.map(binder => PropIdentity.written(binder.name)) == List("x"))
+    }
+
+    test("a class with a field of a function type is not quantified over") {
+        assertTypeError("forAll[(BigInt, BigInt => Boolean)](t => t._1 == t._1)")
+        assertCompiles("forAll[(BigInt, Boolean)](t => t._1 == t._1)")
+    }
+
+    /** Lean reads `written`, whose programs are written in a directory of the test. */
+    private def readByLean(written: UplcBlaster.StatementModule): Unit = {
+        written.programs.foreach((path, program) =>
+            Files.writeString(Path.of(path), UplcBlaster.programHex(program))
+        )
+        proofs.requireLean()
+        proofs.leanServer.check(written.text, Some(5.minutes)) match
+            case Result.Finished(messages) =>
+                val errors = messages.filter(_.severity == Severity.Error)
+                assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+            case other => fail(s"Lean did not read the module: $other")
+    }
+
+    test("Lean reads the module of a proof by hand of every function, of runs of any length") {
+        val goal = goalOf("applied", applied)
+        val ofAnyRun = LeanManual
+            .ofAnyRun("Vault.Proofs.Applied", "Vault.Proofs.Applied.p", noLean)
+            .prepare(goal)
+            .fold(report => fail(report.toString), identity)
+        readByLean(
+          UplcBlaster.anyRunStatementModule(
+            ofAnyRun.asWritten,
+            400000,
+            "Scalus.FunctionVariablesTest.applied_any_run",
+            Files.createTempDirectory("scalus-function-any").toString
+          )
+        )
+        // At a budget the module runs the programs ahead, and Lean's run of a lambda whose body
+        // it does not know does not end.
+        val atBudget = LeanManual("Vault.Proofs.Applied", "Vault.Proofs.Applied.p", 120, noLean)
+            .prepare(goal)
+        assert(atBudget.left.exists(_.toString.contains("LeanManual.ofAnyRun")), atBudget)
     }
 
     test("a statement of every function is not exported to the Universal Annotation Language") {

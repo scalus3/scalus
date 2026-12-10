@@ -386,6 +386,39 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         )
         val result = verify(VerificationRequest(passed, unknowns))
         assert(result.meets(passed), result.show)
+        // Its module states it as written, of every lambda, as a proof by hand reads it.
+        val artifact = proofOf(result).artifact match
+            case artifact: UplcBlaster.Artifact => artifact
+            case other                          => fail(s"not Blaster's proof: $other")
+        val module = "Scalus.CallsAsUnknownsTest.passed_function"
+        val directory = Files.createTempDirectory("scalus-unknowns-function")
+        val written = unknowns.inner
+            .statementModule(verifier.goalOf(passed), artifact, module, directory.toString)
+            .fold(reason => fail(reason), identity)
+        written.programs.foreach((path, program) =>
+            Files.writeString(Path.of(path), UplcBlaster.programHex(program))
+        )
+        assert(written.text.contains("(x0 : Term)"), written.text)
+        assert(written.text.contains("Term.Lam x0"), written.text)
+        assert(written.text.contains("\naxiom proved : statement\n"), written.text)
+        leanServer.check(written.text, Some(5.minutes)) match
+            case Result.Finished(messages) =>
+                val errors = messages.filter(_.severity == Severity.Error)
+                assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+            case other => fail(s"Lean did not check the statement: $other")
+    }
+
+    test("a refutation of every function with calls as unknowns is not replayed, and says why") {
+        // False where `p` fails, as Blaster finds with the walk's unknown. The statement as
+        // written applies `p`, whose code no replay has.
+        val either = verifier.statement(
+          "calls_as_unknowns.either_function",
+          forAll[BigInt => Boolean, prelude.List[BigInt]]((p, xs) => xs.exists(p) || !xs.exists(p))
+        )
+        verify(VerificationRequest(either, unknowns)) match
+            case VerificationResult.Inconclusive(reason) =>
+                assert(reason.contains("which is not lowered: p is a function"), reason)
+            case other => fail(s"expected no result, got ${other.show}")
     }
 
     test("a statement proved with calls as unknowns is written of its programs, of any run") {

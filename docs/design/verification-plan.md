@@ -197,7 +197,9 @@ three returns true, so none is vacuous.
       (`Quantifiable[A => B]`), in Scala only: `Quantifiable` is a marker,
       and what reads the binder makes the statement's Lean variable any lambda, `Term.Lam body`
       for every `body : Term`, which the statement's programs take as they take their other
-      arguments. `lean-manual` takes such a statement, and its theorem is of every closure.
+      arguments. `lean-manual` takes such a statement where the variable stands for every
+      value, as in a `forAll` in a positive position, of runs of any number of steps, and its
+      theorem is of every closure.
       `blaster-uplc` takes it only where no expression of it uses the variable, as where the
       walks it was passed to are unknowns, and leaves its quantifier out; it refuses one that
       uses it, and says why: Blaster cannot run a closure whose code it does not know (§7,
@@ -458,7 +460,9 @@ Checked on GitHub, 2026-11-26.
    has not.
 10. A variable of a function type. Decided 2026-12-09: any lambda, `Term.Lam body` of any
     `body`, and not any term, as one that fails is no function; a proof by hand of a statement of
-    it is of every closure (M2, item 3, steps 2 and 3). Blaster takes such a statement only where
+    it is of every closure (M2, item 3, steps 2 and 3). A lambda may return a value of no type
+    of the function's result, so the variable is one only where it stands for every value, as a
+    variable with more values than its type is (2026-12-10). Blaster takes such a statement only where
     no expression of it uses the variable (2026-12-10): it cannot run a closure whose code it does
     not know. Where a statement for Blaster
     needs one later, a table of the function's answers, which the program takes through a

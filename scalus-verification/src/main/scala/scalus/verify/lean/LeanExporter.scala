@@ -23,7 +23,7 @@ object LeanExporter {
             s"(${renderExpr(left, names)} = ${renderExpr(right, names)})"
         case Prop.Call(fn, arg, result, total, body) =>
             val resultName = identifier(result.name)
-            val resultType = renderType(result.tp)
+            val resultType = renderVariableType(result.tp)
             val call = s"(${identifier(fn.name)} ${renderExpr(arg, names)})"
             val renderedBody = renderProp(body, names.updated(result.name, resultName))
             if total then
@@ -31,10 +31,10 @@ object LeanExporter {
             else s"(∀ ($resultName : $resultType), $call = some $resultName → $renderedBody)"
         case Prop.Forall(ident, body) =>
             val name = identifier(ident.name)
-            s"(∀ ($name : ${renderType(ident.tp)}), ${renderProp(body, names.updated(ident.name, name))})"
+            s"(∀ ($name : ${renderVariableType(ident.tp)}), ${renderProp(body, names.updated(ident.name, name))})"
         case Prop.Exists(ident, None, body) =>
             val name = identifier(ident.name)
-            s"(∃ ($name : ${renderType(ident.tp)}), ${renderProp(body, names.updated(ident.name, name))})"
+            s"(∃ ($name : ${renderVariableType(ident.tp)}), ${renderProp(body, names.updated(ident.name, name))})"
         case Prop.Exists(ident, Some(witness), body) =>
             val name = identifier(ident.name)
             val renderedWitness = renderExpr(witness, names)
@@ -164,6 +164,16 @@ object LeanExporter {
         case DefaultFun.LessThanInteger       => "(fun x y => decide (x < y))"
         case DefaultFun.LessThanEqualsInteger => "(fun x y => decide (x ≤ y))"
         case other                            => unsupported(s"builtin $other")
+
+    /** The type of a quantified variable: not a function, as a Lean function is total, and a Scala
+      * one may fail. A lambda of the statement, which this exporter renders, does not.
+      */
+    private def renderVariableType(tp: SIRType): String = tp match
+        case _: SIRType.Fun | SIRType.TypeLambda(_, _: SIRType.Fun) =>
+            unsupported(
+              "a variable of a function type: a Lean function is total, a Scala one may fail"
+            )
+        case other => renderType(other)
 
     private def renderType(tp: SIRType): String = tp match
         case SIRType.Boolean             => "Bool"

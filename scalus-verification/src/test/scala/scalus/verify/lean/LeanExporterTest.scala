@@ -32,4 +32,10 @@ class LeanExporterTest extends AnyFunSuite {
         val error = intercept[UnsupportedOperationException](LeanExporter(prop))
         assert(error.getMessage.contains("data type ByteString"), error.getMessage)
     }
+
+    test("rejects a variable of a function type, which may fail as a Lean function does not") {
+        val prop = forAll[BigInt => Boolean, BigInt]((p, x) => p(x) || !p(x))
+        val error = intercept[UnsupportedOperationException](LeanExporter(prop))
+        assert(error.getMessage.contains("a variable of a function type"), error.getMessage)
+    }
 }

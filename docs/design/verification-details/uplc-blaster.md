@@ -87,17 +87,28 @@ pairs is a builtin list of pairs, `List (Data × Data)` passed as `Const.ConstPa
 passed as `Const.Data (Data.Map …)`.
 
 **A variable of a function**, as `forAll[BigInt => Boolean, …]`, is a Lean variable
-`body : Term`, and the programs are given `Term.Lam body`: every function of the type is a lambda,
-and every lambda is some function, which may fail. Not any term: one that fails where it is
-evaluated, as `Term.Error`, is no function, and a program given it would fail before it called it.
+`body : Term`, and the programs are given `Term.Lam body`: every function of the type, which may
+fail, does where it is applied what such a lambda does, and applied is all a program does with it.
+Not any term: one that fails where it is evaluated, as `Term.Error`, is no function, and a program
+given it would fail before it called it. A lambda may be no function of the type, as one that
+returns a `Bool` where the type's return an `Integer`: the variable has values its type does not
+have, and is one only where it stands for every value, in a `forAll` in a positive position or an
+`exists` in a negative one, as a list whose items are any `Data` is. A theorem of every lambda is
+of every function; a lambda that shows a statement of some function may be no function.
 Its code is unknown, and Blaster cannot run it. The tactic takes such a statement only where no
 expression of it uses the variable, as where the walks it was passed to are unknowns
 ([`CallsAsUnknowns`](multi-transaction.md)), and leaves its quantifier out, which then says
 nothing (`FunctionVariables`). It refuses one that uses it, and says so: a proof by hand
-(`lean-manual`) takes it, and its theorem is of every function
-([plan](../verification-plan.md), §7, decision 10). A function may fail, and a walk that applies
+(`lean-manual`) takes it, of runs of any number of steps (`LeanManual.ofAnyRun`: at a budget the
+module runs the programs ahead, and a run that applies a lambda whose body it does not know does
+not end), and its theorem is of every function
+([plan](../verification-plan.md), §7, decision 10). A function given as the witness of an
+`existsLet` is no variable: Blaster has its code. A function may fail, and a walk that applies
 it fails with it: `xs.exists(p) || !xs.exists(p)` is false where `p` fails, and
-`xs.exists(p) ==>: xs.exists(p)` holds of every function (`CallsAsUnknownsTest`).
+`xs.exists(p) ==>: xs.exists(p)` holds of every function (`CallsAsUnknownsTest`). A statement
+proved so is written to its module as written, of every lambda, as a proof by hand reads it. A
+class with a field of a function type is not quantified over: `Quantifiable` refuses it at
+compile time.
 
 To Lean the items of such a variable are any `Data`, which are more values than its type has. So the
 quantifier restricts it with a predicate derived recursively from the type, along the type's `Data`
