@@ -41,7 +41,7 @@ import scala.util.hashing.MurmurHash3
 final class CallsAsUnknowns(
     val inner: UplcBlaster,
     library: String => Boolean,
-    contracts: Boolean
+    private[uplcblaster] val contracts: Boolean
 ) extends Tactic {
 
     def this(inner: UplcBlaster, library: String => Boolean) = this(inner, library, true)
@@ -52,9 +52,6 @@ final class CallsAsUnknowns(
       * rests on none.
       */
     def withoutContracts: CallsAsUnknowns = new CallsAsUnknowns(inner, library, false)
-
-    /** Whether the statement assumes the specs of the functions it calls ([[withoutContracts]]). */
-    def assumesSpecs: Boolean = contracts
 
     override type Prepared = CallsAsUnknowns.Prepared
 
