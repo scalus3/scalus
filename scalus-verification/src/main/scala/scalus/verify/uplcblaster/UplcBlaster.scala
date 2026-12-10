@@ -278,7 +278,7 @@ final class UplcBlaster private (
     private[uplcblaster] def lowered(
         goal: Goal,
         prop: Prop
-    ): Either[CompatibilityReport, Prepared] =
+    ): Either[CompatibilityReport, Prepared] = {
         UplcBlaster
             .lower(
               prop,
@@ -309,24 +309,31 @@ final class UplcBlaster private (
             .map(UplcBlaster.named(_, goal.statement.name))
             .left
             .map(UplcBlaster.unsupported(goal, _))
+    }
 
     /** The Lean module `module` that states `goal`, which `artifact` proved, as it was proved: at
       * the artifact's budget, and as written where that decided ([[UplcBlaster.statementModule]]).
       * A proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is of other programs: the
-      * module states `goal`, which this tactic lowers as written, of runs of any number of steps.
-      * The reason where the goal is not in the tactic's language.
+      * module states `goal`, which this tactic lowers as written, of runs of any number of steps:
+      * of every function where it has a variable of one, as a proof by hand reads it, though
+      * Blaster took the statement only with the walks the function was passed to as unknowns
+      * ([[FunctionVariables]]). The reason where the goal is not in the tactic's language.
       */
     def statementModule(
         goal: Goal,
         artifact: UplcBlaster.Artifact,
         module: String,
         directory: String
-    ): Either[String, UplcBlaster.StatementModule] =
-        prepare(goal).left
+    ): Either[String, UplcBlaster.StatementModule] = {
+        val asWritten =
+            if artifact.kind == ProofKind.BlasterOfUnknowns then lowered(goal, goal.statement.prop)
+            else prepare(goal)
+        asWritten.left
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
-            .map { lowered =>
+            .map { prepared =>
                 val proved =
-                    if artifact.asWritten then lowered.unrewritten.getOrElse(lowered) else lowered
+                    if artifact.asWritten then prepared.unrewritten.getOrElse(prepared)
+                    else prepared
                 UplcBlaster.statementModule(
                   proved,
                   artifact.budget,
@@ -336,6 +343,7 @@ final class UplcBlaster private (
                   directory
                 )
             }
+    }
 
     /** `goal`, which `artifact` proved, as a statement of the Universal Annotation Language whose
       * functions are named after `id` ([[UplcBlaster.ualStatement]]), as it was proved. The
@@ -766,7 +774,8 @@ object UplcBlaster {
       * variable of a case class becomes one variable per field in [[Lowered.binders]], and one of
       * an enum a constructor's number and the fields of every constructor; each test builds it from
       * them. A list or a map is one variable, in the form it is passed, and only where it stands
-      * for every value ([[Variable.isLarger]]). `existsLet` applies its body to the supplied
+      * for every value ([[Variable.isLarger]]). A function is any lambda, and also only where it
+      * stands for every value ([[Variable.Function]]). `existsLet` applies its body to the supplied
       * witness and introduces no Lean quantifier. Leaves are Boolean tests, calls whose
       * continuation is a test or another total call, `denotes`, and `equal` over `BigInt`,
       * `Boolean`, `ByteString`, `String` and `Data`. A call's arguments and result, and the operand
@@ -875,6 +884,8 @@ object UplcBlaster {
             val restricted = ArrayBuffer.empty[DataEncoding]
             // The binders whose predicate is not exact, which may stand only for every value.
             val inexact = scala.collection.mutable.Set.empty[Int]
+            // The binders of a function type, by their position: any lambda, so inexact too.
+            val functionBinders = scala.collection.mutable.Set.empty[Int]
             // The Lean type of each binder mapped as one ([[VariableMapping.Choice.LeanType]]), by
             // its position.
             val typed = scala.collection.mutable.Map.empty[Int, LeanTypeBinding]
@@ -1141,6 +1152,11 @@ object UplcBlaster {
                         }
                     }
                     val positions = (from until binders.size).toList
+                    // Lean's lambda may return a value of no type of the function's result, as
+                    // a Bool where it returns an Integer: no function of the type does.
+                    if isFunction(ident.tp) then
+                        functionBinders ++= positions
+                        inexact ++= positions
                     positions -> built.map(Binding(ident.name, ident.tp, _)).toList
                 }
 
@@ -1385,8 +1401,22 @@ object UplcBlaster {
             // value: a statement that holds of all of them holds of the type's, but a value that
             // shows a statement of some value can be none of the type's.
             def standsForEvery(formula: LeafFormula): Either[String, LeafFormula] = {
-                val claimed = binders.indices.filter(at => inexact(at) && asking(at)).toList
-                if claimed.isEmpty then Right(formula)
+                val (claimedFunctions, claimed) = binders.indices
+                    .filter(at => inexact(at) && asking(at))
+                    .toList
+                    .partition(functionBinders)
+                if claimedFunctions.nonEmpty then
+                    Left(
+                      s"${claimedFunctions.map(binders(_).name).mkString(", ")}: a function, " +
+                          "which is any lambda as a variable, and a lambda may return a value of " +
+                          "no type of the function's result, as a Bool where it returns an " +
+                          "Integer. A statement that holds of every lambda holds of every " +
+                          "function, but a lambda that shows a statement of some function can be " +
+                          "no function of the type. So a function is a variable only where it " +
+                          "stands for every value: in a forAll in a positive position, or an " +
+                          "exists in a negative one, and not under <=>"
+                    )
+                else if claimed.isEmpty then Right(formula)
                 else
                     Left(
                       s"${claimed.map(binders(_).name).mkString(", ")}: a list, a map, a " +
@@ -1666,11 +1696,13 @@ object UplcBlaster {
         case EncodedData extends Variable("Data")
 
         /** A function: the body of a lambda, any term, which the programs are given as
-          * `Term.Lam body`. Every function of the type is such a lambda, and every lambda some
-          * function, which may fail. Not any term: a term that fails where it is evaluated, as
-          * `Term.Error`, is no function, and a program given it would fail before it called it. Its
-          * code is unknown, so only a proof by hand reads a statement of it
-          * ([[FunctionVariables]]).
+          * `Term.Lam body`. Every function of the type, which may fail, does where it is applied
+          * what such a lambda does, and applied is all a program does with it. Not any term: a term
+          * that fails where it is evaluated, as `Term.Error`, is no function, and a program given
+          * it would fail before it called it. A lambda may be no function of the type, as one that
+          * returns a Bool where the type's return an Integer: the variable has values its type does
+          * not have, and stands only for every value, as one that [[isLarger]] does. Its code is
+          * unknown, so only a proof by hand reads a statement that uses it ([[FunctionVariables]]).
           */
         case Function extends Variable("Term")
 

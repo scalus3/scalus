@@ -94,7 +94,7 @@ final class CallsAsUnknowns(
                         new CallsAsUnknowns.Prepared(
                           tactic,
                           CallsAsUnknowns.unrestricted(lowered, rewritten.unknowns),
-                          inner.prepare(goal).toOption,
+                          inner.prepare(goal).left.map(CallsAsUnknowns.reasons),
                           rewritten.unknowns,
                           rewritten.assumed
                         )
@@ -139,8 +139,9 @@ object CallsAsUnknowns {
       * @param lowered
       *   the statement with unknowns, lowered by `tactic`
       * @param lowerAsWritten
-      *   the statement as written, lowered, on which a refutation is replayed; none where it cannot
-      *   be lowered, and then no refutation is taken. It is lowered only for a refutation.
+      *   the statement as written, lowered, on which a refutation is replayed; why it cannot be
+      *   lowered, as where it uses a function ([[FunctionVariables]]), and then no refutation is
+      *   taken. It is lowered only for a refutation.
       * @param unknowns
       *   the calls made unknowns
       * @param assumed
@@ -149,11 +150,11 @@ object CallsAsUnknowns {
     final class Prepared(
         val tactic: UplcBlaster,
         val lowered: UplcBlaster.Lowered,
-        lowerAsWritten: => Option[UplcBlaster.Lowered],
+        lowerAsWritten: => Either[String, UplcBlaster.Lowered],
         val unknowns: List[Unknown],
         val assumed: List[Clause]
     ) {
-        lazy val asWritten: Option[UplcBlaster.Lowered] = lowerAsWritten
+        lazy val asWritten: Either[String, UplcBlaster.Lowered] = lowerAsWritten
     }
 
     /** A call made an unknown: the statement's variable, of an `Option` of the call's type, which
@@ -401,7 +402,7 @@ object CallsAsUnknowns {
       */
     private def replayed(prepared: Prepared, proof: Proof): Option[ExecutionResult] =
         (proof.artifact, prepared.asWritten) match {
-            case (artifact: UplcBlaster.Artifact, Some(asWritten)) =>
+            case (artifact: UplcBlaster.Artifact, Right(asWritten)) =>
                 UplcBlaster.holdsAsWrittenOn(asWritten, artifact.counterexample.toMap) match
                     case Right(Some(false)) => None
                     case Right(Some(true)) =>
@@ -425,17 +426,30 @@ object CallsAsUnknowns {
                             s"Lean's counterexample is not replayed on the statement as written: $reason"
                           )
                         )
+            case (_: UplcBlaster.Artifact, Left(reason)) =>
+                Some(
+                  inconclusive(
+                    "Lean's counterexample of the statement with unknowns is not replayed on the " +
+                        s"statement as written, which is not lowered: $reason"
+                  )
+                )
             case _ =>
                 Some(
                   inconclusive(
                     "Lean's counterexample of the statement with unknowns is not replayed on the " +
-                        "statement as written, which is not lowered"
+                        "statement as written: it is no counterexample of Blaster's"
                   )
                 )
         }
 
     private def inconclusive(reason: String): ExecutionResult =
         VerificationResult.Inconclusive(reason)
+
+    /** The reasons of `report`, as one text. */
+    private def reasons(report: CompatibilityReport): String =
+        report.issues
+            .map { case CompatibilityIssue.UnsupportedFeature(_, reason) => reason }
+            .mkString("; ")
 
     /** The unknowns, as their calls are written. */
     def described(unknowns: List[Unknown]): String =

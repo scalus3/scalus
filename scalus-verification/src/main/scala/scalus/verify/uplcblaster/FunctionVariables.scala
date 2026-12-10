@@ -11,12 +11,15 @@ import scalus.verify.SirTypes.isFunction
   * takes a statement of a function only where no expression of the statement uses the variable, as
   * where the walks it was passed to are unknowns ([[CallsAsUnknowns]]). Its quantifier then says
   * nothing, as every type has values, and is left out of what Blaster is given. A statement that
-  * uses one is proved by hand (`lean-manual`), and is of every function.
+  * uses one is proved by hand (`lean-manual`), of every lambda, and so of every function: only
+  * where the variable stands for every value, as a lambda may be no function of the type
+  * ([[UplcBlaster]]'s `Variable.Function`).
   */
 private[uplcblaster] object FunctionVariables {
 
     /** `prop` without its quantifiers over functions, which no expression in their scope uses, or
-      * why Blaster cannot take it: a variable that one uses.
+      * why Blaster cannot take it: a variable that one uses. A function given as the witness of an
+      * `existsLet` is no variable: its code is the witness's.
       */
     def forBlaster(prop: Prop): Either[String, Prop] = {
         def unused(ident: PropExpr.Ident[?], body: Prop): Either[String, Prop] =
@@ -24,18 +27,15 @@ private[uplcblaster] object FunctionVariables {
                 Left(
                   s"${PropIdentity.written(ident.name)} is a function, and the statement uses " +
                       "it: Blaster cannot run a function whose code it does not know. A proof by " +
-                      "hand (lean-manual) of the statement is of every function"
+                      "hand (lean-manual) takes the statement where the variable stands for " +
+                      "every function, as in a forAll in a positive position"
                 )
             else forBlaster(body)
         prop match
             case Prop.Forall(ident, body) if isFunction(ident.tp)       => unused(ident, body)
             case Prop.Exists(ident, None, body) if isFunction(ident.tp) => unused(ident, body)
-            case Prop.Exists(ident, Some(_), _) if isFunction(ident.tp) =>
-                Left(
-                  s"${PropIdentity.written(ident.name)} is a function given as a witness: " +
-                      "Blaster cannot run a function whose code it does not know"
-                )
             case Prop.Forall(ident, body) => forBlaster(body).map(Prop.Forall(ident, _))
+            // Of a witness, a function too, the code is known: the lowering puts it in its place.
             case Prop.Exists(ident, witness, body) =>
                 forBlaster(body).map(Prop.Exists(ident, witness, _))
             case Prop.Call(fn, arg, result, total, body) =>
