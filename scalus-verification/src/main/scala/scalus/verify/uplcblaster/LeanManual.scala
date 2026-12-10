@@ -87,8 +87,13 @@ final class LeanManual private (
         if mapping.isDefined then this
         else new LeanManual(module, theorem, budget, servers, timeout, Some(preferred))
 
+    /** The statement as written, its variables of a function type included: a proof by hand is of
+      * every function, whose code it does not run ([[FunctionVariables]]).
+      */
     override def prepare(goal: Goal): Either[CompatibilityReport, Prepared] =
-        lowering.prepare(goal).map(lowered => LeanManual.Prepared(goal, lowered))
+        lowering
+            .lowered(goal, goal.statement.prop)
+            .map(lowered => LeanManual.Prepared(goal, lowered))
 
     /** The module of the statement in `workspace`, as this tactic writes it: without the axiom
       * `proved`, of the statement as written at the budget, or of runs of any number of steps.

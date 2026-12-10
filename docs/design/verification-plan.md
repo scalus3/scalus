@@ -195,12 +195,17 @@ three returns true, so none is vacuous.
       (`Specifications.isInlined`). The same holds of a contract around a loop.
    2. Statements of every function: a variable of a function type, as `A => Boolean`
       (`Quantifiable[A => B]`), in Scala only: `Quantifiable` is a marker,
-      and what reads the binder makes the statement's Lean variable any term, which the
-      statement's programs take as they take their other arguments. `lean-manual` takes such a
-      statement, and its theorem is of every closure; `blaster-uplc` refuses it, and says why:
-      Blaster cannot run a closure whose code it does not know (§7, decision 10).
-      `findUniqueOrFail`'s contract, stated in the code of a function that takes a function, is
-      such a statement.
+      and what reads the binder makes the statement's Lean variable any lambda, `Term.Lam body`
+      for every `body : Term`, which the statement's programs take as they take their other
+      arguments. `lean-manual` takes such a statement, and its theorem is of every closure.
+      `blaster-uplc` takes it only where no expression of it uses the variable, as where the
+      walks it was passed to are unknowns, and leaves its quantifier out; it refuses one that
+      uses it, and says why: Blaster cannot run a closure whose code it does not know (§7,
+      decision 10). `findUniqueOrFail`'s contract, stated in the code of a function that takes a
+      function, is such a statement. Done (2026-12-10): `Quantifiable.function`,
+      `UplcBlaster`'s variable of a function, and `FunctionVariables`, the check of what Blaster
+      takes (`FunctionVariablesTest`; `CallsAsUnknownsTest` proves a statement of every function
+      that only passes it to a walk).
    3. The theorems, in Scalus's Lean library: of every list and every predicate, of runs of any
       number of steps, about the compiled `List.find`, `findUniqueOrElse` and `count`. By hand,
       with `ScalusProofs.BigStep`, as a list of any length needs induction, which Blaster does
@@ -451,9 +456,11 @@ Checked on GitHub, 2026-11-26.
    library, as statements every verifier declares and whose results the library keeps, or
    otherwise. A project's verifier checks them where it has Lean, and takes them as kept where it
    has not.
-10. A variable of a function type. Decided 2026-12-09: any term, and a proof by hand of a
-    statement of it is of every closure (M2, item 3, steps 2 and 3). Blaster takes no such
-    statement: it cannot run a closure whose code it does not know. Where a statement for Blaster
+10. A variable of a function type. Decided 2026-12-09: any lambda, `Term.Lam body` of any
+    `body`, and not any term, as one that fails is no function; a proof by hand of a statement of
+    it is of every closure (M2, item 3, steps 2 and 3). Blaster takes such a statement only where
+    no expression of it uses the variable (2026-12-10): it cannot run a closure whose code it does
+    not know. Where a statement for Blaster
     needs one later, a table of the function's answers, which the program takes through a
     closure of UPLC that looks its argument up: a run applies the function to a few values only,
     and on them every function gives the answers of some table, with a bridge lemma from closures

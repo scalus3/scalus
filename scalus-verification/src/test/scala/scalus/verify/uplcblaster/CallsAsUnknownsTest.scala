@@ -375,6 +375,19 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         )
     }
 
+    test("a statement of every function that only passes it to a walk is proved, as of none") {
+        // The walk's unknown is all the programs read of the function, whose code Blaster does
+        // not have: they use it no more, and its quantifier is left out (FunctionVariables). A
+        // function may fail, and the walk with it, so `exists || !exists` is no such statement:
+        // it is false where `p` fails.
+        val passed = verifier.statement(
+          "calls_as_unknowns.passed_function",
+          forAll[BigInt => Boolean, prelude.List[BigInt]]((p, xs) => xs.exists(p) ==>: xs.exists(p))
+        )
+        val result = verify(VerificationRequest(passed, unknowns))
+        assert(result.meets(passed), result.show)
+    }
+
     test("a statement proved with calls as unknowns is written of its programs, of any run") {
         // The proof is of the programs with unknowns, at a budget. The statement's own programs
         // walk lists longer than any budget reaches, so the module states it of runs of any
