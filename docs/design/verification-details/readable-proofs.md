@@ -147,6 +147,8 @@ exactly those of the specs listed:
 - **It checks, and directs nothing.** `CallsAsUnknowns` takes every call of a function that states
   a spec as an unknown, and assumes the spec of it; the list neither adds a spec nor takes one
   away. It says in the test what the proof rests on, and fails where that changes.
+- **`result.assumesSpecs(...)` is the same check.** The tactic assumes the specs, and the proof
+  uses them: a test reads with either name.
 - **The clauses it assumes** are those stated by the lemmas the proof cites, and those it assumes
   that no theorem proves (`Verifier.clausesAssumed`). They are compared as `Clause`s, positions,
   not as names.

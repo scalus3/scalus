@@ -461,8 +461,8 @@ final class LeanProofs private (
         def isTheorem = verifier.theorems.exists(_.statement eq statement)
         val wasTheorem = isTheorem
         request.tactic match
-            case unknowns: CallsAsUnknowns if unknowns.assumesSpecs => proveSpecs(statement)
-            case _                                                  =>
+            case unknowns: CallsAsUnknowns if unknowns.contracts => proveSpecs(statement)
+            case _                                               =>
         val result = run(verifier, statement, request.tactic, request.premises)
         // The budget a check within one is asked for at.
         val within = request.tactic match
@@ -1011,6 +1011,10 @@ final class LeanProofs private (
                 verifier.clausesAssumed(proof) ==
                     specs.flatMap(_.clauses).filter(_.kind != Clause.Kind.Expects).toSet
             case _ => false
+
+        /** [[usesSpecs]], by the other name: the tactic assumes the specs, and the proof uses them.
+          */
+        def assumesSpecs(specs: FunctionContract[?, ?]*): Boolean = usesSpecs(specs*)
     }
 
     /** The integer `value` is, as a variable of a counterexample. */
