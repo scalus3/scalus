@@ -217,19 +217,20 @@ abstract class BaseSimpleLowering(
         isUnchecked: Boolean,
         anns: AnnotationsDecl
     ): Term = {
-        // For PlutusV4+, use Case on builtins directly
+        // From protocol version 11 (van Rossem) a `case` takes a builtin value
         if targetProtocolVersion >= MajorProtocolVersion.vanRossemPV then {
-            lowerBooleanMatchV4(scrutineeTerm, cases, isUnchecked, anns)
+            lowerBooleanMatchAsCase(scrutineeTerm, cases, isUnchecked, anns)
         } else {
             lowerBooleanMatchLegacy(scrutineeTerm, cases, isUnchecked, anns)
         }
     }
 
-    /** Lower Boolean match using Case on builtins (PlutusV4 feature).
+    /** Lower Boolean match using `case` on the bool (protocol version 11, every Plutus language
+      * version).
       *
       * Case(bool, [falseBranch, trueBranch]) where False = index 0 and True = index 1.
       */
-    private def lowerBooleanMatchV4(
+    private def lowerBooleanMatchAsCase(
         scrutineeTerm: Term,
         cases: List[SIR.Case],
         isUnchecked: Boolean,
@@ -376,21 +377,23 @@ abstract class BaseSimpleLowering(
         isUnchecked: Boolean,
         anns: AnnotationsDecl
     ): Term = {
-        // For PlutusV4, try to use Case on integer if cases form a contiguous sequence from 0
+        // From protocol version 11 (van Rossem) a `case` takes an integer, in every Plutus
+        // language version. Use it if the cases form a contiguous sequence from 0.
         if targetProtocolVersion >= MajorProtocolVersion.vanRossemPV then {
-            tryLowerIntegerMatchV4(scrutineeTerm, cases, anns)
+            tryLowerIntegerMatchAsCase(scrutineeTerm, cases, anns)
                 .getOrElse(lowerIntegerMatchLegacy(scrutineeTerm, cases, isUnchecked, anns))
         } else {
             lowerIntegerMatchLegacy(scrutineeTerm, cases, isUnchecked, anns)
         }
     }
 
-    /** Try to generate a Case on integer (PlutusV4 feature).
+    /** Try to generate a `case` on the integer (protocol version 11, every Plutus language
+      * version).
       *
       * Returns Some(term) if cases form a contiguous sequence starting from 0 without gaps and
       * without wildcard. Returns None if the pattern doesn't fit this optimization.
       */
-    private def tryLowerIntegerMatchV4(
+    private def tryLowerIntegerMatchAsCase(
         scrutineeTerm: Term,
         allCases: List[SIR.Case],
         anns: AnnotationsDecl

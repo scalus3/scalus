@@ -224,19 +224,20 @@ object BooleanSirTypeGenerator extends PrimitiveSirTypeGenerator {
           matchData.scrutinee.anns.pos
         )
 
-        // For PlutusV4+, use Case on builtins directly
+        // From protocol version 11 (van Rossem) a `case` takes a builtin value
         if lctx.targetProtocolVersion >= MajorProtocolVersion.vanRossemPV then {
-            genMatchV4(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
+            genMatchAsCase(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
         } else {
             genMatchLegacy(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
         }
     }
 
-    /** Generate match using Case on builtins (PlutusV4 feature).
+    /** Generate match using `case` on the bool (protocol version 11, every Plutus language
+      * version).
       *
       * Case(bool, [falseBranch, trueBranch]) where False = index 0 and True = index 1.
       */
-    private def genMatchV4(
+    private def genMatchAsCase(
         matchData: SIR.Match,
         scrutinee: LoweredValue,
         optTargetType: Option[SIRType],
@@ -437,9 +438,10 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
           matchData.scrutinee.anns.pos
         )
 
-        // For PlutusV4, try to use Case on integer if cases form a contiguous sequence from 0
+        // From protocol version 11 (van Rossem) a `case` takes an integer, in every Plutus
+        // language version. Use it if the cases form a contiguous sequence from 0.
         if lctx.targetProtocolVersion >= MajorProtocolVersion.vanRossemPV then {
-            tryGenMatchV4(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
+            tryGenMatchAsCase(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
                 .getOrElse(
                   genMatchLegacy(matchData, scrutineeInConstRepr, optTargetType, isUnchecked)
                 )
@@ -448,13 +450,14 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
         }
     }
 
-    /** Try to generate a Case on integer (PlutusV4 feature).
+    /** Try to generate a `case` on the integer (protocol version 11, every Plutus language
+      * version).
       *
       * Returns Some(loweredValue) if cases form a contiguous sequence starting from 0 without gaps
       * and without wildcard, apart from a last wildcard that only fails when error traces are off.
       * Returns None if the pattern doesn't fit this optimization.
       */
-    private def tryGenMatchV4(
+    private def tryGenMatchAsCase(
         matchData: SIR.Match,
         scrutinee: LoweredValue,
         optTargetType: Option[SIRType],
