@@ -14,6 +14,7 @@ import scalus.compiler.plugin.SirParsedCase.{ActionRef, BindingNameInfo, Grouped
 import scalus.compiler.sir.*
 
 import scala.annotation.{tailrec, unused}
+import scala.collection.immutable.ListMap
 import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
 
@@ -809,11 +810,31 @@ class PatternMatchingCompiler(val compiler: SIRCompiler)(using Context) {
                   optBindingNameInfo,
                   pos
                 )
+            // `case 0 =>` for a BigInt scrutinee. Scala types the pattern as Int or Long, which
+            // an expression cannot use on-chain; here the scrutinee fixes the type to Integer.
+            // The lowering turns a dense match from 0 without a wildcard into one `case` on
+            // the integer.
+            case Literal(const)
+                if sirScrutineeType == SIRType.Integer
+                    && (const.tag == Constants.IntTag || const.tag == Constants.LongTag) =>
+                SirParsedCase.Pattern.PrimitiveConstant(
+                  SIR.Const(
+                    scalus.uplc.Constant.Integer(BigInt(const.longValue)),
+                    SIRType.Integer,
+                    AnnotationsDecl.fromSourcePosition(pat.sourcePos)
+                  ),
+                  optBindingNameInfo,
+                  pat.sourcePos
+                )
             case Literal(const) =>
                 val sirExpr = compiler.compileExpr(ctx.env, pat)
                 sirExpr match
                     case c: SIR.Const =>
-                        SirParsedCase.Pattern.PrimitiveConstant(c, None, pat.sourcePos)
+                        SirParsedCase.Pattern.PrimitiveConstant(
+                          c,
+                          optBindingNameInfo,
+                          pat.sourcePos
+                        )
                     case _ =>
                         val err = GenericError("const pattern should be a constant", pat.srcPos)
                         compiler.error(
@@ -1319,7 +1340,15 @@ class PatternMatchingCompiler(val compiler: SIRCompiler)(using Context) {
                 Some(SirCaseDecisionTree.Reference(nextIndex))
             }
 
-        val constEntries = withConstants.map { case (_, (const, rows, _)) =>
+        // Keep the constants in source order. A plain Map of 5 or more entries iterates in hash
+        // order, and the hash of a SIR.Const includes its source position: the order of the
+        // comparisons in the script would then change with a line number.
+        val sourceOrder = group.rows
+            .flatMap(r => checkConstantPattern(r.patterns(col)).map(_._2))
+            .distinct
+            .filter(withConstants.contains)
+        val constEntries = ListMap.from(sourceOrder.map { key =>
+            val (const, rows, _) = withConstants(key)
             val newGroup = SirParsedCase.GroupedTuples(
               group.columnBindings,
               group.activeColumns - col,
@@ -1327,7 +1356,7 @@ class PatternMatchingCompiler(val compiler: SIRCompiler)(using Context) {
             )
             val subtree = buildGroupedTuplesDecisionTree(ctx, newGroup, pos, optNextSubtree)
             (const, subtree)
-        }.toMap
+        })
         val columnName = group.columnBindings(col).name
         if !(tp == SIRType.Boolean && constEntries.size == 2) then
             optNextSubtree.foreach(ref => ctx.countDecisionTreeRefUsage(ref.index))
@@ -2175,7 +2204,7 @@ class PatternMatchingCompiler(val compiler: SIRCompiler)(using Context) {
                   optNext,
                   pos
                 ) =>
-                // match on promitives will be available on plutus 4.
+                // From protocol version 11 the lowering can turn a match on a primitive into a `case`.
                 val caseDefs = constEntries.map { case (const, subtree) =>
                     val caseBody =
                         compileDecisions(ctx, subtree, parsedMatch, actions, guards, dcRefs)

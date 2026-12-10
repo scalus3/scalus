@@ -392,9 +392,17 @@ abstract class BaseSimpleLowering(
       */
     private def tryLowerIntegerMatchV4(
         scrutineeTerm: Term,
-        cases: List[SIR.Case],
+        allCases: List[SIR.Case],
         anns: AnnotationsDecl
     ): Option[Term] = {
+        // A last wildcard that only fails is the same as no wildcard: a `case` on an integer
+        // fails for a value outside its branches. The plugin adds such a wildcard to every
+        // match on constants. With error traces the wildcard keeps its message.
+        val cases = allCases match
+            case init :+ SIR.Case(SIR.Pattern.Wildcard, _: SIR.Error, _) if !generateErrorTraces =>
+                init
+            case all => all
+
         // Collect all integer constant cases
         val intCases = cases.collect {
             case SIR.Case(SIR.Pattern.Const(constValue), body, _)

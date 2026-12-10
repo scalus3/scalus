@@ -185,7 +185,7 @@ compile {
 
 ### Pattern Matching with Constants
 
-Pattern matching on boolean and string constants is supported:
+Pattern matching on boolean, string and integer constants is supported:
 
 ```scala
 compile {
@@ -204,8 +204,36 @@ compile {
 }
 ```
 
+Write an integer pattern as a plain literal. The scrutinee must be a `BigInt`:
+
+```scala
+import scala.annotation.nowarn
+
+@Compile
+object Weekday {
+  def name(day: BigInt): String = day match
+    case 0 => "Monday"
+    case 1 => "Tuesday"
+    case 2 => "Wednesday"
+
+  // With a wildcard, scalac reports "Unreachable case" for each Int literal against a BigInt.
+  // The cases are reachable, on the JVM and on-chain.
+  @nowarn("msg=Unreachable case")
+  def isWeekend(day: BigInt): Boolean = day match
+    case 5 => true
+    case 6 => true
+    case _ => false
+}
+```
+
+A match on the literals `0`, `1`, ... `n - 1` with no other case compiles to one `case` on the
+integer (protocol version 11, error traces off). It fails for a value outside the cases. A match
+with gaps, with other values or with a wildcard that returns a value compiles to a chain of
+`equalsInteger` checks.
+
 <Callout type="info">
-  Integer constant patterns like `case BigInt(0) =>` are not yet supported. Use guards instead: `case n if n == BigInt(0) =>`.
+  `case BigInt(0) =>` is not supported. Write `case 0 =>`. Inside `compile { ... }` scalac does
+  not report the "Unreachable case" warning.
 </Callout>
 
 ## Exhaustiveness Checking

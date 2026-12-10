@@ -22,7 +22,7 @@ Below is a comprehensive list of what Scala features are currently supported in 
 * `match` expressions on case classes and enums with:
     * nested patterns: `case List.Cons(Option.Some(v), _) => ...`
     * wildcard patterns: `case _ => ...`
-    * constant patterns for booleans and strings: `case true => ...`, `case "hello" => ...`
+    * constant patterns for booleans, strings and integers: `case true => ...`, `case "hello" => ...`, `case 0 => ...`
     * guard clauses: `case Option.Some(v) if v > 0 => ...`
     * variable bindings with `@`: `case some @ Option.Some(v) => ...`
     * non-exhaustive matching with `@unchecked`

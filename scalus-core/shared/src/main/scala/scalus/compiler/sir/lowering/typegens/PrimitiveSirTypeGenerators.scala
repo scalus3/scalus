@@ -451,7 +451,8 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
     /** Try to generate a Case on integer (PlutusV4 feature).
       *
       * Returns Some(loweredValue) if cases form a contiguous sequence starting from 0 without gaps
-      * and without wildcard. Returns None if the pattern doesn't fit this optimization.
+      * and without wildcard, apart from a last wildcard that only fails when error traces are off.
+      * Returns None if the pattern doesn't fit this optimization.
       */
     private def tryGenMatchV4(
         matchData: SIR.Match,
@@ -459,8 +460,18 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
         optTargetType: Option[SIRType],
         isUnchecked: Boolean
     )(using lctx: LoweringContext): Option[LoweredValue] = {
+        // A last wildcard that only fails is the same as no wildcard: a `case` on an integer
+        // fails for a value outside its branches. The plugin adds such a wildcard to every
+        // match on constants. With error traces the wildcard keeps its message, so the chain of
+        // comparisons stays.
+        val cases = matchData.cases match
+            case init :+ SIR.Case(SIR.Pattern.Wildcard, _: SIR.Error, _)
+                if !lctx.generateErrorTraces =>
+                init
+            case all => all
+
         // Collect all integer constant cases
-        val intCases = matchData.cases.collect {
+        val intCases = cases.collect {
             case SIR.Case(SIR.Pattern.Const(constValue), body, _)
                 if constValue.uplcConst.isInstanceOf[scalus.uplc.Constant.Integer] =>
                 val scalus.uplc.Constant.Integer(intValue) = constValue.uplcConst: @unchecked
@@ -468,7 +479,7 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
         }
 
         // Check if there's a wildcard
-        val hasWildcard = matchData.cases.exists {
+        val hasWildcard = cases.exists {
             case SIR.Case(SIR.Pattern.Wildcard, _, _) => true
             case _                                    => false
         }
@@ -477,7 +488,7 @@ object IntegerSirTypeGenerator extends PrimitiveSirTypeGenerator {
         // 1. All cases are integer constants (no wildcard fallback supported directly)
         // 2. Cases form a contiguous sequence starting from 0
         // 3. No duplicates
-        if intCases.size != matchData.cases.size || hasWildcard then return None
+        if intCases.size != cases.size || hasWildcard then return None
 
         // Check for contiguous sequence starting from 0
         val sortedCases = intCases.sortBy(_._1)

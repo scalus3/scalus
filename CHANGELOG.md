@@ -114,6 +114,9 @@
   status. The AMM example has proofs written by hand, checked by the `lean-manual` tactic.
 - `scalus-verification` (experimental): `leanExport` writes a proof with calls as unknowns as its
   check, `<module>.Checked`, and a Lean theorem from it, its citations and an axiom `tie`.
+- Integer literal patterns on a `BigInt`: `case 0 => ...`, also nested, bound, with a guard and in
+  an alternative. A match on `0` to `n - 1` with no other case compiles to one `case` on the
+  integer (protocol version 11, error traces off).
 
 ### Changed
 
@@ -217,6 +220,10 @@
   applies to `LedgerToPlutusTranslation` and to the Bloxbean `Interop` translator (#468).
 - sbt plugin: `blueprint` now regenerates when only a dependency changes. Before, a Scalus upgrade
   that left the contract classes unchanged kept the old `plutus.json`, with the old script hash.
+- A match on integer, bytestring or string constants compiled with the Scott or sum-of-products
+  backend failed at run time: the lowering forced the comparison builtin.
+- A bound constant pattern, `case n @ "a" =>`, keeps its name. A match on 5 or more constants
+  compares them in source order; the order followed a hash before.
 
 ## 1.5.0 (2026-11-04)
 

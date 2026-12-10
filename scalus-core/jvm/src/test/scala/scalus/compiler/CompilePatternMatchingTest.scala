@@ -2,11 +2,13 @@ package scalus.compiler
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.uplc.builtin.ByteString.*
+import scalus.cardano.ledger.MajorProtocolVersion
 import scalus.compiler.sir.TargetLoweringBackend
 import scalus.compiler.{compile, Options}
 import scalus.cardano.onchain.plutus.v1.*
 import scalus.uplc.*
-import scalus.uplc.Term.asTerm
+import scalus.uplc.Term.{asTerm, caseOf, lam, vr}
+import scalus.uplc.TermDSL.given Conversion[DefaultFun, Term]
 import scalus.uplc.eval.PlutusVM
 import scalus.toUplc
 
@@ -164,36 +166,6 @@ class CompilePatternMatchingTest extends AnyFunSuite {
         assert((uplc $ arg2).evaluate == 1.asTerm)
     }
 
-    // Test constant patterns with integers
-    // TODO: Add special handling for BigInt() constructor in PatternMatchingCompiler
-    /*
-    test("pattern matching on integer constants") {
-        import scalus.cardano.onchain.plutus.prelude.unapply
-        val compiled = compile { (x: BigInt) =>
-            x match
-                case BigInt(0) => "zero"
-                case BigInt(1) => "one"
-                case BigInt(2) => "two"
-                case _         => "other"
-        }
-
-        val uplc = compiled.toUplc()
-
-        val arg0 = compile { BigInt(0) }.toUplc()
-        assert((uplc $ arg0).evaluate == "zero".asTerm)
-
-        val arg1 = compile { BigInt(1) }.toUplc()
-        assert((uplc $ arg1).evaluate == "one".asTerm)
-
-        val arg2 = compile { BigInt(2) }.toUplc()
-        assert((uplc $ arg2).evaluate == "two".asTerm)
-
-        val arg3 = compile { BigInt(42) }.toUplc()
-        assert((uplc $ arg3).evaluate == "other".asTerm)
-    }
-    
-     */
-
     // Test constant patterns with booleans
     test("pattern matching on boolean constants") {
         val compiled = compile { (x: Boolean) =>
@@ -230,6 +202,392 @@ class CompilePatternMatchingTest extends AnyFunSuite {
 
         val arg3 = compile { "other" }.toUplc()
         assert((uplc $ arg3).evaluate == 0.asTerm)
+    }
+
+    // Integer literal patterns: `case 0 =>` for a BigInt scrutinee.
+    // Each test pins the lowered term (no optimizer) and runs it.
+
+    private val pv11 = MajorProtocolVersion.vanRossemPV
+    private val pv11VM = PlutusVM.makePlutusV3VM(pv11)
+
+    /** `case` on a constant depends on the protocol version, not on the Plutus language version. */
+    private val pv11VMs = Seq(
+      "PlutusV1" -> PlutusVM.makePlutusV1VM(pv11),
+      "PlutusV2" -> PlutusVM.makePlutusV2VM(pv11),
+      "PlutusV3" -> pv11VM
+    )
+
+    private val simpleBackends = Seq(
+      TargetLoweringBackend.ScottEncodingLowering,
+      TargetLoweringBackend.SumOfProductsLowering
+    )
+
+    private def assertSameTerm(actual: Term, expected: Term): Unit =
+        assert(
+          DeBruijn.deBruijnTerm(actual) α_== DeBruijn.deBruijnTerm(expected),
+          s"\n${actual.show}\nis not\n${expected.show}"
+        )
+
+    private def eqInt(x: Term, n: Long): Term = DefaultFun.EqualsInteger $ x $ n.asTerm
+
+    /** `if c then t else e`, as the Scott and sum-of-products backends write it. */
+    private def ite(c: Term, t: Term, e: Term): Term = !(!DefaultFun.IfThenElse $ c $ ~t $ ~e)
+
+    private val matchFailure: Term =
+        !(!DefaultFun.Trace $ "Match failure".asTerm $ ~Term.Error())
+
+    private val x = vr"x"
+
+    private def denseMatch = compile { (x: BigInt) =>
+        x match
+            case 0 => "zero"
+            case 1 => "one"
+            case 2 => "two"
+    }
+
+    private def sparseMatch = compile { (x: BigInt) =>
+        x match
+            case 7           => "seven"
+            case -1          => "minus one"
+            case 5000000000L => "five billion"
+            case _           => "other"
+    }
+
+    for backend <- TargetLoweringBackend.values do
+        test(s"integer literals from 0, no error traces, $backend: one case on the integer") {
+            val uplc = denseMatch.toUplc(
+              generateErrorTraces = false,
+              backend = backend,
+              optimizeUplc = false
+            )
+
+            assertSameTerm(
+              uplc,
+              lam("x")(caseOf(x)("zero".asTerm, "one".asTerm, "two".asTerm))
+            )
+
+            for (language, vm) <- pv11VMs do
+                def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using vm)
+                withClue(language) {
+                    assert(run(0).success.term == "zero".asTerm)
+                    assert(run(1).success.term == "one".asTerm)
+                    assert(run(2).success.term == "two".asTerm)
+                    assert(run(3).isFailure)
+                    assert(run(-1).isFailure)
+                }
+        }
+
+    test("integer literals from 0, error traces, V3 lowering: comparisons and the message") {
+        val uplc = denseMatch.toUplc(
+          generateErrorTraces = true,
+          backend = TargetLoweringBackend.SirToUplcV3Lowering,
+          optimizeUplc = false
+        )
+
+        // `case` on a bool: the first branch is False
+        assertSameTerm(
+          uplc,
+          lam("x")(
+            caseOf(eqInt(x, 0))(
+              caseOf(eqInt(x, 1))(
+                caseOf(eqInt(x, 2))(matchFailure, "two".asTerm),
+                "one".asTerm
+              ),
+              "zero".asTerm
+            )
+          )
+        )
+
+        def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM)
+        assert(run(0).success.term == "zero".asTerm)
+        assert(run(1).success.term == "one".asTerm)
+        assert(run(2).success.term == "two".asTerm)
+        assert(run(3).isFailure)
+        assert(run(3).logs == Seq("Match failure"))
+    }
+
+    for backend <- simpleBackends do
+        test(s"integer literals from 0, error traces, $backend: comparisons and the message") {
+            val uplc = denseMatch.toUplc(
+              generateErrorTraces = true,
+              backend = backend,
+              optimizeUplc = false
+            )
+
+            assertSameTerm(
+              uplc,
+              lam("x")(
+                ite(
+                  eqInt(x, 0),
+                  "zero".asTerm,
+                  ite(eqInt(x, 1), "one".asTerm, ite(eqInt(x, 2), "two".asTerm, matchFailure))
+                )
+              )
+            )
+
+            def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM)
+            assert(run(0).success.term == "zero".asTerm)
+            assert(run(1).success.term == "one".asTerm)
+            assert(run(2).success.term == "two".asTerm)
+            assert(run(3).isFailure)
+            assert(run(3).logs == Seq("Match failure"))
+        }
+
+    test("integer literals with a wildcard, V3 lowering: comparisons") {
+        val uplc = sparseMatch.toUplc(
+          generateErrorTraces = false,
+          backend = TargetLoweringBackend.SirToUplcV3Lowering,
+          optimizeUplc = false
+        )
+
+        assertSameTerm(
+          uplc,
+          lam("x")(
+            caseOf(eqInt(x, 7))(
+              caseOf(eqInt(x, -1))(
+                caseOf(eqInt(x, 5000000000L))("other".asTerm, "five billion".asTerm),
+                "minus one".asTerm
+              ),
+              "seven".asTerm
+            )
+          )
+        )
+
+        def run(n: BigInt) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+        assert(run(7) == "seven".asTerm)
+        assert(run(-1) == "minus one".asTerm)
+        assert(run(BigInt(5000000000L)) == "five billion".asTerm)
+        assert(run(0) == "other".asTerm)
+    }
+
+    for backend <- simpleBackends do
+        test(s"integer literals with a wildcard, $backend: comparisons") {
+            val uplc = sparseMatch.toUplc(
+              generateErrorTraces = false,
+              backend = backend,
+              optimizeUplc = false
+            )
+
+            assertSameTerm(
+              uplc,
+              lam("x")(
+                ite(
+                  eqInt(x, 7),
+                  "seven".asTerm,
+                  ite(
+                    eqInt(x, -1),
+                    "minus one".asTerm,
+                    ite(eqInt(x, 5000000000L), "five billion".asTerm, "other".asTerm)
+                  )
+                )
+              )
+            )
+
+            def run(n: BigInt) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+            assert(run(7) == "seven".asTerm)
+            assert(run(-1) == "minus one".asTerm)
+            assert(run(BigInt(5000000000L)) == "five billion".asTerm)
+            assert(run(0) == "other".asTerm)
+        }
+
+        test(s"string constants, $backend: a comparison that is not forced") {
+            val uplc = compile { (x: String) =>
+                x match
+                    case "hello" => BigInt(1)
+                    case _       => BigInt(0)
+            }.toUplc(generateErrorTraces = false, backend = backend, optimizeUplc = false)
+
+            assertSameTerm(
+              uplc,
+              lam("x")(
+                ite(DefaultFun.EqualsString $ x $ "hello".asTerm, 1.asTerm, 0.asTerm)
+              )
+            )
+
+            def run(v: String) = (uplc $ v.asTerm).evaluateDebug(using pv11VM).success.term
+            assert(run("hello") == 1.asTerm)
+            assert(run("other") == 0.asTerm)
+        }
+
+    test("an integer literal inside a constructor, V3 lowering") {
+        import scalus.cardano.onchain.plutus.prelude.*
+        val uplc = compile { (x: Option[BigInt]) =>
+            x match
+                case Option.Some(0) => "zero"
+                case Option.Some(1) => "one"
+                case Option.Some(_) => "some"
+                case Option.None    => "none"
+        }.toUplc(
+          generateErrorTraces = false,
+          backend = TargetLoweringBackend.SirToUplcV3Lowering,
+          optimizeUplc = false
+        )
+
+        // An Option is Data: `unConstrData` gives the pair (tag, fields). Tag 0 is Some.
+        val pair = vr"pair"
+        val fields = vr"fields"
+        val value = DefaultFun.UnIData $ (!DefaultFun.HeadList $ fields)
+        assertSameTerm(
+          uplc,
+          lam("x")(
+            Term.let("pair", DefaultFun.UnConstrData $ x)(
+              caseOf(!(!DefaultFun.FstPair) $ pair)(
+                Term.let("fields", !(!DefaultFun.SndPair) $ pair)(
+                  caseOf(eqInt(value, 0))(
+                    caseOf(eqInt(value, 1))("some".asTerm, "one".asTerm),
+                    "zero".asTerm
+                  )
+                ),
+                "none".asTerm
+              )
+            )
+          )
+        )
+
+        def run(arg: Term) = (uplc $ arg).evaluateDebug(using pv11VM).success.term
+        assert(run(compile { Option.Some(BigInt(0)) }.toUplc()) == "zero".asTerm)
+        assert(run(compile { Option.Some(BigInt(1)) }.toUplc()) == "one".asTerm)
+        assert(run(compile { Option.Some(BigInt(42)) }.toUplc()) == "some".asTerm)
+        assert(run(compile { Option.None: Option[BigInt] }.toUplc()) == "none".asTerm)
+    }
+
+    private def v3(compiled: scalus.compiler.sir.SIR): Term = compiled.toUplc(
+      generateErrorTraces = false,
+      backend = TargetLoweringBackend.SirToUplcV3Lowering,
+      optimizeUplc = false
+    )
+
+    private def sixConstants = compile { (x: BigInt) =>
+        x match
+            case 10 => "ten"
+            case 3  => "three"
+            case 8  => "eight"
+            case 1  => "one"
+            case 6  => "six"
+            case 4  => "four"
+            case _  => "other"
+    }
+
+    // Not in numeric order: the comparisons must follow the source.
+    private val sixCases =
+        Seq(10 -> "ten", 3 -> "three", 8 -> "eight", 1 -> "one", 6 -> "six", 4 -> "four")
+
+    test("six integer literals with a wildcard, V3 lowering: comparisons in source order") {
+        val uplc = v3(sixConstants)
+        assertSameTerm(
+          uplc,
+          lam("x")(sixCases.foldRight("other".asTerm) { case ((n, s), rest) =>
+              caseOf(eqInt(x, n))(rest, s.asTerm)
+          })
+        )
+        def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+        assert(run(10) == "ten".asTerm)
+        assert(run(4) == "four".asTerm)
+        assert(run(5) == "other".asTerm)
+    }
+
+    for backend <- simpleBackends do
+        test(s"six integer literals with a wildcard, $backend: comparisons in source order") {
+            val uplc = sixConstants.toUplc(
+              generateErrorTraces = false,
+              backend = backend,
+              optimizeUplc = false
+            )
+            assertSameTerm(
+              uplc,
+              lam("x")(sixCases.foldRight("other".asTerm) { case ((n, s), rest) =>
+                  ite(eqInt(x, n), s.asTerm, rest)
+              })
+            )
+
+            def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+            assert(run(10) == "ten".asTerm)
+            assert(run(4) == "four".asTerm)
+            assert(run(5) == "other".asTerm)
+        }
+
+    test("a bound integer literal, V3 lowering") {
+        val uplc = v3(compile { (x: BigInt) =>
+            x match
+                case n @ 1 => n + 10
+                case _     => x
+        })
+        assertSameTerm(
+          uplc,
+          lam("x")(caseOf(eqInt(x, 1))(x, DefaultFun.AddInteger $ x $ 10.asTerm))
+        )
+        def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+        assert(run(1) == 11.asTerm)
+        assert(run(5) == 5.asTerm)
+    }
+
+    test("alternative integer literals, V3 lowering") {
+        val uplc = v3(compile { (x: BigInt) =>
+            x match
+                case 0 | 1 => "low"
+                case _     => "high"
+        })
+        assertSameTerm(
+          uplc,
+          lam("x")(
+            caseOf(eqInt(x, 0))(
+              caseOf(eqInt(x, 1))("high".asTerm, "low".asTerm),
+              "low".asTerm
+            )
+          )
+        )
+        def run(n: Int) = (uplc $ n.asTerm).evaluateDebug(using pv11VM).success.term
+        assert(run(0) == "low".asTerm)
+        assert(run(1) == "low".asTerm)
+        assert(run(2) == "high".asTerm)
+    }
+
+    test("an integer literal with a guard, V3 lowering") {
+        val uplc = v3(compile { (x: BigInt, flag: Boolean) =>
+            x match
+                case 0 if flag => "zero, flag"
+                case 0         => "zero"
+                case _         => "other"
+        })
+        assertSameTerm(
+          uplc,
+          lam("x", "flag")(
+            caseOf(eqInt(x, 0))(
+              "other".asTerm,
+              caseOf(vr"flag")("zero".asTerm, "zero, flag".asTerm)
+            )
+          )
+        )
+        def run(n: Int, flag: Boolean) =
+            (uplc $ n.asTerm $ flag.asTerm).evaluateDebug(using pv11VM).success.term
+        assert(run(0, true) == "zero, flag".asTerm)
+        assert(run(0, false) == "zero".asTerm)
+        assert(run(1, true) == "other".asTerm)
+    }
+
+    test("an integer literal as a list head, V3 lowering") {
+        import scalus.cardano.onchain.plutus.prelude.*
+        val uplc = v3(compile { (xs: List[BigInt]) =>
+            xs match
+                case List.Cons(0, _) => "zero"
+                case _               => "other"
+        })
+        // `case` on a list: the first branch is Cons, with the head as Data
+        assertSameTerm(
+          uplc,
+          lam("xs")(
+            caseOf(vr"xs")(
+              lam("head", "tail")(
+                caseOf(eqInt(DefaultFun.UnIData $ vr"head", 0))("other".asTerm, "zero".asTerm)
+              ),
+              "other".asTerm
+            )
+          )
+        )
+        def run(arg: Term) = (uplc $ arg).evaluateDebug(using pv11VM).success.term
+        assert(run(compile { List(BigInt(0), BigInt(1)) }.toUplc()) == "zero".asTerm)
+        assert(run(compile { List(BigInt(3)) }.toUplc()) == "other".asTerm)
+        assert(run(compile { List.empty[BigInt] }.toUplc()) == "other".asTerm)
     }
 
     // Test constant patterns with ByteString
