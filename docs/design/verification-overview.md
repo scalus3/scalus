@@ -791,10 +791,10 @@ forAll[BigInt, BigInt, BigInt]((x, lo, hi) =>
 )
 ```
 
-Common direct Lean generation lives in `scalus.verify.lean.LeanExporter`. It translates `Prop`
-structure and SIR expressions over `Boolean` and `BigInt`; unsupported types and operations fail
-explicitly. It is shared infrastructure for `lean-direct` and for generated proposition text used
-by other Lean-backed tactics.
+The Lean that Scalus generates states a statement over the compiled programs of its tests
+(`UplcBlaster.statementModule`, [statements as Lean modules](verification-details/lean-export.md)).
+A translation of a statement to a Lean proposition over native Lean values is `lean-direct`'s
+(§6.3), which is not built.
 
 ```scala
 object MathProofs {                        // plain Scala; each statement is compiled to SIR (§4.3)
