@@ -39,16 +39,17 @@ import scala.jdk.CollectionConverters.*
   *     which is then one of the proof's lemmas, and is to be among the verifier's theorems. The
   *     module of that statement is to state the axiom, and a second check has Lean take each such
   *     axiom as that module's, so a proof cannot declare one of its own under the name;
-  *   - `<Package>.Generated.<other>.Checked.proved`: Blaster's verdict on the check of a statement
-  *     proved with calls as unknowns, part of that statement's proof, so it cites the statement
-  *     `<other>`. The second check takes it as the axiom of the module of the check.
+  *   - `<Package>.Generated.<other>.Checked.proved` and `<Package>.Generated.<other>.tie`:
+  *     Blaster's verdict on the check of a statement proved with calls as unknowns, and the tie of
+  *     its programs to their forms with unknowns, which its module's theorem `proved` rests on, so
+  *     they cite the statement `<other>`. The second check takes each as its module's.
   *
-  * A proof that uses `sorry`, cites the result or the check of its own statement, or rests on
-  * another axiom is none, and so is one that rests on Blaster's `blasterProven`: that axiom proves
-  * any proposition where it is used without the tactic, and its uses do not tell one from the
-  * other. What Blaster proves, a proof by hand cites by a statement Scalus checked. Nor is a proof
-  * whose sources set `debug.skipKernelTC`, which adds declarations Lean's kernel does not check,
-  * and which `#print axioms` does not see. Its sources are its module and the modules under
+  * A proof that uses `sorry`, cites the result, the check or the tie of its own statement, or rests
+  * on another axiom is none, and so is one that rests on Blaster's `blasterProven`: that axiom
+  * proves any proposition where it is used without the tactic, and its uses do not tell one from
+  * the other. What Blaster proves, a proof by hand cites by a statement Scalus checked. Nor is a
+  * proof whose sources set `debug.skipKernelTC`, which adds declarations Lean's kernel does not
+  * check, and which `#print axioms` does not see. Its sources are its module and the modules under
   * `<Package>/Proofs` it imports; that the kernel checked every declaration of them is not replayed
   * (as `lean4checker` would).
   *
@@ -131,6 +132,7 @@ final class LeanManual private (
             lowering.maxHeartbeats,
             moduleName,
             directory,
+            None,
             None
           )
         )
@@ -483,6 +485,16 @@ object LeanManual {
     /** The declaration of the result of a statement Scalus proved, in its module. */
     private[uplcblaster] val provedAxiom = "\naxiom proved : statement\n"
 
+    /** The declaration of the result of a statement Scalus proved with calls as unknowns, which its
+      * module proves from the axiom of its check, the theorems its proof cites, and its tie.
+      */
+    private[uplcblaster] val provedTheorem = "\ntheorem proved : statement :=\n"
+
+    /** The declaration of the tie of a statement Scalus proved with calls as unknowns, in its
+      * module ([[UplcBlaster.Assembly]]).
+      */
+    private[uplcblaster] val tieAxiom = "\naxiom tie :\n"
+
     private[uplcblaster] val kindNote = "kind"
     private[uplcblaster] val theoremNote = "theorem"
     private[uplcblaster] val axiomsNote = "axioms"
@@ -704,6 +716,8 @@ object LeanManual {
             Left(s"$theorem cites the result of its own statement, $statementModule.proved")
         else if axioms.contains(s"$statementModule$ofCheck") then
             Left(s"$theorem cites the check of its own statement, $statementModule$ofCheck")
+        else if axioms.contains(s"$statementModule.tie") then
+            Left(s"$theorem cites the tie of its own statement, $statementModule.tie")
         else
             val kind =
                 if axioms.exists(nativeAxioms) then ProofKind.LeanNative
@@ -714,9 +728,10 @@ object LeanManual {
 
     /** The statement whose module is `<id>` that `axiom` is a result of, and the name of the result
       * under that module: `<id>` and `proved` of `<packageName>.Generated.<id>.proved`. The verdict
-      * on the check of a statement proved with calls as unknowns is part of that statement's proof:
-      * `Checked.proved` under its module. A statement's module name has no `.`, so no other name is
-      * read as one. Where a proof cites `axiom`, it is to be the module's ([[declares]]).
+      * on the check of a statement proved with calls as unknowns, and its tie, are part of that
+      * statement's proof: `Checked.proved` and `tie` under its module. A statement's module name has
+      * no `.`, so no other name is read as one. Where a proof cites `axiom`, it is to be the
+      * module's ([[declares]]).
       */
     private[uplcblaster] def citedName(
         axiom: String,
@@ -737,19 +752,25 @@ object LeanManual {
     /** The names under a statement's module of the results a proof may cite ([[citedName]]), longer
       * first.
       */
-    private val citedNames = List(s"${UplcBlaster.checkModuleName}.proved", "proved")
+    private val citedNames = List(s"${UplcBlaster.checkModuleName}.proved", "tie", "proved")
 
     /** Whether the modules of the statement whose module is `id`, in `workspace`, declare `name`, a
-      * result a proof cites ([[citedName]]), as Scalus writes them: its module the axiom `proved`,
-      * and the module of its check, where the statement was proved with calls as unknowns, the
-      * check's. A module of a statement proved by hand declares neither.
+      * result a proof cites ([[citedName]]), as Scalus writes them: its module `proved`, an axiom,
+      * or a theorem where the statement was proved with calls as unknowns, and then the axiom `tie`
+      * too, and the module of its check the check's `proved`. A module of a statement proved by
+      * hand declares none of them.
       */
     private[uplcblaster] def declares(workspace: Path, id: String, name: String): Boolean = {
         val statement = LeanWorkspace.generated(workspace, id)._2
         val check = LeanWorkspace.generatedUnder(workspace, id, UplcBlaster.checkModuleName)._2
-        val file = if name == "proved" then statement else check
-        Files.isRegularFile(file) &&
-        Files.readString(file, StandardCharsets.UTF_8).contains(provedAxiom)
+        val (file, declarations) = name match
+            case "proved" => statement -> List(provedAxiom, provedTheorem)
+            case "tie"    => statement -> List(tieAxiom)
+            case _        => check -> List(provedAxiom)
+        Files.isRegularFile(file) && {
+            val text = Files.readString(file, StandardCharsets.UTF_8)
+            declarations.exists(text.contains)
+        }
     }
 
     /** The verifier's theorems of the statements whose modules are `ids`, or why one is not among

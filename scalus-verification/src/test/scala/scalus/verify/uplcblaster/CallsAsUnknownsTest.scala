@@ -518,7 +518,10 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             )
             assert(written.text.contains("#prep_uplc_run"), written.text)
             assert(written.text.contains("\naxiom proved : statement\n"), written.text)
-            assert(written.text.contains(s"`$statementModule.proved` stands for"), written.text)
+            assert(
+              written.text.contains(s"`$statementModule.proved`, the statement of the"),
+              written.text
+            )
             // The statement's module names the module of its check.
             val ofStatement = UplcBlaster.statementModule(
               asWritten,
@@ -550,6 +553,69 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
                     )
                 case other => fail(s"Lean did not check the module of the check: $other")
         } finally scalus.verify.lean.Directories.remove(directory)
+    }
+
+    test(
+      "a statement proved with calls as unknowns is a theorem, from its check, citations and tie"
+    ) {
+        // Lean puts the proof together: the tie takes the goal of the check and the statement of
+        // each theorem cited to the statement, and `proved` applies it to their proofs, a
+        // statement's `proved` or a theorem written by hand, whose modules it imports. That Lean
+        // builds such a module is checked of vesting's (scalus-examples' LinearVesting workspace).
+        val asWritten =
+            UplcBlaster.lower(longerThanNothing, FunctionTable.empty).fold(fail(_), identity)
+        val module = "Scalus.Generated.longer_than_nothing"
+        val check = s"$module.${UplcBlaster.checkModuleName}"
+        val written = UplcBlaster.statementModule(
+          asWritten,
+          400000,
+          module,
+          "programs",
+          UplcBlaster.Assembly(
+            check,
+            List(
+              UplcBlaster.Citation(
+                "Scalus.Generated.count_returns.statement",
+                "Scalus.Generated.count_returns.proved",
+                List("Scalus.Generated.count_returns")
+              ),
+              UplcBlaster.Citation(
+                "Scalus.Generated.length_contract.statement",
+                "Scalus.Proofs.Length.length_contract",
+                List("Scalus.Generated.length_contract", "Scalus.Proofs.Length")
+              )
+            )
+          )
+        )
+        val text = written.text
+        assert(written.programs.map(_._2) == asWritten.leaves, "the programs as written")
+        for imported <- List(
+              check,
+              "Scalus.Generated.count_returns",
+              "Scalus.Generated.length_contract",
+              "Scalus.Proofs.Length"
+            )
+        do assert(text.contains(s"\nimport $imported\n"), text)
+        assert(
+          text.contains(
+            s"\naxiom tie :\n    $check.statement →\n" +
+                "    Scalus.Generated.count_returns.statement →\n" +
+                "    Scalus.Generated.length_contract.statement →\n    statement\n"
+          ),
+          text
+        )
+        assert(
+          text.contains(
+            s"\ntheorem proved : statement :=\n  tie\n    $check.proved\n" +
+                "    Scalus.Generated.count_returns.proved\n" +
+                "    Scalus.Proofs.Length.length_contract\n"
+          ),
+          text
+        )
+        assert(!text.contains("axiom proved"), text)
+        // Still of runs of any number of steps, and with no budget in the header.
+        assert(text.contains("at any number of steps of the machine"), text)
+        assert(UplcBlaster.statementModuleOf(text).isEmpty, "no budget in the header")
     }
 
     private val countIsNotNegativeStatement =

@@ -153,7 +153,7 @@ final class LeanProofs private (
             val checked =
                 unknowns.filter(_ => artifactOf(result).kind == ProofKind.BlasterOfUnknowns)
             if leanExport then
-                val _ = writtenStatement(verifier, statement, result, tactic)
+                val _ = writtenStatement(verifier, statement, result, tactic, checked.isDefined)
                 checked match
                     case Some(unknowns) =>
                         val (_, file, directory, written) =
@@ -167,7 +167,8 @@ final class LeanProofs private (
                 val file =
                     LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))._2
                 if Files.isRegularFile(file) then
-                    val (module, _, _, written) = provedModule(verifier, statement, result, tactic)
+                    val (module, _, _, written) =
+                        provedModule(verifier, statement, result, tactic, checked.isDefined)
                     heldToTheCode(statement, module, file, written)
                     checked match
                         case Some(unknowns) =>
@@ -796,7 +797,8 @@ final class LeanProofs private (
           verifier,
           statement,
           result,
-          UplcBlaster(Budget.LeanSteps(artifact.budget), lean).withMapping(mapping)
+          UplcBlaster(Budget.LeanSteps(artifact.budget), lean).withMapping(mapping),
+          false
         )
         // It keeps no check of an earlier proof with calls as unknowns.
         deletedCheck(statement)
@@ -812,7 +814,8 @@ final class LeanProofs private (
         verifier: Verifier,
         statement: Statement,
         result: VerificationResult,
-        tactic: UplcBlaster
+        tactic: UplcBlaster,
+        assembled: Boolean
     ): String = {
         result match
             case VerificationResult.Proven(_) =>
@@ -821,20 +824,24 @@ final class LeanProofs private (
                   s"${statement.name}: a statement is written where it is proved, " +
                       s"got ${other.show}"
                 )
-        val (module, file, directory, written) = provedModule(verifier, statement, result, tactic)
+        val (module, file, directory, written) =
+            provedModule(verifier, statement, result, tactic, assembled)
         claimed(statement, module, file)
         writeModule(file.getParent, file, directory, written)
         module
     }
 
     /** The module of `statement`, which `result` proved, as `tactic` writes it: its name, its file,
-      * the directory of its programs from the workspace's, and the module.
+      * the directory of its programs from the workspace's, and the module. Where it is `assembled`,
+      * a proof with calls as unknowns whose check is written beside it, the module proves the
+      * statement from the check and the theorems the proof cites ([[assemblyOf]]).
       */
     private def provedModule(
         verifier: Verifier,
         statement: Statement,
         result: VerificationResult,
-        tactic: UplcBlaster
+        tactic: UplcBlaster,
+        assembled: Boolean
     ): (String, Path, String, UplcBlaster.StatementModule) = {
         val id = LeanProofs.moduleName(statement.name)
         val (module, file) = LeanWorkspace.generated(workspace, id)
@@ -843,10 +850,60 @@ final class LeanProofs private (
           verifier.goalOf(statement),
           artifactOf(result),
           module,
-          directory
+          directory,
+          Option.when(assembled)(assemblyOf(statement, result))
         ) match
             case Left(reason)   => failed(reason)
             case Right(written) => (module, file, directory, written)
+    }
+
+    /** How the module of `statement`, which `result` proved with calls as unknowns, proves it: from
+      * the axiom of its check, `<module>.Checked.proved`, and each theorem the proof cites, by the
+      * module of its statement and the Lean constant that proves it ([[citation]]), in the order of
+      * their names.
+      */
+    private def assemblyOf(
+        statement: Statement,
+        result: VerificationResult
+    ): UplcBlaster.Assembly = {
+        val proof = result match
+            case VerificationResult.Proven(proof) => proof
+            case other =>
+                failed(
+                  s"${statement.name}: a statement is written where it is proved, got ${other.show}"
+                )
+        UplcBlaster.Assembly(
+          checkedPaths(statement)._1,
+          proof.usedLemmas.sortBy(_.statement.name).map(citation(statement, _))
+        )
+    }
+
+    /** `lemma`, which the proof of `statement` cites, as its module cites it: the statement of the
+      * lemma's module, and what proves it, the module's `proved` where Scalus proved it, or the
+      * theorem written by hand that `lean-manual` checked, with the module that has it. A lemma
+      * whose proof no Lean constant states is an error, as is one without a name, which has no
+      * module.
+      */
+    private def citation(statement: Statement, lemma: Theorem): UplcBlaster.Citation = {
+        val name = lemma.statement.name
+        if name.startsWith("#") then
+            failed(
+              s"${statement.name} cites $name, a statement without a name, which has no module"
+            )
+        val (module, _) = LeanWorkspace.generated(workspace, LeanProofs.moduleName(name))
+        lemma.proof.artifact match
+            case manual: LeanManual.Artifact =>
+                UplcBlaster.Citation(
+                  s"$module.statement",
+                  manual.theorem,
+                  List(module, manual.module)
+                )
+            case _: UplcBlaster.Artifact =>
+                UplcBlaster.Citation(s"$module.statement", s"$module.proved", List(module))
+            case other =>
+                failed(
+                  s"${statement.name} cites $name, whose proof, $other, no Lean constant states"
+                )
     }
 
     /** The module of the check that `result`, a proof of `statement` with calls as unknowns,
