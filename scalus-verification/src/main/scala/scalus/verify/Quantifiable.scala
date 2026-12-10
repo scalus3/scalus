@@ -34,6 +34,15 @@ object Quantifiable {
       */
     inline given sum[A](using mirror: Mirror.SumOf[A]): Quantifiable[A] = marker[A]
 
+    /** A function. Its values are every function of the type, of any code: to Lean, the variable is
+      * any lambda, `Term.Lam body` for every `body`, which the statement's programs are given as
+      * they are given their other arguments. A proof by hand of a statement of it is so of every
+      * function. Blaster cannot run a function whose code it does not know: `blaster-uplc` takes
+      * such a statement only where no expression of it uses the variable
+      * (docs/design/verification-plan.md, §7, decision 10).
+      */
+    given function[A, B]: Quantifiable[A => B] = marker[A => B]
+
     /** An instance for a type the caller has checked. */
     def marker[A]: Quantifiable[A] = new Quantifiable[A] {}
 }

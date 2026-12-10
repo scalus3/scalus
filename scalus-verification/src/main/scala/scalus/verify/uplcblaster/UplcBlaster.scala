@@ -263,10 +263,25 @@ final class UplcBlaster private (
 
     override val name: String = "uplc-blaster"
 
+    /** The statement lowered for Blaster: without its quantifiers over functions that it does not
+      * use, and refused where it uses one, whose code Blaster does not have
+      * ([[FunctionVariables]]).
+      */
     override def prepare(goal: Goal): Either[CompatibilityReport, Prepared] =
+        FunctionVariables.forBlaster(goal.statement.prop) match
+            case Left(reason) => Left(UplcBlaster.unsupported(goal, reason))
+            case Right(prop)  => lowered(goal, prop)
+
+    /** `goal`, lowered with `prop` for its statement: its variables of a function type included, as
+      * a proof by hand reads them ([[LeanManual]]).
+      */
+    private[uplcblaster] def lowered(
+        goal: Goal,
+        prop: Prop
+    ): Either[CompatibilityReport, Prepared] =
         UplcBlaster
             .lower(
-              goal.statement.prop,
+              prop,
               goal.functions,
               fixedPlan,
               // Within a budget a run the budget cuts counts for the statement, and where the
@@ -293,11 +308,7 @@ final class UplcBlaster private (
             )
             .map(UplcBlaster.named(_, goal.statement.name))
             .left
-            .map(reason =>
-                CompatibilityReport(
-                  List(CompatibilityIssue.UnsupportedFeature(List(goal.statement.name), reason))
-                )
-            )
+            .map(UplcBlaster.unsupported(goal, _))
 
     /** The Lean module `module` that states `goal`, which `artifact` proved, as it was proved: at
       * the artifact's budget, and as written where that decided ([[UplcBlaster.statementModule]]).
@@ -451,6 +462,12 @@ final class UplcBlaster private (
 }
 
 object UplcBlaster {
+
+    /** The report that `goal` is not in the tactic's language, for `reason`. */
+    private[uplcblaster] def unsupported(goal: Goal, reason: String): CompatibilityReport =
+        CompatibilityReport(
+          List(CompatibilityIssue.UnsupportedFeature(List(goal.statement.name), reason))
+        )
 
     /** What Lean reported about a statement, and which compiled programs it was about.
       *
@@ -1083,7 +1100,17 @@ object UplcBlaster {
                 ident: PropExpr.Ident[?],
                 expansion: Expansion
             ): Either[String, (List[Int], List[Binding])] =
-                expand(ident.name, ident.tp, Set.empty, expansion).map { (variables, built) =>
+                // A function is a variable as the quantifier's own, and not inside a value, as a
+                // field of a class: there it has no `Data`, and what Blaster takes of a statement
+                // is read of its quantifiers' types ([[FunctionVariables]]).
+                val expanded =
+                    if isFunction(ident.tp) then
+                        expansion.variables += 1
+                        Right(
+                          List(new PropExpr.Ident[Any](ident.name, 0L, unwrap(ident.tp))) -> None
+                        )
+                    else expand(ident.name, ident.tp, Set.empty, expansion)
+                expanded.map { (variables, built) =>
                     planned ++= expansion.nodes
                     // A node as a Lean type is one variable of that type, named by its path: Lean's
                     // type, not a premise, says which values it has.
@@ -1504,9 +1531,11 @@ object UplcBlaster {
     /** A type a quantified variable can have as it is: Lean has a variable of it, and builds its
       * values. `Data` is one, and a single constructor of `Data` is not. Lean's variable for
       * `Data.I` would be any `Data`, so a statement would be refuted by a value that is no `I`, and
-      * an `exists` proved by one.
+      * an `exists` proved by one. Nor is a function, which is a variable only as a quantifier's
+      * own, and not as the part of a value.
       */
-    private def leanVariable(tp: SIRType): Boolean = variableOf(tp).isDefined
+    private def leanVariable(tp: SIRType): Boolean =
+        variableOf(tp).exists(_ != Variable.Function)
 
     /** The kind of Lean variable that stands for a variable of type `tp` as it is, if one does.
       *
@@ -1525,6 +1554,7 @@ object UplcBlaster {
         case SIRType.ByteString                      => Some(Variable.ByteString)
         case SIRType.String                          => Some(Variable.String)
         case whole if isWholeData(whole)             => Some(Variable.WholeData)
+        case _: SIRType.Fun                          => Some(Variable.Function)
         // One constructor of a type, as `Data.I` or `List.Cons`: Lean's variable for it would be
         // one of the whole type, which has other values.
         case SIRType.CaseClass(_, _, Some(_)) => None
@@ -1635,6 +1665,15 @@ object UplcBlaster {
           */
         case EncodedData extends Variable("Data")
 
+        /** A function: the body of a lambda, any term, which the programs are given as
+          * `Term.Lam body`. Every function of the type is such a lambda, and every lambda some
+          * function, which may fail. Not any term: a term that fails where it is evaluated, as
+          * `Term.Error`, is no function, and a program given it would fail before it called it. Its
+          * code is unknown, so only a proof by hand reads a statement of it
+          * ([[FunctionVariables]]).
+          */
+        case Function extends Variable("Term")
+
         /** The term that passes the value of the Lean variable `name`. The text is part of every
           * kept result's fingerprint ([[UplcBlaster.fingerprint]]): writing the same term another
           * way makes every kept result stale.
@@ -1648,6 +1687,7 @@ object UplcBlaster {
             case DataList                => s"Term.Const (Const.ConstDataList $name)"
             case PairList                => s"Term.Const (Const.ConstPairDataList $name)"
             case DataMap                 => s"Term.Const (Const.Data (Data.Map $name))"
+            case Function                => s"Term.Lam $name"
 
         /** The Lean term a function of the Universal Annotation Language is given for the Lean
           * variable `name`: the variable, or the `Data` of the entries of a map.
@@ -1658,22 +1698,37 @@ object UplcBlaster {
 
         /** The value schema and the annotation type of the argument a function of the Universal
           * Annotation Language takes for the variable: native for a constant of another type than
-          * `Data`, and raw `Data`, whose schema says nothing, for the rest.
+          * `Data`, and raw `Data`, whose schema says nothing, for the rest. The reason where the
+          * language has no value of the variable's kind: a function.
           */
-        def ualArgument: UalArgument = this match
-            case Integer => UalArgument("""{"dataType":"#integer"}""", "{ Integer : asNative }")
-            case Boolean => UalArgument("""{"dataType":"#boolean"}""", "{ Bool : asNative }")
+        def ualArgument: Either[String, UalArgument] = this match
+            case Integer =>
+                Right(UalArgument("""{"dataType":"#integer"}""", "{ Integer : asNative }"))
+            case Boolean => Right(UalArgument("""{"dataType":"#boolean"}""", "{ Bool : asNative }"))
             case ByteString =>
-                UalArgument("""{"dataType":"#bytes"}""", "{ BuiltinByteString : asNative }")
-            case String => UalArgument("""{"dataType":"#string"}""", "{ BuiltinString : asNative }")
+                Right(UalArgument("""{"dataType":"#bytes"}""", "{ BuiltinByteString : asNative }"))
+            case String =>
+                Right(UalArgument("""{"dataType":"#string"}""", "{ BuiltinString : asNative }"))
             case WholeData | EncodedData | DataMap =>
-                UalArgument("{}", "{ BuiltinData : asData }")
+                Right(UalArgument("{}", "{ BuiltinData : asData }"))
             case DataList =>
-                UalArgument("""{"dataType":"#list","items":{}}""", "{ [BuiltinData] : asNative }")
+                Right(
+                  UalArgument(
+                    """{"dataType":"#list","items":{}}""",
+                    "{ [BuiltinData] : asNative }"
+                  )
+                )
             case PairList =>
-                UalArgument(
-                  """{"dataType":"#list","items":{"dataType":"#pair","left":{},"right":{}}}""",
-                  "{ [(BuiltinData, BuiltinData)] : asNative }"
+                Right(
+                  UalArgument(
+                    """{"dataType":"#list","items":{"dataType":"#pair","left":{},"right":{}}}""",
+                    "{ [(BuiltinData, BuiltinData)] : asNative }"
+                  )
+                )
+            case Function =>
+                Left(
+                  "a statement of every function is not exported: the Universal Annotation " +
+                      "Language has no value of a function"
                 )
     }
 
@@ -2759,7 +2814,7 @@ object UplcBlaster {
         case SIR.Cast(inner, _, _) => externalVariables(inner)
         case SIR.Decl(_, term)     => externalVariables(term)
 
-    private def freeVariables(sir: SIR): Set[String] = sir match
+    private[uplcblaster] def freeVariables(sir: SIR): Set[String] = sir match
         case SIR.Var(name, _, _)            => Set(name)
         case SIR.ExternalVar(_, name, _, _) => Set(name)
         case SIR.Let(bindings, body, flags, _) =>
@@ -3332,17 +3387,19 @@ object UplcBlaster {
     /** The value of a variable of type `tp` that Lean leaves out of a counterexample: `0`, `false`,
       * the empty string or list, `I 0`, or an example of the type of a variable over its `Data`.
       */
-    private def unvalued(tp: SIRType): Option[Constant] = variableOf(tp).map {
-        case Variable.Integer    => Constant.Integer(BigInt(0))
-        case Variable.Boolean    => Constant.Bool(false)
-        case Variable.ByteString => Constant.ByteString(ByteString.empty)
-        case Variable.String     => Constant.String("")
-        case Variable.WholeData  => Constant.Data(Data.I(0))
+    private def unvalued(tp: SIRType): Option[Constant] = variableOf(tp).flatMap {
+        case Variable.Integer    => Some(Constant.Integer(BigInt(0)))
+        case Variable.Boolean    => Some(Constant.Bool(false))
+        case Variable.ByteString => Some(Constant.ByteString(ByteString.empty))
+        case Variable.String     => Some(Constant.String(""))
+        case Variable.WholeData  => Some(Constant.Data(Data.I(0)))
         case Variable.EncodedData =>
-            Constant.Data(variableEncoding(tp).example.getOrElse(Data.I(0)))
-        case Variable.DataList => dataList(Nil)
-        case Variable.PairList => pairList(Nil)
-        case Variable.DataMap  => Constant.Data(Data.Map(PList.Nil))
+            Some(Constant.Data(variableEncoding(tp).example.getOrElse(Data.I(0))))
+        case Variable.DataList => Some(dataList(Nil))
+        case Variable.PairList => Some(pairList(Nil))
+        case Variable.DataMap  => Some(Constant.Data(Data.Map(PList.Nil)))
+        // A function is no constant.
+        case Variable.Function => None
     }
 
     /** The budget to go on with after `steps` gave the spurious counterexample `values`, read with
@@ -4593,6 +4650,13 @@ object UplcBlaster {
                             case Some(Variable.DataMap) =>
                                 text.fold(Right(Nil))(SmtValues.dataPairs(_, renamed))
                                     .map(pairs => Constant.Data(Data.Map(PList.from(pairs))))
+                            // Blaster has no statement that uses a function ([[FunctionVariables]]).
+                            case Some(Variable.Function) =>
+                                Left(
+                                  SmtValues.Unreadable.NotEncoded(
+                                    "a function has no value the solver gives"
+                                  )
+                                )
                             case None =>
                                 Left(
                                   SmtValues.Unreadable.Malformed(
@@ -5708,13 +5772,17 @@ object UplcBlaster {
                     (DataEncoding.leanDefinitions :: goal.recursions).mkString("\n\n")
                 else ""
             val functions = goal.leaves.zipWithIndex.map { (program, leaf) =>
-                UalFunction(
-                  function(leaf),
-                  program,
-                  goal.leafBinders(leaf).map(index => kinds(index).ualArgument)
-                )
+                goal.leafBinders(leaf)
+                    .foldRight(Right(Nil): Either[String, List[UalArgument]]) { (index, rest) =>
+                        kinds(index).ualArgument.flatMap(argument => rest.map(argument :: _))
+                    }
+                    .map(UalFunction(function(leaf), program, _))
             }
-            Right(UalStatement(functions, predicates, formal, budget))
+            functions
+                .collectFirst { case Left(reason) => reason }
+                .toLeft(
+                  UalStatement(functions.collect { case Right(f) => f }, predicates, formal, budget)
+                )
         }
     }
 

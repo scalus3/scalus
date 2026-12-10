@@ -32,7 +32,8 @@ Preparation accepts statements built with:
 
 - universal and existential quantifiers over `BigInt`, `Boolean`, `ByteString`, `String`,
   `Data`, lists and maps, and case classes and enums whose fields are of these types or such
-  case classes and enums, at any proposition position;
+  case classes and enums, at any proposition position; and over functions that no expression
+  uses (below);
 - `existsLet(w)(x => p)`, which is lowered as the strict binding `let x = w in p` and introduces
   no SMT quantifier;
 - `&&`, `||`, `!`, `==>:` and `<=>` over these leaves:
@@ -84,6 +85,19 @@ list of `Data`, which Lean has as `List Data` and passes as `Const.ConstDataList
 pairs is a builtin list of pairs, `List (Data × Data)` passed as `Const.ConstPairDataList`; and
 `SortedMap`, `AssocMap` and `Value`, which is its map, are one `Data.Map`, `List (Data × Data)`
 passed as `Const.Data (Data.Map …)`.
+
+**A variable of a function**, as `forAll[BigInt => Boolean, …]`, is a Lean variable
+`body : Term`, and the programs are given `Term.Lam body`: every function of the type is a lambda,
+and every lambda is some function, which may fail. Not any term: one that fails where it is
+evaluated, as `Term.Error`, is no function, and a program given it would fail before it called it.
+Its code is unknown, and Blaster cannot run it. The tactic takes such a statement only where no
+expression of it uses the variable, as where the walks it was passed to are unknowns
+([`CallsAsUnknowns`](multi-transaction.md)), and leaves its quantifier out, which then says
+nothing (`FunctionVariables`). It refuses one that uses it, and says so: a proof by hand
+(`lean-manual`) takes it, and its theorem is of every function
+([plan](../verification-plan.md), §7, decision 10). A function may fail, and a walk that applies
+it fails with it: `xs.exists(p) || !xs.exists(p)` is false where `p` fails, and
+`xs.exists(p) ==>: xs.exists(p)` holds of every function (`CallsAsUnknownsTest`).
 
 To Lean the items of such a variable are any `Data`, which are more values than its type has. So the
 quantifier restricts it with a predicate derived recursively from the type, along the type's `Data`
