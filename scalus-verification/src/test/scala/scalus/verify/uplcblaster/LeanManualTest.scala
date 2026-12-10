@@ -103,6 +103,20 @@ class LeanManualTest extends AnyFunSuite {
           judged((lean :+ s"$statementModule.Checked.proved")*).left
               .exists(_.contains("the check of its own statement"))
         )
+        // The theorem `proved` of such a statement rests on its check and its tie: a proof that
+        // cites it has both among its axioms, and cites the statement once.
+        assert(
+          judged(
+            (lean ++ List(
+              "Vault.Generated.clamp_returns.tie",
+              "Vault.Generated.clamp_returns.Checked.proved"
+            ))*
+          ) == Right(ProofKind.LeanKernelOfOptimizedRuns -> List("clamp_returns"))
+        )
+        assert(
+          judged((lean :+ s"$statementModule.tie")*).left
+              .exists(_.contains("the tie of its own statement"))
+        )
         // A name with more parts is no statement's: a statement's module name has no `.`.
         assert(
           judged((lean :+ "Vault.Generated.clamp_returns.Other.proved")*).left
@@ -178,6 +192,10 @@ class LeanManualTest extends AnyFunSuite {
           LeanManual.citedName("Vault.Generated.clamp_returns.Checked.proved", "Vault") ==
               Some("clamp_returns" -> "Checked.proved")
         )
+        assert(
+          LeanManual.citedName("Vault.Generated.clamp_returns.tie", "Vault") ==
+              Some("clamp_returns" -> "tie")
+        )
         // A statement's module name has no `.`, and a proof's own name is none of a statement's.
         assert(LeanManual.citedName("Vault.Generated.a.b.proved", "Vault").isEmpty)
         assert(LeanManual.citedName("Vault.Proofs.Clamp.proved", "Vault").isEmpty)
@@ -191,12 +209,22 @@ class LeanManualTest extends AnyFunSuite {
             // Proved without unknowns, the statement has no check: a proof's own axiom of the
             // check's name would be its only declaration, which Lean takes.
             assert(!LeanManual.declares(workspace, "clamp_returns", "Checked.proved"))
+            assert(!LeanManual.declares(workspace, "clamp_returns", "tie"))
             val check = LeanWorkspace
                 .generatedUnder(workspace, "clamp_returns", UplcBlaster.checkModuleName)
                 ._2
             Files.createDirectories(check.getParent)
             Files.writeString(check, s"def statement : Prop := True\n${LeanManual.provedAxiom}")
             assert(LeanManual.declares(workspace, "clamp_returns", "Checked.proved"))
+            // Proved with calls as unknowns, its module proves `proved` from its check, the
+            // theorems its proof cites, and its tie.
+            Files.writeString(
+              statement,
+              s"def statement : Prop := True\n${LeanManual.tieAxiom}    True → statement\n" +
+                  s"${LeanManual.provedTheorem}  tie trivial\n"
+            )
+            assert(LeanManual.declares(workspace, "clamp_returns", "tie"))
+            assert(LeanManual.declares(workspace, "clamp_returns", "proved"))
             // A statement written to be proved by hand states no result.
             Files.writeString(statement, "def statement : Prop := True\n")
             assert(!LeanManual.declares(workspace, "clamp_returns", "proved"))

@@ -11,8 +11,8 @@ Status: built, in part. The modules and the documents are written, and the Scalu
 two proofs by hand of them; the AMM example has a proof by hand that the `lean-manual` tactic
 checks and keeps ([overview §6.4](../verification-overview.md#64-lean-manual), phase 2a of §9).
 Not built: a script of a blueprint as a property's scope; a consumer of the language that checks
-the documents here; the axiom of a statement proved with calls as unknowns as a theorem of Lean,
-from the axiom of its check, the theorems its proof cites and the tie (below).
+the documents here; a proof of the tie, which a statement proved with calls as unknowns rests on as
+an axiom (below).
 
 ## What is kept of a proof
 
@@ -28,7 +28,8 @@ places, and only the module is Lean that a proof can cite:
   Lean-Proofs workflow runs the suites with `SCALUS_REQUIRE_LEAN`, which asks Lean of every
   statement whatever is kept, and fails where a result or a kept file changes.
 - **The module**, under `<Package>/Generated/`, which this note is about: the statement as a Lean
-  proposition, its programs beside it, and the verdict as an axiom. It is committed, and held to
+  proposition, its programs beside it, and the verdict as an axiom, or, of a proof with calls as
+  unknowns, a theorem from the axiom of its check (below). It is committed, and held to
   the code. Of a proof of the statement as written, the module is the check; of a proof with calls
   as unknowns, it is not, and the check is a module of its own beside it (below).
 - **The checks Lean ran**, only where a directory is set for them (`SCALUS_LEAN_KEEP_CHECKS`,
@@ -67,7 +68,8 @@ def statement : Prop :=
   module's header has the SHA-256 of each program: Lake does not see what `#import_uplc` reads,
   and the header makes a changed program a changed module, which Lake builds again.
 - **What the proof found is the module's axiom `proved : statement`**: the verdict of the check,
-  of which Lean has no proof term. A statement is written where it is proved, and the axiom says so, with the tactic, the budget and the kind of the
+  of which Lean has no proof term. Of a proof with calls as unknowns, `proved` is a theorem from the
+  axiom of its check (below). A statement is written where it is proved, and the axiom says so, with the tactic, the budget and the kind of the
   proof in its comment. A proof by hand may use it as a lemma, and then rests on that result:
   `#print axioms` names `<Package>.Generated.<name>.proved` among the axioms of the proof. So a
   proof by hand of one statement can stand on what Blaster proved of another, and says which.
@@ -84,17 +86,34 @@ unknown read from a variable, and a program for each premise that a spec of a ca
 unknown ([the call rule](call-rule.md)), at a budget. Of the statement's own programs that
 proposition does not hold at that budget: they walk lists longer than its runs reach, so an axiom
 of it at the budget would be false. The statement's module states it of the programs as written,
-of runs of any number of steps, with no `#prep_uplc_run`:
+of runs of any number of steps, with no `#prep_uplc_run`, and proves it from its check, the
+theorems its proof cites, and the tie:
 
 ```lean
 import ScalusProofs.Run
 import ScalusProofs.Runs
+import LinearVesting.Generated.vesting_spend_state_is_carried.Checked
+import LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds
+import LinearVesting.Proofs.FindInput
+import LinearVesting.Generated.value_eq_stated_contract_holds
 …
 def statement : Prop :=
   (∀ (x0 : Data), ((… x0 = true) →
     (¬ (ScalusProofs.Runs.succeeds …_leaf0.script (arguments0 x0)))))
 
-axiom proved : statement
+axiom tie :
+    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.statement →
+    LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds.statement →
+    LinearVesting.Generated.value_eq_stated_contract_holds.statement →
+    …
+    statement
+
+theorem proved : statement :=
+  tie
+    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.proved
+    LinearVesting.Proofs.FindInput.find_input_contract
+    LinearVesting.Generated.value_eq_stated_contract_holds.proved
+    …
 ```
 
 The check is the module `<Package>.Generated.<name>.Checked`, in the directory of the statement's
@@ -127,17 +146,27 @@ The two modules differ in three ways:
   the tactic made an unknown read from a variable (`walk1`, `walk2_case`, `walk2_Some_value`, … in
   `Leaf<n>.uplc`), and one program for each premise a spec gives an unknown. The statement's
   `Leaf0.flat` is its program as written, with its walks.
-- **The axiom.** The check's is Blaster's verdict. The statement's is the verifier's conclusion,
-  which stands for three things: the check's axiom; the theorems of the specs the proof cites, each
-  the module of its own statement, or a proof by hand of it; and the tie of each program to its
-  form with unknowns, which is tested and not proved. The verifier puts them together, not Lean:
-  `#print axioms` of a proof that cites the statement's axiom names that axiom, and not the
-  check's or the specs'. The comments of both axioms say so.
+- **The proof.** The check's `proved` is an axiom, Blaster's verdict. The statement's is a
+  theorem, which Lean puts together from three things (`UplcBlaster.Assembly`): the check's axiom;
+  the theorems the proof cites (`Proof.usedLemmas`), each by the `proved` of its statement's module,
+  or the theorem written by hand that `lean-manual` checked, whose module is imported too; and the
+  tie. `#print axioms` of the theorem names what it rests on: the tie, Blaster's verdicts, and the
+  axioms of the theorems cited.
 - **The budget.** The check's is that of the proof. The statement's module has none: a test is
   `ScalusProofs.Runs.returns … true` and a `denotes` is `ScalusProofs.Runs.succeeds`, in any
   position, and the proposition a check reads at a budget implies this one, so the proof with
   unknowns does too, by the tie. Its header says no budget, so a search that finds another budget
   leaves it as it is; the check's module is written again.
+
+**The tie** is the one step that is trusted: that each program of the statement does what its form
+with unknowns does, with each unknown the value its call returns, so that the statement holds where
+the goal of its check and the statements its proof cites hold. It is tested, not proved, until a
+lemma of Lean's machine proves it ([the call rule](call-rule.md#steps), step 1). Each statement's
+module has its own, `<Package>.Generated.<name>.tie`, of the goal of its own check and its own
+citations, so `#print axioms` says of each proof which tie it rests on. A statement proved
+without contracts cites no theorem: its tie is of its check alone. A statement's module imports
+the proofs by hand it cites, so a proof by hand that does not build stops the build of the
+statement's module as well.
 
 The module of the check is written and held to the code with the statement's (below). No
 statement's module is under another's, as a statement's module name has no `.`, so the check's
@@ -146,12 +175,12 @@ is known as its statement's.
 
 A proof by hand cites it as any other: vesting's first and third guarantees are
 `LinearVesting.Generated.vesting_spend_beneficiary_signed` and
-`vesting_spend_unvested_stays_locked`. A proof that cites the check's axiom,
-`<…>.Checked.proved`, cites the statement as well: `lean-manual` takes the check as part of the
-statement's proof, and has Lean take the axiom as the check module's. A name the statement's
-modules do not declare is no citation: a proof that declared `<…>.Checked.proved` of a statement
-proved without unknowns, which has no check, would declare it only once. The Universal Annotation
-Language has no form of such a proof, and `ualExport` passes it over.
+`vesting_spend_unvested_stays_locked`. Its axioms are then those of the statement's theorem:
+`lean-manual` takes `<…>.tie` and `<…>.Checked.proved` as citing the statement, and has Lean take
+each as its module's. A name the statement's modules do not declare is no citation: a proof that
+declared `<…>.tie` or `<…>.Checked.proved` of a statement proved without unknowns, which has
+neither, would declare it only once. The Universal Annotation Language has no form of such a
+proof, and `ualExport` passes it over.
 
 `LeanProofs.writeStatement(statement, result)` writes a statement that `result` proved into the
 workspace of the proofs, as `<Package>.Generated.<name>`: the statement's name, with `_` for every

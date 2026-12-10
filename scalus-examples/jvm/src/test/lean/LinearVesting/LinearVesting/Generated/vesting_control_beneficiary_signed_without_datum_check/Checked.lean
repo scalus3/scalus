@@ -75,10 +75,10 @@ def statement : Prop :=
 /-- That `statement` holds, as Blaster found it: the check, at 984 steps, of the
     statement's programs with calls as unknowns, which Blaster closed through Z3. An
     axiom, and no proof that Lean checks: a theorem that uses it rests on that result,
-    and `#print axioms` names it. The statement of the programs as written rests on it,
-    on the theorems its proof cites, and on the tie of each program to its form with
-    unknowns, which is tested, not proved: `LinearVesting.Generated.vesting_control_beneficiary_signed_without_datum_check.proved` stands for
-    all three. -/
+    and `#print axioms` names it. `LinearVesting.Generated.vesting_control_beneficiary_signed_without_datum_check.proved`, the statement of the
+    programs as written, is proved from it, from the theorems its proof cites, and
+    from the tie of each program to its form with unknowns, which is tested, not
+    proved. -/
 axiom proved : statement
 
 end LinearVesting.Generated.vesting_control_beneficiary_signed_without_datum_check.Checked
