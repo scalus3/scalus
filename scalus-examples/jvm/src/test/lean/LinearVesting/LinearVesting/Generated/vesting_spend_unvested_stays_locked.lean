@@ -77,7 +77,7 @@ def statement : Prop :=
     (docs/design/verification-details/call-rule.md, step 1): an axiom, which
     `#print axioms` names. -/
 axiom tie :
-    LinearVesting.Generated.vesting_spend_unvested_stays_locked.Checked.statement →
+    _root_.LinearVesting.Generated.vesting_spend_unvested_stays_locked.Checked.statement →
     statement
 
 /-- That `statement` holds, as Scalus proved it: by the tactic `blaster-uplc` with calls
@@ -86,6 +86,6 @@ axiom tie :
     rests on: the tie, Blaster's verdicts, and the axioms of the theorems cited. -/
 theorem proved : statement :=
   tie
-    LinearVesting.Generated.vesting_spend_unvested_stays_locked.Checked.proved
+    _root_.LinearVesting.Generated.vesting_spend_unvested_stays_locked.Checked.proved
 
 end LinearVesting.Generated.vesting_spend_unvested_stays_locked

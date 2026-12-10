@@ -882,7 +882,8 @@ final class LeanProofs private (
       * lemma's module, and what proves it, the module's `proved` where Scalus proved it, or the
       * theorem written by hand that `lean-manual` checked, with the module that has it. A lemma
       * whose proof no Lean constant states is an error, as is one without a name, which has no
-      * module.
+      * module, and one proved by hand in a module that imports the module of `statement`, which
+      * would import it: Lean refuses a cycle of imports.
       */
     private def citation(statement: Statement, lemma: Theorem): UplcBlaster.Citation = {
         val name = lemma.statement.name
@@ -893,6 +894,16 @@ final class LeanProofs private (
         val (module, _) = LeanWorkspace.generated(workspace, LeanProofs.moduleName(name))
         lemma.proof.artifact match
             case manual: LeanManual.Artifact =>
+                val (own, _) =
+                    LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))
+                val inPackage = s"${LeanWorkspace.packageName(workspace)}."
+                if LeanManual.imported(workspace, manual.module, inPackage).contains(own) then
+                    failed(
+                      s"${statement.name} cites $name, proved by hand in ${manual.module}, which " +
+                          s"imports $own, the module of ${statement.name}. That module imports " +
+                          s"the proofs it cites, and Lean refuses a cycle of imports: prove $name " +
+                          s"in a module that does not import $own"
+                    )
                 UplcBlaster.Citation(
                   s"$module.statement",
                   manual.theorem,

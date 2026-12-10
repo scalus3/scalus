@@ -356,6 +356,17 @@ final class UplcBlaster private (
             }
     }
 
+    /** [[statementModule]] with no assembly: a proof with calls as unknowns is stated by the axiom
+      * of its result, which stands for its check, its citations and its tie.
+      */
+    def statementModule(
+        goal: Goal,
+        artifact: UplcBlaster.Artifact,
+        module: String,
+        directory: String
+    ): Either[String, UplcBlaster.StatementModule] =
+        statementModule(goal, artifact, module, directory, None)
+
     /** `goal`, which `artifact` proved, as a statement of the Universal Annotation Language whose
       * functions are named after `id` ([[UplcBlaster.ualStatement]]), as it was proved. The
       * language has no form of a proof with calls as unknowns: the statement at its budget is of
@@ -5762,9 +5773,12 @@ object UplcBlaster {
                    |axiom proved : statement""".stripMargin
             case ProofKind.BlasterOfUnknowns if assembly.isDefined =>
                 val Assembly(check, cited) = assembly.get
+                // Each name as it is at the top level, where `lean-manual` checked a proof by hand:
+                // in the module's namespace, a short one could be the module's own, as `proved`.
+                def root(name: String) = s"_root_.${name.stripPrefix("_root_.")}"
                 val hypotheses =
-                    (s"$check.statement" :: cited.map(_.statement)).map(h => s"    $h →")
-                val proofs = (s"$check.proved" :: cited.map(_.proof)).mkString("\n    ")
+                    (s"$check.statement" :: cited.map(_.statement)).map(h => s"    ${root(h)} →")
+                val proofs = (s"$check.proved" :: cited.map(_.proof)).map(root).mkString("\n    ")
                 s"""
                    |
                    |/-- The tie: each program of `statement` does what its form with unknowns does, with
@@ -5790,9 +5804,9 @@ object UplcBlaster {
                    |    as unknowns, a proof of the kind `BlasterOfUnknowns`. Blaster proved the statement
                    |    of the programs with each walk over a list an unknown, for every value of the
                    |    unknowns that the contracts of their functions allow, within a budget of steps,
-                   |    which implies it of any number of steps. That check is the module
-                   |    `$module.$checkModuleName`,
-                   |    whose axiom `proved` is Blaster's verdict on it. Each such contract is a theorem
+                   |    which implies it of any number of steps. The export writes that check as a module
+                   |    of its own, and the statement's module as a theorem from it; this one has neither,
+                   |    and stands for Blaster's verdict on that check. Each such contract is a theorem
                    |    of Scalus of its own, which the result cites and rests on. That each program does
                    |    what its form with unknowns does, with each unknown the value its walk returns, is
                    |    tested, not proved. An axiom, and no proof that Lean checks: a theorem that uses it

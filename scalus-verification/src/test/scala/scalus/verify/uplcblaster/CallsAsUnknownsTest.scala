@@ -522,19 +522,17 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
               written.text.contains(s"`$statementModule.proved`, the statement of the"),
               written.text
             )
-            // The statement's module names the module of its check.
+            // The statement's module imports the module of its check, and proves the statement
+            // from its axiom.
             val ofStatement = UplcBlaster.statementModule(
               asWritten,
-              120,
-              Some(ProofKind.BlasterOfUnknowns),
               400000,
               statementModule,
-              directory.toString
+              directory.toString,
+              UplcBlaster.Assembly(module, Nil)
             )
-            assert(
-              ofStatement.text.contains(s"That check is the module\n    `$module`,"),
-              ofStatement.text
-            )
+            assert(ofStatement.text.contains(s"\nimport $module\n"), ofStatement.text)
+            assert(ofStatement.text.contains(s"\n    _root_.$module.proved"), ofStatement.text)
 
             requireLean()
             val cited =
@@ -598,17 +596,17 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         do assert(text.contains(s"\nimport $imported\n"), text)
         assert(
           text.contains(
-            s"\naxiom tie :\n    $check.statement →\n" +
-                "    Scalus.Generated.count_returns.statement →\n" +
-                "    Scalus.Generated.length_contract.statement →\n    statement\n"
+            s"\naxiom tie :\n    _root_.$check.statement →\n" +
+                "    _root_.Scalus.Generated.count_returns.statement →\n" +
+                "    _root_.Scalus.Generated.length_contract.statement →\n    statement\n"
           ),
           text
         )
         assert(
           text.contains(
-            s"\ntheorem proved : statement :=\n  tie\n    $check.proved\n" +
-                "    Scalus.Generated.count_returns.proved\n" +
-                "    Scalus.Proofs.Length.length_contract\n"
+            s"\ntheorem proved : statement :=\n  tie\n    _root_.$check.proved\n" +
+                "    _root_.Scalus.Generated.count_returns.proved\n" +
+                "    _root_.Scalus.Proofs.Length.length_contract\n"
           ),
           text
         )
