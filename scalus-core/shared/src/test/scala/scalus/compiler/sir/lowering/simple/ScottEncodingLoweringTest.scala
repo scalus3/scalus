@@ -365,7 +365,7 @@ class ScottEncodingLoweringTest extends SimpleLoweringTestBase:
           ),
           SIRType.String,
           ae
-        ) lowersTo !(!IfThenElse $ !(EqualsInteger $ vr"x" $ 1) $ ~"one" $ ~(!(!IfThenElse $ !(
+        ) lowersTo !(!IfThenElse $ (EqualsInteger $ vr"x" $ 1) $ ~"one" $ ~(!(!IfThenElse $ (
           EqualsInteger $ vr"x" $ 2
         ) $ ~"two" $ ~"other")))
     }
@@ -393,7 +393,7 @@ class ScottEncodingLoweringTest extends SimpleLoweringTestBase:
           ),
           SIRType.Integer,
           ae
-        ) lowersTo !(!IfThenElse $ !(EqualsByteString $ vr"x" $ hex"DEADBEEF") $ ~asConstant(
+        ) lowersTo !(!IfThenElse $ (EqualsByteString $ vr"x" $ hex"DEADBEEF") $ ~asConstant(
           1
         ) $ ~asConstant(2))
     }
@@ -428,9 +428,9 @@ class ScottEncodingLoweringTest extends SimpleLoweringTestBase:
           ),
           SIRType.Integer,
           ae
-        ) lowersTo !(!IfThenElse $ !(EqualsString $ vr"x" $ "hello") $ ~asConstant(
+        ) lowersTo !(!IfThenElse $ (EqualsString $ vr"x" $ "hello") $ ~asConstant(
           1
-        ) $ ~(!(!IfThenElse $ !(
+        ) $ ~(!(!IfThenElse $ (
           EqualsString $ vr"x" $ "world"
         ) $ ~asConstant(2) $ ~asConstant(3))))
     }

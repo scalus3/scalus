@@ -450,7 +450,7 @@ abstract class BaseSimpleLowering(
             case SIR.Case(SIR.Pattern.Const(constValue), body, caseAnns) :: rest =>
                 val constTerm = lowerInner(constValue)
                 val comparison =
-                    !(builtinTerms(DefaultFun.EqualsInteger) $ scrutineeTerm $ constTerm)
+                    builtinTerms(DefaultFun.EqualsInteger) $ scrutineeTerm $ constTerm
                 val thenBranch = lowerInner(body)
                 val elseBranch = processCases(rest)
                 !(builtinTerms(DefaultFun.IfThenElse) $ comparison $ ~thenBranch $ ~elseBranch)
@@ -492,7 +492,7 @@ abstract class BaseSimpleLowering(
             case SIR.Case(SIR.Pattern.Const(constValue), body, caseAnns) :: rest =>
                 val constTerm = lowerInner(constValue)
                 val comparison =
-                    !(builtinTerms(DefaultFun.EqualsByteString) $ scrutineeTerm $ constTerm)
+                    builtinTerms(DefaultFun.EqualsByteString) $ scrutineeTerm $ constTerm
                 val thenBranch = lowerInner(body)
                 val elseBranch = processCases(rest)
                 !(builtinTerms(DefaultFun.IfThenElse) $ comparison $ ~thenBranch $ ~elseBranch)
@@ -534,7 +534,7 @@ abstract class BaseSimpleLowering(
             case SIR.Case(SIR.Pattern.Const(constValue), body, caseAnns) :: rest =>
                 val constTerm = lowerInner(constValue)
                 val comparison =
-                    !(builtinTerms(DefaultFun.EqualsString) $ scrutineeTerm $ constTerm)
+                    builtinTerms(DefaultFun.EqualsString) $ scrutineeTerm $ constTerm
                 val thenBranch = lowerInner(body)
                 val elseBranch = processCases(rest)
                 !(builtinTerms(DefaultFun.IfThenElse) $ comparison $ ~thenBranch $ ~elseBranch)
