@@ -45,13 +45,14 @@ private[uplcblaster] object FunctionVariables {
       */
     def forBlaster(prop: Prop): Either[String, Prop] = {
         val lowered = withoutUnused(prop)
-        used(lowered) match
-            case Some((ident, place)) =>
+        functionVariable(lowered) match
+            case Some((ident, scope)) =>
                 Left(
                   s"${PropIdentity.written(ident.name)} is a function, and the statement uses " +
-                      s"it${at(place)}: Blaster cannot run a function whose code it does not " +
-                      "know. A proof by hand (lean-manual) takes the statement where the variable " +
-                      "stands for every function, as in a forAll in a positive position"
+                      s"it${at(firstUse(scope, ident.name))}: Blaster cannot run a function whose " +
+                      "code it does not know. A proof by hand (lean-manual) takes the statement " +
+                      "where the variable stands for every function, as in a forAll in a positive " +
+                      "position"
                 )
             case None => Right(lowered)
     }
@@ -59,64 +60,81 @@ private[uplcblaster] object FunctionVariables {
     private def isFunction(ident: PropExpr.Ident[?]): Boolean = SIRType.isPolyFunOrFun(ident.tp)
 
     private def unused(ident: PropExpr.Ident[?], body: Prop): Boolean =
-        isFunction(ident) && useOf(body, ident.name).isEmpty
+        isFunction(ident) && !uses(body, ident.name)
 
-    /** The first quantifier of `prop` over a function, and where its scope uses it. */
-    private def used(prop: Prop): Option[(PropExpr.Ident[?], SIRPosition)] = prop match
-        case Prop.Forall(ident, body) if isFunction(ident) =>
-            Some(ident -> useOf(body, ident.name).getOrElse(SIRPosition.empty))
-        case Prop.Exists(ident, None, body) if isFunction(ident) =>
-            Some(ident -> useOf(body, ident.name).getOrElse(SIRPosition.empty))
-        case Prop.Forall(_, body)        => used(body)
-        case Prop.Exists(_, _, body)     => used(body)
-        case Prop.Call(_, _, _, _, body) => used(body)
-        case Prop.And(left, right)       => used(left).orElse(used(right))
-        case Prop.Or(left, right)        => used(left).orElse(used(right))
-        case Prop.Implies(left, right)   => used(left).orElse(used(right))
-        case Prop.Rejects(left, right)   => used(left).orElse(used(right))
-        case Prop.Iff(left, right)       => used(left).orElse(used(right))
-        case Prop.Not(inner)             => used(inner)
+    /** The first quantifier of `prop` over a function, and its scope. In [[withoutUnused]]'s result
+      * the scope of each uses it.
+      */
+    private def functionVariable(prop: Prop): Option[(PropExpr.Ident[?], Prop)] = prop match
+        case Prop.Forall(ident, body) if isFunction(ident)       => Some(ident -> body)
+        case Prop.Exists(ident, None, body) if isFunction(ident) => Some(ident -> body)
+        case Prop.Forall(_, body)                                => functionVariable(body)
+        case Prop.Exists(_, _, body)                             => functionVariable(body)
+        case Prop.Call(_, _, _, _, body)                         => functionVariable(body)
+        case Prop.And(left, right) => functionVariable(left).orElse(functionVariable(right))
+        case Prop.Or(left, right)  => functionVariable(left).orElse(functionVariable(right))
+        case Prop.Implies(left, right) =>
+            functionVariable(left).orElse(functionVariable(right))
+        case Prop.Rejects(left, right) =>
+            functionVariable(left).orElse(functionVariable(right))
+        case Prop.Iff(left, right) => functionVariable(left).orElse(functionVariable(right))
+        case Prop.Not(inner)       => functionVariable(inner)
         case _: Prop.Bool | _: Prop.Denotes[?] | _: Prop.Equal[?] | _: Prop.Satisfies => None
 
-    /** Where an expression of `prop` first uses the variable `name`, where no variable of its own
-      * of that name is in scope: the place of the use in the source, or of the nearest expression
-      * around it that has one, or none that is known, `SIRPosition.empty`. None where no expression
-      * uses it.
+    /** The expressions of `prop` in which `name` is the variable of that name around `prop`: those
+      * where no variable of `prop` of that name is in scope, in the order of `prop`. Only names
+      * matter here, not where an expression stands: a quantifier whose variable no expression uses
+      * says nothing, under a negation as anywhere else.
       */
-    private def useOf(prop: Prop, name: String): Option[SIRPosition] = {
-        def in(expr: PropExpr[?]): Option[SIRPosition] = expr match
-            case PropExpr.Ident(other, _, _) => Option.when(other == name)(SIRPosition.empty)
-            case PropExpr.SIRExpr(sir)       => occurrence(sir, name, SIRPosition.empty)
-        def unless(bound: String, body: Prop): Option[SIRPosition] =
-            if bound == name then None else useOf(body, name)
+    private def expressions(prop: Prop, name: String): Iterator[PropExpr[?]] = {
+        def unless(bound: String, body: Prop): Iterator[PropExpr[?]] =
+            if bound == name then Iterator.empty else expressions(body, name)
         prop match
-            case Prop.Bool(expr)          => in(expr)
-            case Prop.Denotes(expr)       => in(expr)
-            case Prop.Equal(left, right)  => in(left).orElse(in(right))
-            case Prop.Satisfies(_, value) => in(value)
-            case Prop.Call(_, arg, result, _, body) =>
-                in(arg).orElse(unless(result.name, body))
-            case Prop.Forall(ident, body) => unless(ident.name, body)
+            case Prop.Bool(expr)                    => Iterator(expr)
+            case Prop.Denotes(expr)                 => Iterator(expr)
+            case Prop.Equal(left, right)            => Iterator(left, right)
+            case Prop.Satisfies(_, value)           => Iterator(value)
+            case Prop.Call(_, arg, result, _, body) => Iterator(arg) ++ unless(result.name, body)
+            case Prop.Forall(ident, body)           => unless(ident.name, body)
             case Prop.Exists(ident, witness, body) =>
-                witness.flatMap(in).orElse(unless(ident.name, body))
-            case Prop.And(left, right)     => useOf(left, name).orElse(useOf(right, name))
-            case Prop.Or(left, right)      => useOf(left, name).orElse(useOf(right, name))
-            case Prop.Implies(left, right) => useOf(left, name).orElse(useOf(right, name))
-            case Prop.Rejects(left, right) => useOf(left, name).orElse(useOf(right, name))
-            case Prop.Iff(left, right)     => useOf(left, name).orElse(useOf(right, name))
-            case Prop.Not(inner)           => useOf(inner, name)
+                witness.iterator ++ unless(ident.name, body)
+            case Prop.And(left, right)     => expressions(left, name) ++ expressions(right, name)
+            case Prop.Or(left, right)      => expressions(left, name) ++ expressions(right, name)
+            case Prop.Implies(left, right) => expressions(left, name) ++ expressions(right, name)
+            case Prop.Rejects(left, right) => expressions(left, name) ++ expressions(right, name)
+            case Prop.Iff(left, right)     => expressions(left, name) ++ expressions(right, name)
+            case Prop.Not(inner)           => expressions(inner, name)
     }
 
-    /** Where `sir` first uses `name` free, as [[UplcBlaster.freeVariables]] reads its scopes: the
-      * place of the nearest node around the use that has one, `enclosing` where none has. Not the
-      * use's own: the statement's macros write each use of a variable of the statement, and it has
-      * their place, while the expression around it, as `p(d)`, has the statement's.
+    /** Whether an expression of `prop` uses the variable `name` ([[expressions]]). */
+    private def uses(prop: Prop, name: String): Boolean =
+        expressions(prop, name).exists {
+            case PropExpr.Ident(other, _, _) => other == name
+            case PropExpr.SIRExpr(sir)       => UplcBlaster.freeVariables(sir).contains(name)
+        }
+
+    /** Where an expression of `prop` first uses the variable `name` ([[expressions]]), as a person
+      * finds it: the place of the nearest expression around the use that has one, or
+      * `SIRPosition.empty` where none has, or where no expression uses it. Only for a message.
       */
-    private def occurrence(sir: SIR, name: String, enclosing: SIRPosition): Option[SIRPosition] = {
+    private def firstUse(prop: Prop, name: String): SIRPosition =
+        expressions(prop, name)
+            .flatMap {
+                case PropExpr.Ident(other, _, _) => Option.when(other == name)(SIRPosition.empty)
+                case PropExpr.SIRExpr(sir)       => firstFreeUse(sir, name, SIRPosition.empty)
+            }
+            .nextOption()
+            .getOrElse(SIRPosition.empty)
+
+    private def firstFreeUse(
+        sir: SIR,
+        name: String,
+        enclosing: SIRPosition
+    ): Option[SIRPosition] = {
         val here = sir match
             case annotated: AnnotatedSIR if annotated.anns.pos.file.nonEmpty => annotated.anns.pos
             case _                                                           => enclosing
-        def under(inner: SIR): Option[SIRPosition] = occurrence(inner, name, here)
+        def under(inner: SIR): Option[SIRPosition] = firstFreeUse(inner, name, here)
         def first(inner: Iterator[SIR]): Option[SIRPosition] = inner.flatMap(under).nextOption()
         sir match
             case SIR.Var(other, _, _)            => Option.when(other == name)(enclosing)
