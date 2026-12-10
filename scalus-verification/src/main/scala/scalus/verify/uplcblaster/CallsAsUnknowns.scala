@@ -120,11 +120,7 @@ final class CallsAsUnknowns(
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
             .map { prepared =>
                 val lowered = prepared.lowered
-                // The lowering as written is named for the trace: the check is the statement's.
-                val checked =
-                    if artifact.asWritten then
-                        lowered.unrewritten.map(_.copy(name = lowered.name)).getOrElse(lowered)
-                    else lowered
+                val checked = if artifact.asWritten then lowered.asWritten else lowered
                 UplcBlaster.checkModule(
                   checked,
                   artifact.budget,

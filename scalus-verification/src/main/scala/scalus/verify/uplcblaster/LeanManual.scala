@@ -217,7 +217,7 @@ final class LeanManual private (
                 .theorems(prepared.goal, cited)
                 .left
                 .map(LeanManual.undecided)
-            _ <- citations(workspace, server, cited, deadline).toLeft(())
+            _ <- citations(workspace, server, axioms, cited, deadline).toLeft(())
         } yield LeanManual.proven(
           Proof(
             LeanManual.Artifact(
@@ -248,15 +248,17 @@ final class LeanManual private (
         LeanManual.finished(server.check(text, LeanManual.left(deadline)), theorem, timeout, before)
     }
 
-    /** Nothing where each axiom `proved` the proof cites, of the statements whose modules are
-      * `cited`, is that module's: the module states it, as one of a statement Scalus proved does,
-      * and Lean takes the axiom as the module's where the proof's module is imported too. Else why
-      * the proof is none. A proof's own axiom of such a name is another declaration of it, which
-      * Lean refuses.
+    /** Nothing where each of `axioms` the proof cites as a result of a statement whose module is
+      * one of `cited` ([[LeanManual.citedName]]) is that module's: the modules of the statement
+      * declare it, as Scalus writes them, and Lean takes it as theirs where the proof's module is
+      * imported too. Else why the proof is none. A proof's own axiom of such a name is another
+      * declaration of it, which Lean refuses; one of a name the modules do not declare is not, and
+      * is refused here.
       */
     private def citations(
         workspace: Path,
         server: LeanServer,
+        axioms: List[String],
         cited: List[String],
         deadline: Deadline
     ): Option[ExecutionResult] =
@@ -265,16 +267,14 @@ final class LeanManual private (
             // The module of a check is imported too: a proof that declared its own axiom of the
             // check's name would declare it twice.
             val modules = cited.flatMap(id => LeanManual.statementModules(workspace, id))
-            modules
-                .find((_, file) =>
-                    !Files.isRegularFile(file) ||
-                        !Files
-                            .readString(file, StandardCharsets.UTF_8)
-                            .contains(LeanManual.provedAxiom)
-                )
-                .map((cited, _) =>
+            val packageName = LeanWorkspace.packageName(workspace)
+            axioms
+                .flatMap(axiom => LeanManual.citedName(axiom, packageName).map(axiom -> _))
+                .find((_, cited) => !LeanManual.declares(workspace, cited._1, cited._2))
+                .map((axiom, cited) =>
                     LeanManual.failure(
-                      s"$theorem cites $cited.proved, and $cited states no result of Scalus"
+                      s"$theorem cites $axiom, and the modules of ${cited._1} declare no such " +
+                          "result of Scalus"
                     )
                 )
                 .orElse(LeanManual.built(workspace, modules.map(_._1), deadline))
@@ -440,7 +440,7 @@ object LeanManual {
     final case class Prepared(goal: Goal, lowered: UplcBlaster.Lowered) {
 
         /** The lowering the statement's module states: the statement as written. */
-        def asWritten: UplcBlaster.Lowered = lowered.unrewritten.getOrElse(lowered)
+        def asWritten: UplcBlaster.Lowered = lowered.asWritten
     }
 
     /** A statement's module: its name, its file, the directory of its programs from the
@@ -682,19 +682,8 @@ object LeanManual {
         theorem: String,
         ofAnyRun: Boolean
     ): Either[String, (ProofKind, List[String])] = {
-        val proved = s"$packageName.${LeanWorkspace.GeneratedDirectory}."
         val ofCheck = s".${UplcBlaster.checkModuleName}.proved"
-        // The verdict on the check of a statement proved with calls as unknowns is part of that
-        // statement's proof: a proof that cites it cites the statement. A statement's module name
-        // has no `.`, so no other name is read as one.
-        def cited(axiom: String): Option[String] =
-            Option
-                .when(axiom.startsWith(proved))(axiom.stripPrefix(proved))
-                .flatMap(name =>
-                    if name.endsWith(ofCheck) then Some(name.stripSuffix(ofCheck))
-                    else Option.when(name.endsWith(".proved"))(name.stripSuffix(".proved"))
-                )
-                .filterNot(_.contains('.'))
+        def cited(axiom: String): Option[String] = citedName(axiom, packageName).map(_._1)
         val unknown = axioms.filterNot(axiom =>
             leanAxioms(axiom) || nativeAxioms(axiom) || axiom == blasterAxiom ||
                 cited(axiom).isDefined
@@ -721,6 +710,46 @@ object LeanManual {
                 else if ofAnyRun then ProofKind.LeanKernel
                 else ProofKind.LeanKernelOfOptimizedRuns
             Right(kind -> axioms.flatMap(cited).distinct)
+    }
+
+    /** The statement whose module is `<id>` that `axiom` is a result of, and the name of the result
+      * under that module: `<id>` and `proved` of `<packageName>.Generated.<id>.proved`. The verdict
+      * on the check of a statement proved with calls as unknowns is part of that statement's proof:
+      * `Checked.proved` under its module. A statement's module name has no `.`, so no other name is
+      * read as one. Where a proof cites `axiom`, it is to be the module's ([[declares]]).
+      */
+    private[uplcblaster] def citedName(
+        axiom: String,
+        packageName: String
+    ): Option[(String, String)] = {
+        val generated = s"$packageName.${LeanWorkspace.GeneratedDirectory}."
+        Option
+            .when(axiom.startsWith(generated))(axiom.stripPrefix(generated))
+            .flatMap(name =>
+                // Longer first: a check's `proved` ends as a statement's does.
+                citedNames
+                    .find(cited => name.endsWith(s".$cited"))
+                    .map(cited => name.stripSuffix(s".$cited") -> cited)
+            )
+            .filterNot(_._1.contains('.'))
+    }
+
+    /** The names under a statement's module of the results a proof may cite ([[citedName]]), longer
+      * first.
+      */
+    private val citedNames = List(s"${UplcBlaster.checkModuleName}.proved", "proved")
+
+    /** Whether the modules of the statement whose module is `id`, in `workspace`, declare `name`, a
+      * result a proof cites ([[citedName]]), as Scalus writes them: its module the axiom `proved`,
+      * and the module of its check, where the statement was proved with calls as unknowns, the
+      * check's. A module of a statement proved by hand declares neither.
+      */
+    private[uplcblaster] def declares(workspace: Path, id: String, name: String): Boolean = {
+        val statement = LeanWorkspace.generated(workspace, id)._2
+        val check = LeanWorkspace.generatedUnder(workspace, id, UplcBlaster.checkModuleName)._2
+        val file = if name == "proved" then statement else check
+        Files.isRegularFile(file) &&
+        Files.readString(file, StandardCharsets.UTF_8).contains(provedAxiom)
     }
 
     /** The verifier's theorems of the statements whose modules are `ids`, or why one is not among
