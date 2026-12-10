@@ -69,7 +69,7 @@ Where the rule is sound:
   the code without its clauses, as the script runs it: an inline function inlined with its
   `ensuring` and `returnsWhen`, as `findInputOrFail` in the validator, has the key that a
   definition calling it has, whose code is read without them (`lockedBy` in vesting's clause), so
-  the walks of what the two return are one (2026-11-30). `withoutContracts` assumes none, for a
+  the walks of what the two return are one (2026-11-30). `withoutAssumptions` assumes none, for a
   statement that needs none, and a clause's condition is then no unknown.
 - Proved statements as premises (2026-12-03): `VerificationRequest(statement, tactic)
   .assuming(premises*)`. A fact no contract states, as a ledger's rule of a valid context, is a
@@ -161,7 +161,7 @@ library functions are in `scalus-core/shared/src/main/scala/scalus/cardano/oncha
 | 5 | it returns the one element of which the predicate holds, or fails; it ends | `List.findUniqueOrFail`, `List.findUniqueOrElse` (`prelude/List.scala:1119`, `:1139`) | the validator's check of one vesting input (`VestingValidator.scala:82`), #4's continuing output (`v3/Contexts.scala:1057`) | not started. Generic in the predicate ([plan](../verification-plan.md), M2 item 3): stated in `findUniqueOrFail`'s code, of the predicate, `Spec.returnsWhen(self.count(predicate) == 1)` and `.ensuring(found => predicate(found) && self.count(predicate) == 1)`, and proved once, of every predicate, by hand, in Scalus's Lean library. Its code is a call of `findUniqueOrElse`, which loops, and has no loop of its own: its clauses are the contract of that call's walk, which the tactic assumes and the verifier takes for no guarantee of the caller (2026-12-09, `Specifications.isWalk`) |
 | 6 | each ends | `TxInfo.findInputsByCredential`, `findOutputsByCredential` (`v3/Contexts.scala:1030`, `:1040`), the folds over values (`VestingValidator.scala:110-111`) | the rejecting form of #4, which runs the validator past them | not started |
 | 7 | vesting #4 of the validator itself, of every context, with the contract of 2 | `vesting.spend.state_is_carried` (`scalus-examples/jvm/src/test/scala/scalus/examples/vesting/VestingVerificationTest.scala:579`), clause `VestingValidator.scala:64-66`, `carriesTheRest` `:174-184` | the step of the vesting thread ([several transactions](multi-transaction.md#vesting)) | proved with `CallsAsUnknowns`, at 2400 steps in two minutes (2026-11-26), citing the proofs of the three contracts of 2 (2026-11-27) and of `linearVesting`'s, which the validator also calls: a theorem, of kind `BlasterOfUnknowns` |
-| 8 | #1 and #3 again under the rule, which they need no contract for: proved `withoutContracts`, assuming none | `VestingVerificationTest.scala:501`, `:543` | that the move of `CallsAsUnknowns` keeps them | proved with `CallsAsUnknowns` |
+| 8 | #1 and #3 again under the rule, which they need no contract for: proved `withoutAssumptions`, assuming none | `VestingVerificationTest.scala:501`, `:543` | that the move of `CallsAsUnknowns` keeps them | proved with `CallsAsUnknowns` |
 
 Of 2, two of the three contracts need no induction. `getLovelace` reads a value's first entry
 only: the ada policy and token name are the empty bytes, the least keys, and the compiled search

@@ -339,9 +339,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         assert(assumedOf(prop).isEmpty, assumedOf(prop))
     }
 
-    test("without contracts, a statement assumes none") {
+    test("without assumptions, a statement assumes no contract") {
         val rewritten = CallsAsUnknowns
-            .rewrite(countIsNotNegative, CallsAsUnknowns.inLibrary, contracts = false)
+            .rewrite(countIsNotNegative, CallsAsUnknowns.inLibrary, substituteAssumptions = false)
             .fold(reason => fail(reason), identity)
         assert(rewritten.assumed.isEmpty, rewritten.assumed)
         assert(
@@ -703,9 +703,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           assumed
         )
         assert(assumed.forall(_.file.endsWith("CallsAsUnknownsTest.scala")), assumed)
-        // Without contracts, none.
+        // Without assumptions, none.
         val bare = CallsAsUnknowns
-            .rewrite(firstPositiveReturns, CallsAsUnknowns.inLibrary, contracts = false)
+            .rewrite(firstPositiveReturns, CallsAsUnknowns.inLibrary, substituteAssumptions = false)
             .fold(reason => fail(reason), identity)
         assert(bare.assumed.isEmpty, bare.assumed)
     }
@@ -720,23 +720,23 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
                 xs.drop(found).isEmpty
             }
         )
-        for contracts <- List(true, false) do
+        for substituteAssumptions <- List(true, false) do
             val rewritten = CallsAsUnknowns
-                .rewrite(prop, CallsAsUnknowns.inLibrary, contracts)
+                .rewrite(prop, CallsAsUnknowns.inLibrary, substituteAssumptions)
                 .fold(reason => fail(reason), identity)
             val unknowns = rewritten.unknowns.map(_.written)
             assert(
               unknowns.count(_ == "scalus.cardano.onchain.plutus.prelude.List$.drop") == 1,
               unknowns
             )
-            if contracts then
+            if substituteAssumptions then
                 assert(
                   rewritten.assumed.map(_.kind).toSet ==
                       Set(Clause.Kind.ReturnsWhen, Clause.Kind.Ensuring),
                   rewritten.assumed
                 )
             else
-                // Without contracts, the clause's `exists` is no unknown: no program reads it.
+                // Without assumptions, the clause's `exists` is no unknown: no program reads it.
                 assert(
                   !unknowns.contains("scalus.cardano.onchain.plutus.prelude.List$.exists"),
                   unknowns
@@ -784,9 +784,9 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
           assumed
         )
         assert(assumed.forall(_.file.endsWith("CallsAsUnknownsTest.scala")), assumed)
-        // Without contracts, none.
+        // Without assumptions, none.
         val bare = CallsAsUnknowns
-            .rewrite(onlyPositiveReturns, CallsAsUnknowns.inLibrary, contracts = false)
+            .rewrite(onlyPositiveReturns, CallsAsUnknowns.inLibrary, substituteAssumptions = false)
             .fold(reason => fail(reason), identity)
         assert(bare.assumed.isEmpty, bare.assumed)
     }

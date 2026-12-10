@@ -461,8 +461,9 @@ final class LeanProofs private (
         def isTheorem = verifier.theorems.exists(_.statement eq statement)
         val wasTheorem = isTheorem
         request.tactic match
-            case unknowns: CallsAsUnknowns if unknowns.contracts => proveSpecs(statement)
-            case _                                               =>
+            case unknowns: CallsAsUnknowns if unknowns.substituteAssumptions =>
+                proveSpecs(statement)
+            case _ =>
         val result = run(verifier, statement, request.tactic, request.premises)
         // The budget a check within one is asked for at.
         val within = request.tactic match

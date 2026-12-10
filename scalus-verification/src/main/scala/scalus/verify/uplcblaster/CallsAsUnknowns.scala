@@ -34,14 +34,15 @@ import scala.util.hashing.MurmurHash3
   *   the functions whose calls are walks where they loop: the others are inlined, so that the walks
   *   in their code are found. By default the ledger's and the prelude's
   *   ([[CallsAsUnknowns.inLibrary]]).
-  * @param contracts
-  *   whether the statement assumes the contracts the functions it calls state: with none, a proof
-  *   rests on no contract, and a call is an unknown only where it is a walk ([[withoutContracts]])
+  * @param substituteAssumptions
+  *   whether a call of a function that states a contract is replaced by an unknown of which the
+  *   statement assumes the contract: without, a proof rests on no contract, and a call is an
+  *   unknown only where it is a walk, of any value ([[withoutAssumptions]])
   */
 final class CallsAsUnknowns(
     val inner: UplcBlaster,
     library: String => Boolean,
-    private[uplcblaster] val contracts: Boolean
+    private[uplcblaster] val substituteAssumptions: Boolean
 ) extends Tactic {
 
     def this(inner: UplcBlaster, library: String => Boolean) = this(inner, library, true)
@@ -49,9 +50,9 @@ final class CallsAsUnknowns(
     def this(inner: UplcBlaster) = this(inner, CallsAsUnknowns.inLibrary, true)
 
     /** The same tactic, assuming no contract: for a statement that needs none, so that its proof
-      * rests on none.
+      * rests on none (`substituteAssumptions` false).
       */
-    def withoutContracts: CallsAsUnknowns = new CallsAsUnknowns(inner, library, false)
+    def withoutAssumptions: CallsAsUnknowns = new CallsAsUnknowns(inner, library, false)
 
     override type Prepared = CallsAsUnknowns.Prepared
 
@@ -61,10 +62,10 @@ final class CallsAsUnknowns(
       * directory of its checks to every tactic it runs.
       */
     def withInner(f: UplcBlaster => UplcBlaster): CallsAsUnknowns =
-        new CallsAsUnknowns(f(inner), library, contracts)
+        new CallsAsUnknowns(f(inner), library, substituteAssumptions)
 
     override def prepare(goal: Goal): Either[CompatibilityReport, Prepared] =
-        CallsAsUnknowns.rewrite(goal.statement.prop, library, contracts) match {
+        CallsAsUnknowns.rewrite(goal.statement.prop, library, substituteAssumptions) match {
             case Left(reason) =>
                 Left(
                   CompatibilityReport(
@@ -284,16 +285,16 @@ object CallsAsUnknowns {
       * value of the unknowns.
       */
     def rewrite(prop: Prop, library: String => Boolean): Either[String, Rewritten] =
-        rewrite(prop, library, contracts = true)
+        rewrite(prop, library, substituteAssumptions = true)
 
     /** [[rewrite]], with the contracts of the functions the statement calls as premises, or, where
-      * `contracts` is false, none: a call of a function with a contract is then an unknown only
-      * where it is a walk.
+      * `substituteAssumptions` is false, none: a call of a function with a contract is then an
+      * unknown only where it is a walk.
       */
     def rewrite(
         prop: Prop,
         library: String => Boolean,
-        contracts: Boolean
+        substituteAssumptions: Boolean
     ): Either[String, Rewritten] = {
         def prefix(p: Prop, variables: List[PropExpr.Ident[?]]): (List[PropExpr.Ident[?]], Prop) =
             p match
@@ -303,7 +304,7 @@ object CallsAsUnknowns {
         val table = Unknowns(option)
         val names = variables.map(_.name).toSet
         val rewritten =
-            rewriteProp(body, sir => rewriteLeaf(sir, names, library, contracts, table))
+            rewriteProp(body, sir => rewriteLeaf(sir, names, library, substituteAssumptions, table))
         // A statement with no walk is left as it is, its specifications among it.
         if table.unknowns.isEmpty then Right(Rewritten(prop, Nil, Nil))
         else
@@ -500,7 +501,7 @@ object CallsAsUnknowns {
         sir: SIR,
         variables: Set[String],
         library: String => Boolean,
-        contracts: Boolean,
+        substituteAssumptions: Boolean,
         table: Unknowns
     ): SIR = {
         val definitions = mutable.LinkedHashMap.empty[String, Definition]
@@ -526,7 +527,8 @@ object CallsAsUnknowns {
         def close(premise: AnnotatedSIR): SIR =
             if declared.contains(optionName) then rebuild(premise)
             else SIR.Decl(table.option, rebuild(premise))
-        val leaf = Leaf(definitions.toMap, loops, library, contracts, variables, table, close)
+        val leaf =
+            Leaf(definitions.toMap, loops, library, substituteAssumptions, variables, table, close)
         val initial = Scope(variables.map(name => name -> Key.Variable(name)).toMap, Map.empty)
         val rewritten = rebuild(leaf.goSir(expression, initial))
         if table.unknowns.nonEmpty && !declared.contains(optionName) then
@@ -855,7 +857,7 @@ object CallsAsUnknowns {
         definitions: Map[String, Definition],
         loops: Map[String, Int],
         library: String => Boolean,
-        contracts: Boolean,
+        substituteAssumptions: Boolean,
         variables: Set[String],
         table: Unknowns,
         close: AnnotatedSIR => SIR
@@ -896,7 +898,7 @@ object CallsAsUnknowns {
           * contracts.
           */
         private def contractOf(name: String): Option[Contract] = {
-            if !contracts then None
+            if !substituteAssumptions then None
             else
                 read.get(name) match
                     case Some(known) => known
@@ -1081,7 +1083,7 @@ object CallsAsUnknowns {
             scope: Scope,
             anns: AnnotationsDecl
         ): Option[AnnotatedSIR] =
-            if !contracts then None
+            if !substituteAssumptions then None
             else
                 for
                     // The clauses first: the code under an `ensuring` whose condition is no

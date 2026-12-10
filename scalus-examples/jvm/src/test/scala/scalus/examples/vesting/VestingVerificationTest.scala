@@ -583,7 +583,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(
           VerificationRequest(
             beneficiarySigned,
-            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutContracts
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutAssumptions
           )
         )
         assert(result.meets(beneficiarySigned), result.show)
@@ -628,7 +628,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(
           VerificationRequest(
             unvestedStaysLocked,
-            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutContracts
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutAssumptions
           )
         )
         assert(result.meets(unvestedStaysLocked), result.show)
@@ -867,7 +867,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(
           VerificationRequest(
             beneficiarySignedWithoutDatumCheck,
-            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutContracts
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 30.minutes)).withoutAssumptions
           )
         )
         assert(
@@ -901,7 +901,7 @@ class VestingVerificationTest extends AnyFunSuite with LeanProofsSuite {
         val result = verify(
           VerificationRequest(
             unvestedStaysLockedWithoutDatumCheck,
-            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutContracts
+            new CallsAsUnknowns(UplcBlaster(Budget.Auto, lean, 60.minutes)).withoutAssumptions
           )
         )
         assert(
