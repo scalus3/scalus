@@ -20,7 +20,7 @@ For maximum control over your on-chain code, Scalus lets you build UPLC terms di
 ## DSL Cheat Sheet
 
 ```scala
-import scalus.uplc.Term, scalus.uplc.Term.{asTerm, λ, lam, vr}
+import scalus.uplc.Term, scalus.uplc.Term.{asTerm, λ, lam, vr, let, lets, caseOf, constr, constr0}
 import scalus.uplc.TermDSL.given
 import scalus.uplc.DefaultFun.*
 ```
@@ -33,11 +33,16 @@ import scalus.uplc.DefaultFun.*
 | `λ("x")(body)` | `LamAbs("x", body)` | Lambda with named parameter |
 | `λ { x => body }` | `LamAbs("x", body)` | Lambda macro (extracts param name) |
 | `lam("x", "y")(body)` | `LamAbs("x", LamAbs("y", body))` | Multi-parameter lambda |
-| `vr"x"` | `Var(NamedDeBruijn("x"))` | Variable reference |
+| `lam(names)(body)` | nested `LamAbs` | Lambda over a `Seq` of names |
+| `vr"x"`, `vr"o$j"`, `vr(name)` | `Var(NamedDeBruijn("x"))` | Variable reference |
+| `let("x", value)(body)` | `Apply(LamAbs("x", body), value)` | Bind a value to a name |
+| `lets("x" -> a, "y" -> b)(body)` | nested `let` | Bindings in order |
 | `42.asTerm` | `Const(Integer(42))` | Lift Scala value to Term |
 | `true.asTerm` | `Const(Bool(True))` | Lift boolean |
 | `AddInteger` | `Builtin(AddInteger)` | Builtin (implicit conversion) |
-| `Term.Case(arg, branches)` | `Case(arg, [...])` | V4 Case dispatch |
+| `caseOf(arg)(b0, b1)` | `Case(arg, [b0, b1])` | Case dispatch |
+| `constr(1, a, b)` | `Constr(1, [a, b])` | Constructor with a tag |
+| `constr0(a, b)` | `Constr(0, [a, b])` | Constructor with tag 0 |
 | `Term.Const(Constant.Unit)` | `Const(Unit)` | Unit constant |
 | `Term.Error()` | `Error` | Abort execution |
 
@@ -152,7 +157,8 @@ val preimageValidator: Term = λ { datum =>
 ```
 
 Key patterns:
-- **Let-binding via lambda**: `(λ { x => body }) $ value` simulates `let x = value in body`
+- **Let-binding via lambda**: `(λ { x => body }) $ value` simulates `let x = value in body`. `let("x", value)(body)` builds the same term
+- **A `String` is not a variable**: under `import TermDSL.given`, `f $ "x"` applies `f` to a string constant. Write `vr"x"`
 - **`Term.Case` on Bool**: branches are `scala.List(falseBranch, trueBranch)` (False = constructor 0, True = constructor 1)
 - **`Term.Case` on List**: Cons-only branch means the VM errors on empty list
 - **`!(!SndPair)`**: `SndPair` is polymorphic, needs two `Force` applications

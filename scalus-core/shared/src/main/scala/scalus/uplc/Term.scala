@@ -506,6 +506,37 @@ object Term {
     def lam(name: String, names: String*)(term: Term): Term =
         names.view.prepended(name).foldRight(term)(Term.LamAbs(_, _))
 
+    /** A lambda over a computed list of names. An empty list gives `term` itself.
+      * @example
+      *   {{{lam(Seq("a", "b"))(body) == lam("a", "b")(body)}}}
+      */
+    def lam(names: Seq[String])(term: Term): Term = names.foldRight(term)(Term.LamAbs(_, _))
+
+    /** Binds `value` to `name` in `body`: `[(lam name body) value]`. Refer to it with `vr(name)`.
+      * @example
+      *   {{{let("x", 1.asTerm)(AddInteger $ vr"x" $ vr"x")}}}
+      */
+    def let(name: String, value: Term)(body: Term): Term = Term.LamAbs(name, body) $ value
+
+    /** Nested [[let]]s, in order: a value sees the names before it.
+      * @example
+      *   {{{lets("x" -> 1.asTerm, "y" -> vr"x")(body) == let("x", 1.asTerm)(let("y", vr"x")(body))}}}
+      */
+    def lets(bindings: (String, Term)*)(body: Term): Term =
+        bindings.foldRight(body) { case ((name, value), rest) => let(name, value)(rest) }
+
+    /** `(case scrutinee branch0 branch1 ...)`. On a `bool` the branches are `(False, True)`. */
+    def caseOf(scrutinee: Term)(branches: Term*): Term = Term.Case(scrutinee, branches.toList)
+
+    /** `(constr tag arg0 arg1 ...)`. The tag must not be negative. */
+    def constr(tag: Int, args: Term*): Term = {
+        require(tag >= 0, s"constr tag must not be negative: $tag")
+        Term.Constr(Word64(tag.toLong), args.toList)
+    }
+
+    /** `(constr 0 arg0 arg1 ...)`: a product, or the arguments of a `case` call. */
+    def constr0(args: Term*): Term = Term.Constr(Word64.Zero, args.toList)
+
     /** Converts a lambda value of type [[Term]] => [[Term]] into a UPLC [[LamAbs]] term expression.
       *
       * A lambda argument `x` becomes a `Term.Var(NamedDeBruijn("x"))`` variable in the UPLC term.

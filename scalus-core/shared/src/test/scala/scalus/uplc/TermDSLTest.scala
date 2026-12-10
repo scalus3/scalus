@@ -3,6 +3,7 @@ package scalus.uplc
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 import scalus.*
+import scalus.cardano.ledger.Word64
 import scalus.uplc.builtin.ByteString
 import scalus.uplc.Constant.asConstant
 import scalus.uplc.Term.*
@@ -84,6 +85,32 @@ class TermDSLTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitra
         val j = 7
         assert(vr"o$j" == vr("o7"))
         assert(vr"foo${j}bar${j + 1}" == vr("foo7bar8"))
+    }
+
+    test("lam over a sequence of names") {
+        val body = vr"a" $ vr"b"
+        assert(lam(Seq("a", "b"))(body) == lam("a", "b")(body))
+        assert(lam(Seq.empty)(body) == body)
+    }
+
+    test("let binds a value to a name") {
+        assert(let("x", 1.asTerm)(vr"x") == (lam("x")(vr"x") $ 1.asTerm))
+    }
+
+    test("lets binds in order, so a later value sees an earlier name") {
+        val nested = let("x", 1.asTerm)(let("y", vr"x")(vr"y"))
+        assert(lets("x" -> 1.asTerm, "y" -> vr"x")(vr"y") == nested)
+        assert(lets()(vr"y") == vr"y")
+    }
+
+    test("caseOf and constr") {
+        val (a, b) = (vr"a", vr"b")
+        assert(caseOf(a)(b, a) == Term.Case(a, List(b, a)))
+        assert(constr(2, a, b) == Term.Constr(Word64(2L), List(a, b)))
+        assert(constr(1) == Term.Constr(Word64(1L), Nil))
+        assert(constr0(a, b) == Term.Constr(Word64.Zero, List(a, b)))
+        assert(constr0() == Term.Constr(Word64.Zero, Nil))
+        assertThrows[IllegalArgumentException](constr(-1, a))
     }
 
     test("pretty Apply") {
