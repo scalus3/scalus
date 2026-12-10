@@ -26,7 +26,8 @@ The theorems are proved of every thread, of any length, from the hypotheses: the
 kernel and on them. That each hypothesis is the statement Scalus proved, read as a proposition of
 Lean, is step 4 of the design, and is not built yet. #3 as Scalus proved it is
 `LinearVesting.Generated.vesting_spend_unvested_stays_locked.statement`, of the validator's
-programs and runs of any number of steps, and its axiom `proved`.
+programs and runs of any number of steps, and its theorem `proved`, from Blaster's verdict on the
+check of its programs with calls as unknowns and the tie of the programs to that form.
 -/
 
 namespace LinearVesting.Proofs.Thread

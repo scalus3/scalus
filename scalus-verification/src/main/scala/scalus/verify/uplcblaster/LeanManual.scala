@@ -729,8 +729,8 @@ object LeanManual {
     /** The statement whose module is `<id>` that `axiom` is a result of, and the name of the result
       * under that module: `<id>` and `proved` of `<packageName>.Generated.<id>.proved`. The verdict
       * on the check of a statement proved with calls as unknowns, and its tie, are part of that
-      * statement's proof: `Checked.proved` and `tie` under its module. A statement's module name has
-      * no `.`, so no other name is read as one. Where a proof cites `axiom`, it is to be the
+      * statement's proof: `Checked.proved` and `tie` under its module. A statement's module name
+      * has no `.`, so no other name is read as one. Where a proof cites `axiom`, it is to be the
       * module's ([[declares]]).
       */
     private[uplcblaster] def citedName(
@@ -792,17 +792,27 @@ object LeanManual {
     /** The hash of the module of each statement, of the modules `ids` in `workspace`'s `Generated`:
       * what a proof that cites them was checked with. Nothing of a module that is not there.
       */
-    private def citedModules(workspace: Path, ids: List[String]): List[(String, String)] =
+    private def citedModules(workspace: Path, ids: List[String]): List[(String, String)] = {
+        val proofs = s"${LeanWorkspace.packageName(workspace)}.${LeanWorkspace.ProofsDirectory}."
         ids.flatMap { id =>
             val file = LeanWorkspace.generated(workspace, id)._2
             Option.when(Files.isRegularFile(file)) {
-                // Of a statement proved with calls as unknowns, its check is cited with it.
+                // Of a statement proved with calls as unknowns, its check is cited with it, and the
+                // proofs by hand its module imports, of the theorems it cites: a proof that cites
+                // the statement rests on what they rest on.
                 val texts = statementModules(workspace, id).map((_, file) =>
                     Files.readString(file, StandardCharsets.UTF_8)
                 )
-                id -> Fingerprint.hash(texts.mkString("\n"))
+                val byHand = texts
+                    .flatMap(importsOf(_, proofs))
+                    .flatMap(proofSources(workspace, _))
+                    .distinct
+                    .sortBy(_.toString)
+                    .map(Files.readString(_, StandardCharsets.UTF_8))
+                id -> Fingerprint.hash((texts ++ byHand).mkString("\n"))
             }
         }
+    }
 
     /** The modules of the statement whose module is `id`, as a proof that cites it rests on them:
       * the statement's, and the module of its check where it was proved with calls as unknowns.
@@ -834,25 +844,36 @@ object LeanManual {
       */
     def proofSources(workspace: Path, module: String): List[Path] = {
         val proofs = s"${LeanWorkspace.packageName(workspace)}.${LeanWorkspace.ProofsDirectory}."
-        val imported = """(?m)^\s*import\s+([\w.«»']+)""".r
-        def file(name: String): Path = workspace.resolve(name.replace('.', '/') + ".lean")
+        imported(workspace, module, proofs).toList.map(moduleFile(workspace, _))
+    }
+
+    /** `module` of `workspace`, and the modules whose names begin with `prefix` that it imports,
+      * and they import, as their `import` lines say: those whose files the workspace has.
+      */
+    def imported(workspace: Path, module: String, prefix: String): Set[String] = {
         @annotation.tailrec
         def walk(pending: List[String], seen: Set[String]): Set[String] =
             pending match {
-                case Nil                                              => seen
-                case next :: rest if seen(next)                       => walk(rest, seen)
-                case next :: rest if !Files.isRegularFile(file(next)) => walk(rest, seen)
+                case Nil                        => seen
+                case next :: rest if seen(next) => walk(rest, seen)
+                case next :: rest if !Files.isRegularFile(moduleFile(workspace, next)) =>
+                    walk(rest, seen)
                 case next :: rest =>
-                    val text = Files.readString(file(next), StandardCharsets.UTF_8)
-                    val more = imported
-                        .findAllMatchIn(text)
-                        .map(_.group(1))
-                        .filter(_.startsWith(proofs))
-                        .toList
-                    walk(more ::: rest, seen + next)
+                    val text = Files.readString(moduleFile(workspace, next), StandardCharsets.UTF_8)
+                    walk(importsOf(text, prefix) ::: rest, seen + next)
             }
-        walk(List(module), Set.empty).toList.map(file)
+        walk(List(module), Set.empty)
     }
+
+    /** The file of the module `name` of `workspace`. */
+    private def moduleFile(workspace: Path, name: String): Path =
+        workspace.resolve(name.replace('.', '/') + ".lean")
+
+    /** The modules whose names begin with `prefix` that `text`, a module's, imports. */
+    private def importsOf(text: String, prefix: String): List[String] =
+        importLine.findAllMatchIn(text).map(_.group(1)).filter(_.startsWith(prefix)).toList
+
+    private val importLine = """(?m)^\s*import\s+([\w.«»']+)""".r
 
     /** The first source of the proof in `module` ([[proofSources]]) that sets `debug.skipKernelTC`,
       * under which Lean's kernel does not check a declaration: none where no source does.

@@ -385,6 +385,34 @@ class LeanManualTest extends AnyFunSuite {
         finally scalus.verify.lean.Directories.remove(root)
     }
 
+    test("the modules of a package a module imports are found through every module, also a cycle") {
+        // The module of a statement proved with calls as unknowns imports the proofs by hand it
+        // cites: one of them that imports the statement's module would close a cycle, which the
+        // export refuses, and which Lean would.
+        val root = Files.createTempDirectory("scalus-lean-manual")
+        try
+            val workspace = root.resolve("Vault")
+            def module(name: String, text: String): Unit = {
+                val file = workspace.resolve(name.replace('.', '/') + ".lean")
+                Files.createDirectories(file.getParent)
+                Files.writeString(file, text)
+            }
+            module("Vault.Proofs.A", "import Mathlib\nimport Vault.Generated.s\n")
+            module("Vault.Generated.s", "import Vault.Proofs.B\n")
+            module("Vault.Proofs.B", "import Vault.Proofs.A\nimport Vault.Proofs.Missing\n")
+            assert(
+              LeanManual.imported(workspace, "Vault.Proofs.A", "Vault.") ==
+                  Set("Vault.Proofs.A", "Vault.Generated.s", "Vault.Proofs.B")
+            )
+            // The sources of a proof are of `Proofs` only.
+            assert(
+              LeanManual.imported(workspace, "Vault.Proofs.A", "Vault.Proofs.") == Set(
+                "Vault.Proofs.A"
+              )
+            )
+        finally scalus.verify.lean.Directories.remove(root)
+    }
+
     test("a module is held to the code by its text and by its programs") {
         val clamp = FunctionDef(Math.clamp)
         val inRange = forAll[BigInt, BigInt, BigInt]((x, lo, hi) =>

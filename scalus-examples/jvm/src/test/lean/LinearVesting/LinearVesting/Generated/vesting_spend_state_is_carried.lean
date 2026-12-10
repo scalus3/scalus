@@ -84,12 +84,12 @@ def statement : Prop :=
     (docs/design/verification-details/call-rule.md, step 1): an axiom, which
     `#print axioms` names. -/
 axiom tie :
-    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.statement →
-    LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds.statement →
-    LinearVesting.Generated.value_eq_stated_contract_holds.statement →
-    LinearVesting.Generated.value_lovelace_stated_contract_holds.statement →
-    LinearVesting.Generated.value_minus_stated_contract_holds.statement →
-    LinearVesting.Generated.vesting_schedule_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.vesting_spend_state_is_carried.Checked.statement →
+    _root_.LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.value_eq_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.value_lovelace_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.value_minus_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.vesting_schedule_stated_contract_holds.statement →
     statement
 
 /-- That `statement` holds, as Scalus proved it: by the tactic `blaster-uplc` with calls
@@ -98,11 +98,11 @@ axiom tie :
     rests on: the tie, Blaster's verdicts, and the axioms of the theorems cited. -/
 theorem proved : statement :=
   tie
-    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.proved
-    LinearVesting.Proofs.FindInput.find_input_contract
-    LinearVesting.Generated.value_eq_stated_contract_holds.proved
-    LinearVesting.Generated.value_lovelace_stated_contract_holds.proved
-    LinearVesting.Proofs.ValueMinus.minus_contract
-    LinearVesting.Generated.vesting_schedule_stated_contract_holds.proved
+    _root_.LinearVesting.Generated.vesting_spend_state_is_carried.Checked.proved
+    _root_.LinearVesting.Proofs.FindInput.find_input_contract
+    _root_.LinearVesting.Generated.value_eq_stated_contract_holds.proved
+    _root_.LinearVesting.Generated.value_lovelace_stated_contract_holds.proved
+    _root_.LinearVesting.Proofs.ValueMinus.minus_contract
+    _root_.LinearVesting.Generated.vesting_schedule_stated_contract_holds.proved
 
 end LinearVesting.Generated.vesting_spend_state_is_carried

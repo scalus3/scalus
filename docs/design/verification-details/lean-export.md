@@ -102,19 +102,22 @@ def statement : Prop :=
     (¬ (ScalusProofs.Runs.succeeds …_leaf0.script (arguments0 x0)))))
 
 axiom tie :
-    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.statement →
-    LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds.statement →
-    LinearVesting.Generated.value_eq_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.vesting_spend_state_is_carried.Checked.statement →
+    _root_.LinearVesting.Generated.tx_info_find_input_or_fail_stated_contract_holds.statement →
+    _root_.LinearVesting.Generated.value_eq_stated_contract_holds.statement →
     …
     statement
 
 theorem proved : statement :=
   tie
-    LinearVesting.Generated.vesting_spend_state_is_carried.Checked.proved
-    LinearVesting.Proofs.FindInput.find_input_contract
-    LinearVesting.Generated.value_eq_stated_contract_holds.proved
+    _root_.LinearVesting.Generated.vesting_spend_state_is_carried.Checked.proved
+    _root_.LinearVesting.Proofs.FindInput.find_input_contract
+    _root_.LinearVesting.Generated.value_eq_stated_contract_holds.proved
     …
 ```
+
+Each name is written from the root (`_root_.`), as `lean-manual` checked it at the top level: in
+the module's namespace, a theorem by hand of a short name, as `proved`, would be the module's own.
 
 The check is the module `<Package>.Generated.<name>.Checked`, in the directory of the statement's
 programs, with its own programs under it (`UplcBlaster.checkModule`). It states the goal Blaster
@@ -166,7 +169,10 @@ module has its own, `<Package>.Generated.<name>.tie`, of the goal of its own che
 citations, so `#print axioms` says of each proof which tie it rests on. A statement proved
 without contracts cites no theorem: its tie is of its check alone. A statement's module imports
 the proofs by hand it cites, so a proof by hand that does not build stops the build of the
-statement's module as well.
+statement's module as well. A proof by hand that it cites cannot import the statement's module, as
+a module of `Proofs` that also proves something of the statement would: Lean refuses a cycle of
+imports, and the export fails, and says so. Such a module is split in two, one of the contract and
+one that imports the statement.
 
 The module of the check is written and held to the code with the statement's (below). No
 statement's module is under another's, as a statement's module name has no `.`, so the check's
@@ -307,7 +313,9 @@ context, as the `isValid` premise maps the context.
   makes the results of the proofs that import it stale, and no others. The hash is of the result's
   statement, not of the environment, which a file keeps one of for the tactic: so a suite keeps
   the results of several proofs by hand, as vesting's of `Value.minus` and `findInputOrFail`. It
-  keeps the hash of the module of each statement it cites, and stands no longer where one changed.
+  keeps the hash of the module of each statement it cites, and stands no longer where one changed:
+  of a statement proved with calls as unknowns, its module, the module of its check, and the
+  sources of the proofs by hand its module imports, whose axioms are the citing proof's too.
 - **The statement's module, and its programs, are held to the code**, by the tactic, and by the
   suite before a result kept of it is taken, as the module of a statement proved is: the whole
   text, which has the formula, the budget, the programs' hashes and, of a proved statement, its
@@ -319,7 +327,11 @@ context, as the `isValid` premise maps the context.
   branch of the first deposit, which its proof passes over, run for as many steps as the budget
   has: at 800 steps it took about ten minutes here and more than thirty on CI's runner, so its
   budget is the 473 steps its claim needs on a pool with liquidity (`measureRun`), and a little
-  more. The Lean-Proofs workflow builds `AmmProofs` before the tests, and keeps the build.
+  more. The Lean-Proofs workflow builds `AmmProofs` before the tests, and keeps the build. A proof
+  that cites a statement proved with calls as unknowns has Lake build the module of its check as
+  well, whose programs are run symbolically at the check's budget, and the proofs by hand it cites:
+  vesting's `state_is_carried` check takes about six minutes, of the thirty a check of a proof by
+  hand has by default.
 
 Two costs of the modules, measured on the vesting workspace (2026-11-10):
 
