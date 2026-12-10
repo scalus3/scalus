@@ -38,14 +38,17 @@ import scala.jdk.CollectionConverters.*
   *   - `<Package>.Generated.<other>.proved`: it cites what Scalus proved of another statement,
   *     which is then one of the proof's lemmas, and is to be among the verifier's theorems. The
   *     module of that statement is to state the axiom, and a second check has Lean take each such
-  *     axiom as that module's, so a proof cannot declare one of its own under the name.
+  *     axiom as that module's, so a proof cannot declare one of its own under the name;
+  *   - `<Package>.Generated.<other>.Checked.proved`: Blaster's verdict on the check of a statement
+  *     proved with calls as unknowns, part of that statement's proof, so it cites the statement
+  *     `<other>`. The second check takes it as the axiom of the module of the check.
   *
-  * A proof that uses `sorry`, cites the result of its own statement, or rests on another axiom is
-  * none, and so is one that rests on Blaster's `blasterProven`: that axiom proves any proposition
-  * where it is used without the tactic, and its uses do not tell one from the other. What Blaster
-  * proves, a proof by hand cites by a statement Scalus checked. Nor is a proof whose sources set
-  * `debug.skipKernelTC`, which adds declarations Lean's kernel does not check, and which
-  * `#print axioms` does not see. Its sources are its module and the modules under
+  * A proof that uses `sorry`, cites the result or the check of its own statement, or rests on
+  * another axiom is none, and so is one that rests on Blaster's `blasterProven`: that axiom proves
+  * any proposition where it is used without the tactic, and its uses do not tell one from the
+  * other. What Blaster proves, a proof by hand cites by a statement Scalus checked. Nor is a proof
+  * whose sources set `debug.skipKernelTC`, which adds declarations Lean's kernel does not check,
+  * and which `#print axioms` does not see. Its sources are its module and the modules under
   * `<Package>/Proofs` it imports; that the kernel checked every declaration of them is not replayed
   * (as `lean4checker` would).
   *
@@ -259,7 +262,9 @@ final class LeanManual private (
     ): Option[ExecutionResult] =
         if cited.isEmpty then None
         else {
-            val modules = cited.map(id => LeanWorkspace.generated(workspace, id))
+            // The module of a check is imported too: a proof that declared its own axiom of the
+            // check's name would declare it twice.
+            val modules = cited.flatMap(id => LeanManual.statementModules(workspace, id))
             modules
                 .find((_, file) =>
                     !Files.isRegularFile(file) ||
@@ -678,10 +683,18 @@ object LeanManual {
         ofAnyRun: Boolean
     ): Either[String, (ProofKind, List[String])] = {
         val proved = s"$packageName.${LeanWorkspace.GeneratedDirectory}."
+        val ofCheck = s".${UplcBlaster.checkModuleName}.proved"
+        // The verdict on the check of a statement proved with calls as unknowns is part of that
+        // statement's proof: a proof that cites it cites the statement. A statement's module name
+        // has no `.`, so no other name is read as one.
         def cited(axiom: String): Option[String] =
-            Option.when(axiom.startsWith(proved) && axiom.endsWith(".proved"))(
-              axiom.stripPrefix(proved).stripSuffix(".proved")
-            )
+            Option
+                .when(axiom.startsWith(proved))(axiom.stripPrefix(proved))
+                .flatMap(name =>
+                    if name.endsWith(ofCheck) then Some(name.stripSuffix(ofCheck))
+                    else Option.when(name.endsWith(".proved"))(name.stripSuffix(".proved"))
+                )
+                .filterNot(_.contains('.'))
         val unknown = axioms.filterNot(axiom =>
             leanAxioms(axiom) || nativeAxioms(axiom) || axiom == blasterAxiom ||
                 cited(axiom).isDefined
@@ -700,12 +713,14 @@ object LeanManual {
             )
         else if axioms.contains(s"$statementModule.proved") then
             Left(s"$theorem cites the result of its own statement, $statementModule.proved")
+        else if axioms.contains(s"$statementModule$ofCheck") then
+            Left(s"$theorem cites the check of its own statement, $statementModule$ofCheck")
         else
             val kind =
                 if axioms.exists(nativeAxioms) then ProofKind.LeanNative
                 else if ofAnyRun then ProofKind.LeanKernel
                 else ProofKind.LeanKernelOfOptimizedRuns
-            Right(kind -> axioms.flatMap(cited))
+            Right(kind -> axioms.flatMap(cited).distinct)
     }
 
     /** The verifier's theorems of the statements whose modules are `ids`, or why one is not among
@@ -730,10 +745,24 @@ object LeanManual {
     private def citedModules(workspace: Path, ids: List[String]): List[(String, String)] =
         ids.flatMap { id =>
             val file = LeanWorkspace.generated(workspace, id)._2
-            Option.when(Files.isRegularFile(file))(
-              id -> Fingerprint.hash(Files.readString(file, StandardCharsets.UTF_8))
-            )
+            Option.when(Files.isRegularFile(file)) {
+                // Of a statement proved with calls as unknowns, its check is cited with it.
+                val texts = statementModules(workspace, id).map((_, file) =>
+                    Files.readString(file, StandardCharsets.UTF_8)
+                )
+                id -> Fingerprint.hash(texts.mkString("\n"))
+            }
         }
+
+    /** The modules of the statement whose module is `id`, as a proof that cites it rests on them:
+      * the statement's, and the module of its check where it was proved with calls as unknowns.
+      */
+    private def statementModules(workspace: Path, id: String): List[(String, Path)] = {
+        val statement = LeanWorkspace.generated(workspace, id)
+        val (check, file, _) =
+            LeanWorkspace.generatedUnder(workspace, id, UplcBlaster.checkModuleName)
+        statement :: Option.when(Files.isRegularFile(file))(check -> file).toList
+    }
 
     /** The modules a kept proof cites, with their hashes, as its note has them, `a=1, b=2`. */
     private def citedOf(note: Option[String]): Either[String, List[(String, String)]] =

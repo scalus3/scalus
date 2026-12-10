@@ -85,6 +85,29 @@ class LeanManualTest extends AnyFunSuite {
             _.contains("Other.Generated.clamp_returns.proved")
           )
         )
+        // Blaster's verdict on the check of a statement proved with calls as unknowns is part of
+        // that statement's proof: it cites the statement, once, with its result or without it.
+        assert(
+          judged((lean :+ "Vault.Generated.clamp_returns.Checked.proved")*) ==
+              Right(ProofKind.LeanKernelOfOptimizedRuns -> List("clamp_returns"))
+        )
+        assert(
+          judged(
+            (lean ++ List(
+              "Vault.Generated.clamp_returns.proved",
+              "Vault.Generated.clamp_returns.Checked.proved"
+            ))*
+          ) == Right(ProofKind.LeanKernelOfOptimizedRuns -> List("clamp_returns"))
+        )
+        assert(
+          judged((lean :+ s"$statementModule.Checked.proved")*).left
+              .exists(_.contains("the check of its own statement"))
+        )
+        // A name with more parts is no statement's: a statement's module name has no `.`.
+        assert(
+          judged((lean :+ "Vault.Generated.clamp_returns.Other.proved")*).left
+              .exists(_.contains("Vault.Generated.clamp_returns.Other.proved"))
+        )
     }
 
     test("the check of a proof by hand imports it, states its type, and prints its axioms") {

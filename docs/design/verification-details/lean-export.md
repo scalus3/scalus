@@ -145,8 +145,10 @@ is known as its statement's.
 
 A proof by hand cites it as any other: vesting's first and third guarantees are
 `LinearVesting.Generated.vesting_spend_beneficiary_signed` and
-`vesting_spend_unvested_stays_locked`. The Universal Annotation Language has no form of such a
-proof, and `ualExport` passes it over.
+`vesting_spend_unvested_stays_locked`. A proof that cites the check's axiom,
+`<…>.Checked.proved`, cites the statement as well: `lean-manual` takes the check as part of the
+statement's proof, and has Lean take the axiom as the check module's. The Universal Annotation
+Language has no form of such a proof, and `ualExport` passes it over.
 
 `LeanProofs.writeStatement(statement, result)` writes a statement that `result` proved into the
 workspace of the proofs, as `<Package>.Generated.<name>`: the statement's name, with `_` for every
@@ -155,15 +157,21 @@ well as one that was proved now. It is lowered by the tactic that proved it, wit
 plan and limit of Lean's work. A file is written where its text differs, so a module of code that
 has not changed is not built again. Two statements whose names are one Lean name, as `a.b` and
 `a_b`, are an error, as is a statement whose module would be that of the types: neither takes the
-other's module. So are two statements of one property id in the export to the language. The modules are committed, as the types are
+other's module. So is a statement whose module name ends in `_Checked`: the names of its programs
+would be those of the check of another statement. So are two statements of one property id in the
+export to the language. The modules are committed, as the types are
 ([Lean types for Scala types](lean-types.md)). A suite does not call it: `leanExport` has every
-named statement that is proved written so ("The sbt tasks").
+named statement that is proved written so ("The sbt tasks"). A statement proved with calls as
+unknowns is not written by it: its module names the module of its check, which only the export
+writes, as it has the tactic that proved it. A module written again with fewer programs than
+before leaves none of the others beside it.
 
 **A module is held to the code.** Where the export is off, every check of a named statement whose
 module the workspace has compares the module with the one the export would write now: its whole
 text, which has the formula, the budget, the SHA-256 of each program and the axiom of the proof,
 and the programs beside it; and, of a proof with calls as unknowns, the module of its check, which
-is to be there. A module that differs, as one of other programs or one written before
+is to be there. A module of a check whose statement is no longer proved with calls as unknowns is
+not the code's either, and the export deletes it. A module that differs, as one of other programs or one written before
 the axiom was, fails the statement's test where Lean can run, or is required, and says to run
 `leanExport`: a proof by hand of it would be checked by `lake build` against programs that are not
 the code's, or cite an axiom it does not have. Where Lean cannot run, the test is not run, as a
