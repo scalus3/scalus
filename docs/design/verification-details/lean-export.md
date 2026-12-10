@@ -11,7 +11,30 @@ Status: built, in part. The modules and the documents are written, and the Scalu
 two proofs by hand of them; the AMM example has a proof by hand that the `lean-manual` tactic
 checks and keeps ([overview §6.4](../verification-overview.md#64-lean-manual), phase 2a of §9).
 Not built: a script of a blueprint as a property's scope; a consumer of the language that checks
-the documents here.
+the documents here; the axiom of a statement proved with calls as unknowns as a theorem of Lean,
+from the axiom of its check, the theorems its proof cites and the tie (below).
+
+## What is kept of a proof
+
+A proof by `blaster-uplc` leaves no proof term. Blaster gives the check, a Lean goal of the
+statement's programs, to Z3, and the proof is Z3's verdict. Three things are kept of it, in three
+places, and only the module is Lean that a proof can cite:
+
+- **The result**, in the suite's `<Suite>.proofs.json`
+  ([kept results](../../../scalus-verification/README.md#kept-results)): the verdict, and a
+  fingerprint of the check it is the verdict on, the statement's hash, a hash of each program and
+  the Lean environment. It has no Lean: a build without Lean takes the verdict where the
+  fingerprint is the code's. A verdict is kept honest by being asked again, not by being kept: the
+  Lean-Proofs workflow runs the suites with `SCALUS_REQUIRE_LEAN`, which asks Lean of every
+  statement whatever is kept, and fails where a result or a kept file changes.
+- **The module**, under `<Package>/Generated/`, which this note is about: the statement as a Lean
+  proposition, its programs beside it, and the verdict as an axiom. It is committed, and held to
+  the code. Of a proof of the statement as written, the module is the check; of a proof with calls
+  as unknowns, it is not, and the check is a module of its own beside it (below).
+- **The checks Lean ran**, only where a directory is set for them (`SCALUS_LEAN_KEEP_CHECKS`,
+  `LeanProofsSuite.keptChecksDirectory`): each as it was sent to Lean, to be run again by hand
+  ([a check outside the server](lean-server.md#a-check-outside-the-server)). A statement taken
+  from its kept result runs no check, and writes none. They are not committed.
 
 ## A statement as a Lean module
 
@@ -34,7 +57,8 @@ def statement : Prop :=
   is claimed returns `true` within the budget, and one that is assumed neither returns `false` nor
   fails within it. By the polarity rule it implies the statement without the budget
   ([the tactic](uplc-blaster.md)). Where the statement was proved as written, and not in the
-  rejecting form, the module is of the statement as written.
+  rejecting form, the module is of the statement as written. A proof with calls as unknowns is the
+  exception: its module is not its check (below).
 - **The programs are files beside the module**, `<Package>/Generated/<name>/Leaf<n>.flat`, the
   CBOR that `#import_uplc` reads, with each as text, `Leaf<n>.uplc`, to be read. The `.flat` files
   are committed with the module, so a checkout builds without sbt. The texts are not: Lean does not
@@ -42,8 +66,8 @@ def statement : Prop :=
   `<Package>/Generated/.gitignore` leaves them out, and `leanExport` writes them again. The
   module's header has the SHA-256 of each program: Lake does not see what `#import_uplc` reads,
   and the header makes a changed program a changed module, which Lake builds again.
-- **What the proof found is the module's axiom `proved : statement`.** A statement is written
-  where it is proved, and the axiom says so, with the tactic, the budget and the kind of the
+- **What the proof found is the module's axiom `proved : statement`**: the verdict of the check,
+  of which Lean has no proof term. A statement is written where it is proved, and the axiom says so, with the tactic, the budget and the kind of the
   proof in its comment. A proof by hand may use it as a lemma, and then rests on that result:
   `#print axioms` names `<Package>.Generated.<name>.proved` among the axioms of the proof. So a
   proof by hand of one statement can stand on what Blaster proved of another, and says which.
@@ -54,11 +78,13 @@ def statement : Prop :=
   were both named `leaf0` could not be imported by one proof.
 
 **A statement proved with calls as unknowns** ([`CallsAsUnknowns`](multi-transaction.md#calls-as-unknowns-in-the-tactic),
-`ProofKind.BlasterOfUnknowns`) is written as well, in another form. Blaster proved it of other
-programs, the statement's with each walk over a list an unknown, at a budget. Of the statement's
-own programs it does not hold at that budget: they walk lists longer than its runs reach, so an
-axiom of it at the budget would be false. The module states it of the programs as written, of runs
-of any number of steps, with no `#prep_uplc_run`:
+`ProofKind.BlasterOfUnknowns`) is written as two modules, as **its statement's module is not its
+check**. Blaster checked other programs: the statement's, with each call the tactic made an
+unknown read from a variable, and a program for each premise that a spec of a call gives the
+unknown ([the call rule](call-rule.md)), at a budget. Of the statement's own programs that
+proposition does not hold at that budget: they walk lists longer than its runs reach, so an axiom
+of it at the budget would be false. The statement's module states it of the programs as written,
+of runs of any number of steps, with no `#prep_uplc_run`:
 
 ```lean
 import ScalusProofs.Run
@@ -71,12 +97,54 @@ def statement : Prop :=
 axiom proved : statement
 ```
 
-A test is `ScalusProofs.Runs.returns … true` and a `denotes` is `ScalusProofs.Runs.succeeds`, in
-any position: the proposition a check reads at a budget implies this one, so the proof with
-unknowns does too, by the tie of each program to its form with unknowns, which is tested and not
-proved. The axiom's comment says so, and the header says no budget, so a search that finds another
-budget leaves the module as it is. A proof by hand cites it as any other: vesting's first and third
-guarantees are `LinearVesting.Generated.vesting_spend_beneficiary_signed` and
+The check is the module `<Package>.Generated.<name>.Checked`, in the directory of the statement's
+programs, with its own programs under it (`UplcBlaster.checkModule`). It states the goal Blaster
+closed at the budget of the proof, as the module of a proof of a statement as written does, and its
+axiom `proved` is Blaster's verdict on that goal:
+
+```lean
+/-!
+The check of the statement `vesting.spend.state_is_carried`, at 2400 steps of the machine.
+The goal Blaster closed, of the statement's programs with calls as unknowns.
+The statement of its programs as written is `LinearVesting.Generated.vesting_spend_state_is_carried`.
+…
+-/
+…
+#import_uplc LinearVesting_Generated_vesting_spend_state_is_carried_Checked_leaf0 PlutusV3 single_cbor_hex
+  "LinearVesting/Generated/vesting_spend_state_is_carried/Checked/Leaf0.flat"
+…
+#prep_uplc_run …_Checked_prepared0 …_Checked_leaf0 arguments0 2400
+…
+def statement : Prop := …
+
+axiom proved : statement
+```
+
+The two modules differ in three ways:
+
+- **The programs.** The check's are those Blaster ran: the statement's program, with each call
+  the tactic made an unknown read from a variable (`walk1`, `walk2_case`, `walk2_Some_value`, … in
+  `Leaf<n>.uplc`), and one program for each premise a spec gives an unknown. The statement's
+  `Leaf0.flat` is its program as written, with its walks.
+- **The axiom.** The check's is Blaster's verdict. The statement's is the verifier's conclusion,
+  which stands for three things: the check's axiom; the theorems of the specs the proof cites, each
+  the module of its own statement, or a proof by hand of it; and the tie of each program to its
+  form with unknowns, which is tested and not proved. The verifier puts them together, not Lean:
+  `#print axioms` of a proof that cites the statement's axiom names that axiom, and not the
+  check's or the specs'. The comments of both axioms say so.
+- **The budget.** The check's is that of the proof. The statement's module has none: a test is
+  `ScalusProofs.Runs.returns … true` and a `denotes` is `ScalusProofs.Runs.succeeds`, in any
+  position, and the proposition a check reads at a budget implies this one, so the proof with
+  unknowns does too, by the tie. Its header says no budget, so a search that finds another budget
+  leaves it as it is; the check's module is written again.
+
+The module of the check is written and held to the code with the statement's (below). No
+statement's module is under another's, as a statement's module name has no `.`, so the check's
+needs no claim of its own. Its header does not say "The statement `…`, at", which is how a module
+is known as its statement's.
+
+A proof by hand cites it as any other: vesting's first and third guarantees are
+`LinearVesting.Generated.vesting_spend_beneficiary_signed` and
 `vesting_spend_unvested_stays_locked`. The Universal Annotation Language has no form of such a
 proof, and `ualExport` passes it over.
 
@@ -94,7 +162,8 @@ named statement that is proved written so ("The sbt tasks").
 **A module is held to the code.** Where the export is off, every check of a named statement whose
 module the workspace has compares the module with the one the export would write now: its whole
 text, which has the formula, the budget, the SHA-256 of each program and the axiom of the proof,
-and the programs beside it. A module that differs, as one of other programs or one written before
+and the programs beside it; and, of a proof with calls as unknowns, the module of its check, which
+is to be there. A module that differs, as one of other programs or one written before
 the axiom was, fails the statement's test where Lean can run, or is required, and says to run
 `leanExport`: a proof by hand of it would be checked by `lake build` against programs that are not
 the code's, or cite an axiom it does not have. Where Lean cannot run, the test is not run, as a

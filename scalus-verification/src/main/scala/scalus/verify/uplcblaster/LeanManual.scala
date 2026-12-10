@@ -127,7 +127,8 @@ final class LeanManual private (
             None,
             lowering.maxHeartbeats,
             moduleName,
-            directory
+            directory,
+            None
           )
         )
     }

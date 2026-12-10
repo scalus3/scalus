@@ -5571,7 +5571,8 @@ object UplcBlaster {
       * statement's with each walk over a list an unknown, at `budget`. Of the statement's own
       * programs it does not hold at that budget: they walk lists longer than its runs reach. So the
       * module states `goal` of runs of any number of steps ([[anyRunBody]]), with no
-      * `#prep_uplc_run`, and its header says no budget.
+      * `#prep_uplc_run`, and its header says no budget. What Blaster checked is the module of the
+      * check ([[checkModule]]), `<module>.Checked`, which the axiom's comment names.
       */
     def statementModule(
         goal: Lowered,
@@ -5587,7 +5588,41 @@ object UplcBlaster {
           kind,
           maxHeartbeats,
           module,
-          directory
+          directory,
+          None
+        )
+
+    /** The last part of the name of the module of a check, under the statement's module:
+      * `<module>.Checked` ([[checkModule]]).
+      */
+    val checkModuleName: String = "Checked"
+
+    /** The Lean module `module` of the check that a proof with calls as unknowns
+      * ([[ProofKind.BlasterOfUnknowns]]) of the statement `statement`, whose module is
+      * `statementModule`, closed: `goal`, the statement's programs with the calls as unknowns and a
+      * program for each premise, as the check gave it Blaster at `budget` steps
+      * ([[statementModule]] of a proof at a budget), over those programs, which the module reads
+      * from `directory`. Its axiom `proved : statement` is Blaster's verdict on that goal. The
+      * statement of the programs as written follows from it by the theorems the proof cites and the
+      * tie of each program to its form with unknowns, which is tested, not proved: the statement's
+      * module states it, and its axiom stands for all three.
+      */
+    def checkModule(
+        goal: Lowered,
+        budget: Int,
+        maxHeartbeats: Int,
+        module: String,
+        directory: String,
+        statementModule: String
+    ): StatementModule =
+        written(
+          goal,
+          Some(budget),
+          Some(ProofKind.Blaster),
+          maxHeartbeats,
+          module,
+          directory,
+          Some(statementModule)
         )
 
     /** The Lean module `module` that states `goal` of runs of any number of steps, for a proof by
@@ -5603,10 +5638,10 @@ object UplcBlaster {
         maxHeartbeats: Int,
         module: String,
         directory: String
-    ): StatementModule = written(goal, None, None, maxHeartbeats, module, directory)
+    ): StatementModule = written(goal, None, None, maxHeartbeats, module, directory, None)
 
     /** [[statementModule]] at `budget` steps, or of runs of any number of steps where there is
-      * none.
+      * none; or, where `checkOf` names the module of the statement, [[checkModule]].
       */
     private[uplcblaster] def written(
         goal: Lowered,
@@ -5614,24 +5649,36 @@ object UplcBlaster {
         kind: Option[ProofKind],
         maxHeartbeats: Int,
         module: String,
-        directory: String
+        directory: String,
+        checkOf: Option[String]
     ): StatementModule = {
         val paths = goal.leaves.indices.map(index => s"$directory/Leaf$index.flat").toVector
         val hashes = goal.programHashes.zipWithIndex.map((hash, index) => s"  leaf$index $hash")
-        val named = if goal.name.isEmpty then "A statement" else s"The statement `${goal.name}`"
+        // The module of a check does not say "The statement `…`, at": that is how a statement's own
+        // module is known ([[statementModuleName]]).
+        val named = (goal.name.isEmpty, checkOf.isDefined) match
+            case (true, false)  => "A statement"
+            case (false, false) => s"The statement `${goal.name}`"
+            case (true, true)   => "The check of a statement"
+            case (false, true)  => s"The check of the statement `${goal.name}`"
         val ofUnknowns = kind.contains(ProofKind.BlasterOfUnknowns)
         val steps = budget.fold("any number of")(_.toString)
+        val writer = if checkOf.isDefined then "checkModule" else "statementModule"
         val header =
             s"""
                |/-!
-               |$named, at $steps steps of the machine.${
-                  if kind.isEmpty then
-                      "\nNo proof of Scalus found it: it is written to be proved by hand."
-                  else if ofUnknowns then
-                      "\nScalus proved it with the walks of its programs as unknowns."
-                  else ""
+               |$named, at $steps steps of the machine.${checkOf match
+                  case Some(statementModule) =>
+                      "\nThe goal Blaster closed, of the statement's programs with calls as " +
+                          s"unknowns.\nThe statement of its programs as written is `$statementModule`."
+                  case None =>
+                      if kind.isEmpty then
+                          "\nNo proof of Scalus found it: it is written to be proved by hand."
+                      else if ofUnknowns then
+                          "\nScalus proved it with the walks of its programs as unknowns."
+                      else ""
               }
-               |Generated by Scalus (`scalus.verify.uplcblaster.UplcBlaster.statementModule`): do not
+               |Generated by Scalus (`scalus.verify.uplcblaster.UplcBlaster.$writer`): do not
                |edit, generate it again.
                |
                |The programs of its tests, by the SHA-256 of their CBOR:
@@ -5639,6 +5686,17 @@ object UplcBlaster {
                |-/
                |""".stripMargin
         val proved = kind.fold("") {
+            case _ if checkOf.isDefined =>
+                s"""
+                   |
+                   |/-- That `statement` holds, as Blaster found it: the check, at $steps steps, of the
+                   |    statement's programs with calls as unknowns, which Blaster closed through Z3. An
+                   |    axiom, and no proof that Lean checks: a theorem that uses it rests on that result,
+                   |    and `#print axioms` names it. The statement of the programs as written rests on it,
+                   |    on the theorems its proof cites, and on the tie of each program to its form with
+                   |    unknowns, which is tested, not proved: `${checkOf.mkString}.proved` stands for
+                   |    all three. -/
+                   |axiom proved : statement""".stripMargin
             case ProofKind.BlasterOfUnknowns =>
                 s"""
                    |
@@ -5646,11 +5704,14 @@ object UplcBlaster {
                    |    as unknowns, a proof of the kind `BlasterOfUnknowns`. Blaster proved the statement
                    |    of the programs with each walk over a list an unknown, for every value of the
                    |    unknowns that the contracts of their functions allow, within a budget of steps,
-                   |    which implies it of any number of steps. Each such contract is a theorem of Scalus
-                   |    of its own, which the result cites and rests on. That each program does what its
-                   |    form with unknowns does, with each unknown the value its walk returns, is tested,
-                   |    not proved. An axiom, and no proof that Lean checks: a theorem that uses it rests on
-                   |    that result, and `#print axioms` names it, but not the contracts it rests on. -/
+                   |    which implies it of any number of steps. That check is the module
+                   |    `$module.$checkModuleName`,
+                   |    whose axiom `proved` is Blaster's verdict on it. Each such contract is a theorem
+                   |    of Scalus of its own, which the result cites and rests on. That each program does
+                   |    what its form with unknowns does, with each unknown the value its walk returns, is
+                   |    tested, not proved. An axiom, and no proof that Lean checks: a theorem that uses it
+                   |    rests on that result, and `#print axioms` names it, but not the check or the
+                   |    contracts it rests on. -/
                    |axiom proved : statement""".stripMargin
             case kind =>
                 s"""

@@ -474,6 +474,78 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             case other => fail(s"Lean did not check the statement: $other")
     }
 
+    test("the check of a proof with calls as unknowns is a module of its own, at its budget") {
+        // The statement's module is of the programs as written; what Blaster closed is the goal of
+        // the programs with unknowns, which its own module states at the budget of the check, so
+        // that it can be read, and built, as the module of any check.
+        val prepared = unknowns
+            .prepare(Goal(longerThanNothingStatement, verifier.functions, Nil))
+            .fold(report => fail(report.toString), identity)
+        val asWritten =
+            UplcBlaster.lower(longerThanNothing, FunctionTable.empty).fold(fail(_), identity)
+        val statementModule = "Scalus.CallsAsUnknownsTest.longer_than_nothing"
+        val module = s"$statementModule.${UplcBlaster.checkModuleName}"
+        val directory = Files.createTempDirectory("scalus-unknowns-check")
+        val written = UplcBlaster.checkModule(
+          prepared.lowered,
+          120,
+          400000,
+          module,
+          directory.toString,
+          statementModule
+        )
+        written.programs.foreach((path, program) =>
+            Files.writeString(Path.of(path), UplcBlaster.programHex(program))
+        )
+        assert(written.programs.map(_._2) == prepared.lowered.leaves, "the programs of the check")
+        assert(prepared.lowered.leaves != asWritten.leaves, "not the programs as written")
+        assert(
+          written.text.contains(
+            "The check of the statement `calls_as_unknowns.longer_than_nothing`, at 120 steps"
+          ),
+          written.text
+        )
+        assert(written.text.contains(s"is `$statementModule`."), written.text)
+        // Not the module of the statement itself, which a module is claimed by.
+        assert(UplcBlaster.statementModuleName(written.text).isEmpty, written.text)
+        assert(
+          UplcBlaster.statementModuleOf(written.text) ==
+              Some(120 -> prepared.lowered.programHashes)
+        )
+        assert(written.text.contains("#prep_uplc_run"), written.text)
+        assert(written.text.contains("\naxiom proved : statement\n"), written.text)
+        assert(written.text.contains(s"`$statementModule.proved` stands for"), written.text)
+        // The statement's module names the module of its check.
+        val ofStatement = UplcBlaster.statementModule(
+          asWritten,
+          120,
+          Some(ProofKind.BlasterOfUnknowns),
+          400000,
+          statementModule,
+          directory.toString
+        )
+        assert(
+          ofStatement.text.contains(s"That check is the module\n    `$module`,"),
+          ofStatement.text
+        )
+
+        requireLean()
+        val cited = s"theorem longer_than_nothing_checked : $module.statement := $module.proved\n" +
+            "#print axioms longer_than_nothing_checked\n"
+        leanServer.check(written.text + "\n" + cited, Some(5.minutes)) match
+            case Result.Finished(messages) =>
+                val errors = messages.filter(_.severity == Severity.Error)
+                assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+                assert(
+                  messages.exists(m =>
+                      m.text.contains("longer_than_nothing_checked' depends on axioms") &&
+                          m.text.contains(s"$module.proved")
+                  ),
+                  messages.map((m: Message) => s"${m.line}: ${m.text}")
+                )
+            case other => fail(s"Lean did not check the module of the check: $other")
+    }
+
     private val countIsNotNegativeStatement =
         verifier.statement("calls_as_unknowns.count_not_negative", countIsNotNegative)
 

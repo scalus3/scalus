@@ -102,6 +102,37 @@ final class CallsAsUnknowns(
     override def run(prepared: Prepared, earlier: Option[Kept]): ExecutionResult =
         CallsAsUnknowns.finished(prepared, prepared.tactic.run(prepared.lowered, earlier))
 
+    /** The Lean module `module` of the check that `artifact` closed of `goal`, whose statement's
+      * module is `statementModule` ([[UplcBlaster.checkModule]]): the statement with unknowns as
+      * this tactic prepares it, as written where that decided, at the artifact's budget, over its
+      * programs, which the module reads from `directory`. It runs no Lean: the goal is the one the
+      * check of the proof was given, and a kept result has what is needed. The reason where the
+      * goal is not in the tactic's language.
+      */
+    def checkModule(
+        goal: Goal,
+        artifact: UplcBlaster.Artifact,
+        module: String,
+        directory: String,
+        statementModule: String
+    ): Either[String, UplcBlaster.StatementModule] =
+        prepare(goal).left
+            .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
+            .map { prepared =>
+                val checked =
+                    if artifact.asWritten then
+                        prepared.lowered.unrewritten.getOrElse(prepared.lowered)
+                    else prepared.lowered
+                UplcBlaster.checkModule(
+                  checked,
+                  artifact.budget,
+                  prepared.tactic.maxHeartbeats,
+                  module,
+                  directory,
+                  statementModule
+                )
+            }
+
     // The statement with unknowns is the one checked, and its programs are what a result rests on.
     // Its plan is the statement's own, and no test's: the unknowns of records are `Data`.
 
