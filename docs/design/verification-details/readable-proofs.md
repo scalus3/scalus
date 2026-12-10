@@ -71,7 +71,7 @@ test("spend's fourth guarantee holds of every script context, with the library's
     )
     assert(result.meets(stateIsCarried), result.show)
     assert(
-      result.assumesSpecs(linearVesting.spec, findInput.spec, lovelace.spec, valueMinus.spec, valueEq.spec),
+      result.usesSpecs(linearVesting.spec, findInput.spec, lovelace.spec, valueMinus.spec, valueEq.spec),
       result.show
     )
 }
@@ -141,9 +141,12 @@ names a clause, and for a precise report where the identity check finds no state
 `Spec.returnsWhen` (`FunctionDef.spec`, read by `FunctionContract.inSource`). It throws where the
 function states none.
 
-`result.assumesSpecs(f.spec, ...)` holds where the proof is `Proven` and the clauses it assumes are
+`result.usesSpecs(f.spec, ...)` holds where the proof is `Proven` and the clauses it assumes are
 exactly those of the specs listed:
 
+- **It checks, and directs nothing.** `CallsAsUnknowns` takes every call of a function that states
+  a spec as an unknown, and assumes the spec of it; the list neither adds a spec nor takes one
+  away. It says in the test what the proof rests on, and fails where that changes.
 - **The clauses it assumes** are those stated by the lemmas the proof cites, and those it assumes
   that no theorem proves (`Verifier.clausesAssumed`). They are compared as `Clause`s, positions,
   not as names.
@@ -154,7 +157,7 @@ exactly those of the specs listed:
   one listed that the proof does not assume: the list is stale. So the list stays honest, the way a
   list of imports does.
 - **Each spec is proved.** `result.meets(statement)` holds only of `Proven`. A proof that rests on
-  a spec no theorem proves is `ProvenAssuming`, and fails the test before `assumesSpecs` is asked.
+  a spec no theorem proves is `ProvenAssuming`, and fails the test before `usesSpecs` is asked.
 
 A function is a `FunctionDef`, a value of the test, and not a symbol. An inline function, such as
 `findInputOrFail`, is wrapped in a lambda of its call:
@@ -175,7 +178,7 @@ that is not yet a theorem. Where the spec's own test ran first, nothing is prove
 test of the guarantee runs alone, it proves the specs first. Kept results make each such proof a
 lookup. The loop over pairs of the old test is gone.
 
-Not done: where `assumesSpecs` fails, `result.show` lists the lemmas the proof cites by their
+Not done: where `usesSpecs` fails, `result.show` lists the lemmas the proof cites by their
 statements' names. It should say, as `Clause.where` does, "the proof assumes the ensuring at
 Value.scala:360, which the test does not list".
 
@@ -206,7 +209,7 @@ budget that needs explaining is explained beside its own definition, as `stateIs
 
 ## The outline of a proof (proposed)
 
-`spending` and `assumesSpecs` make the test readable. The outline makes the proof readable. The
+`spending` and `usesSpecs` make the test readable. The outline makes the proof readable. The
 verifier prints, for each proof with calls as unknowns:
 
 - the clause;
@@ -281,10 +284,10 @@ Each step is one small change, stacked on the one before:
 
 1. Done (`040de8036`): `spending`, and the four guarantees of the vesting validator written with
    it; the clause finder, `clause(f)(condition)` and `verifier.guaranteeOf`.
-2. Done (`040de8036`): `f.spec`, `assumesSpecs`, and specs proved on demand (`provedBy`), in place
+2. Done (`040de8036`): `f.spec`, `usesSpecs`, and specs proved on demand (`provedBy`), in place
    of the lemma loop of the fourth guarantee's test.
 3. The controls and the sample check written with `spending`, and the copies of the clauses
-   removed from the test object. A failure of `assumesSpecs` that names the clauses.
+   removed from the test object. A failure of `usesSpecs` that names the clauses.
 4. The library's theorems imported, with the code they are about (with M2, item 4).
 5. The outline, kept beside the test.
 6. `Spec.holds`, when a proof needs it.
