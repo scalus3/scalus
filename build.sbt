@@ -14,7 +14,7 @@ import scala.scalanative.build.*
 // with FileSystemNotFoundException. A bare setting applies to every subproject in sbt 2.
 exportJars := false
 // Scala Native publishes test-interface as "strict" (a patch release may break it). The Native
-// projects get 0.5.12 from the plugin while scalatest and scalacheck ask for 0.5.8 and 0.5.10.
+// projects get 0.5.13 from the plugin while scalatest and scalacheck ask for 0.5.8 and 0.5.10.
 // sbt 1 resolved the same versions without an error; sbt 2.1 fails `update` on them. Only the
 // test configuration uses this module. The full artifact name is needed: with `%%`, sbt 2.1 stores
 // the scheme as plain `test-interface` and it does not match `test-interface_native0.5_3`.
