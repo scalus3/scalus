@@ -1411,9 +1411,13 @@ reads it, and a `denotes` is `ScalusProofs.Runs.succeeds`, with no `#prep_uplc_r
 on Lean's own axioms is of the run as Lean defines it, of kind `LeanKernel`. Scalus's Lean library
 has the means: a big-step semantics of PlutusCore's CEK machine, `ScalusProofs.BigStep.Big`,
 proved sound for the machine's runs: what a derivation says a part computes, the machine computes,
-over any stack (`Big.run`). The converse, a derivation of each run, is not proved, and a proof that
-a program returns needs only this direction. `big_step` applies its rules where the term and the
-values decide them. A loop is then an induction over its list, with no state of the machine
+over any stack (`Big.run`). The converse holds too (`ScalusProofs.Proofs.BigOfRun`, 2026-12-10):
+where the machine, from where a part starts on no stack, comes to a value, the part computes it
+(`Big.of_reaches`), so a program that returns has a derivation (`big_of_returns`), and a part
+computes one value (`Big.unique`). A proof that a program returns needs only `Big.run`; a proof
+whose premise is that a program returns reads, from the derivation the converse gives, what the
+program's parts computed, as each application of a closure whose code no proof knows.
+`big_step` applies its rules where the term and the values decide them. A loop is then an induction over its list, with no state of the machine
 written by hand. The first such proof is of `Value.minus`'s contract
 (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/ValueMinus.lean`,
 2026-11-27): five loops, and a model of what `minus` returns. A failing run has a semantics of its

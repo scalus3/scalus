@@ -219,7 +219,10 @@ three returns true, so none is vacuous.
       `findUniqueOrElse`, the statement's premise gives it: `count(predicate) == 1` is a run that
       returns, so it applied the predicate to every element, and each application returned. To
       read that from a run, `ScalusProofs.BigStep` needs the converse of `Big.run`: a run of the
-      machine that comes to a value has a `Big`, by induction over its steps, proved once.
+      machine that comes to a value has a `Big`, by induction over its steps, proved once. Done
+      (2026-12-10): `ScalusProofs.Proofs.BigOfRun`, `Big.of_reaches` and, of a program,
+      `big_of_returns` and `big_of_succeeds`; with `Big.unique`, a part computes one value, so the
+      same closure applied to the same element computes the same in the lookup as in `count`.
    4. The callers that fix the predicate, as `TxInfo.findContinuingOutputOrFail`, cite it. Where
       the guarantee's instance compares a value of a structured type with `===`, which is
       `equalsData`, a solver may not use it (`findInputOrFail`'s guarantee compares fields for
