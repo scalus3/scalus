@@ -332,12 +332,7 @@ final class UplcBlaster private (
         asWritten.left
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
             .map { prepared =>
-                // The lowering as written is named for the trace, "<name> (as written)": the
-                // module is the statement's, which its header names, and is claimed by.
-                val proved =
-                    if artifact.asWritten then
-                        prepared.unrewritten.map(_.copy(name = prepared.name)).getOrElse(prepared)
-                    else prepared
+                val proved = if artifact.asWritten then prepared.asWritten else prepared
                 UplcBlaster.statementModule(
                   proved,
                   artifact.budget,
@@ -368,9 +363,7 @@ final class UplcBlaster private (
             prepare(goal).left
                 .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
                 .flatMap { lowered =>
-                    val proved =
-                        if artifact.asWritten then lowered.unrewritten.getOrElse(lowered)
-                        else lowered
+                    val proved = if artifact.asWritten then lowered.asWritten else lowered
                     UplcBlaster.ualStatement(proved, artifact.budget, id)
                 }
 
@@ -624,6 +617,13 @@ object UplcBlaster {
 
         /** The SHA-256 of each leaf's program CBOR, in the order of [[leaves]]. */
         def programHashes: List[String] = leaves.toList.map(UplcBlaster.programHash)
+
+        /** The statement as written ([[unrewritten]]) under this lowering's name, which a module of
+          * it names in its header and is claimed by: the lowering as written is named for the
+          * trace, "<name> (as written)". This lowering where the statement is lowered as written.
+          */
+        private[uplcblaster] def asWritten: Lowered =
+            unrewritten.map(_.copy(name = name)).getOrElse(this)
 
         /** Whether a quantifier of the statement asks for a witness: an `exists` in a positive
           * position, or a `forAll` in a negative one, under `!` or in the premise of `==>:`. Either

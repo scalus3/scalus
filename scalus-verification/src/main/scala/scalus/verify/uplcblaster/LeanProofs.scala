@@ -130,9 +130,10 @@ final class LeanProofs private (
       * made by `tactic`, as it lowered the statement for its proof; of a proof with calls as
       * unknowns, by the tactic inside, and the module states the statement of runs of any number of
       * steps ([[UplcBlaster.statementModule]]); and `unknowns`, that tactic, writes beside it the
-      * module of the check it closed ([[checkedModule]]). A statement without a name is not
-      * exported: a module and a property are referred to by it. One that has no form in the
-      * language, as a proof within a budget or one with calls as unknowns, is passed over.
+      * module of the check it closed, of the statement with `premises` ([[checkedModule]]). A
+      * statement without a name is not exported: a module and a property are referred to by it. One
+      * that has no form in the language, as a proof within a budget or one with calls as unknowns,
+      * is passed over.
       *
       * Where the modules are not written, a module of the statement that the workspace has is held
       * to the code, as the module the export would write now ([[heldToTheCode]]): a proof by hand
@@ -143,6 +144,7 @@ final class LeanProofs private (
     private def exportProved(
         verifier: Verifier,
         statement: Statement,
+        premises: List[Statement],
         result: VerificationResult,
         tactic: UplcBlaster,
         unknowns: Option[CallsAsUnknowns]
@@ -155,17 +157,12 @@ final class LeanProofs private (
                 checked match
                     case Some(unknowns) =>
                         val (_, file, directory, written) =
-                            checkedModule(verifier, statement, result, unknowns)
+                            checkedModule(verifier, statement, premises, result, unknowns)
                         // The module of the check is in the statement's directory of programs, and
                         // its own programs under it: the `.gitignore` of the generated modules
                         // leaves out their texts as well.
                         writeModule(file.getParent.getParent, file, directory, written)
-                    // A statement no longer proved with calls as unknowns keeps no check of an
-                    // earlier proof, which would still say that the statement rests on it.
-                    case None =>
-                        val (_, file, directory) = checkedPaths(statement)
-                        Files.deleteIfExists(file)
-                        scalus.verify.lean.Directories.remove(workspace.resolve(directory))
+                    case None => withoutCheck(statement)
             else
                 val file =
                     LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))._2
@@ -175,16 +172,9 @@ final class LeanProofs private (
                     checked match
                         case Some(unknowns) =>
                             val (module, file, _, written) =
-                                checkedModule(verifier, statement, result, unknowns)
+                                checkedModule(verifier, statement, premises, result, unknowns)
                             heldToTheCode(statement, module, file, written)
-                        case None =>
-                            val (module, file, _) = checkedPaths(statement)
-                            if Files.isRegularFile(file) then
-                                notOfTheCode(
-                                  s"${statement.name}: the Lean module $module is the check of " +
-                                      "an earlier proof, and the statement is not proved with " +
-                                      "calls as unknowns now. Write it with `sbt leanExport`."
-                                )
+                        case None => withoutCheck(statement)
             if ualExportDirectory.isDefined then
                 val text = Option(currentLabel).filter(_.nonEmpty).getOrElse(statement.name)
                 propertyOf(verifier, statement, result, text, tactic).foreach { property =>
@@ -224,10 +214,36 @@ final class LeanProofs private (
     /** A module of the workspace that is not the code's, as `message` says: the test fails where
       * Lean can run, or is required, and is not checked where it cannot, as a stale result is not.
       */
-    private def notOfTheCode(message: String): Unit =
+    private def notOfTheCode(message: String): Unit = {
         if leanAvailable || sys.env.contains("SCALUS_REQUIRE_LEAN") || requiredByBuild then
             failed(message)
         else notChecked(message)
+    }
+
+    /** `statement`, whose module is written as one not proved with calls as unknowns, keeps no
+      * module of the check of an earlier proof, which would still say that the statement rests on
+      * it, and which a proof that cites the statement imports: where these proofs export, it is
+      * deleted, and where they do not, it is not of the code ([[notOfTheCode]]).
+      */
+    private def withoutCheck(statement: Statement): Unit = {
+        val (module, file, _) = checkedPaths(statement)
+        if leanExport then deletedCheck(statement)
+        else if Files.isRegularFile(file) then
+            notOfTheCode(
+              s"${statement.name}: the Lean module $module is the check of an earlier proof, and " +
+                  "the statement is not proved with calls as unknowns now. Write it with " +
+                  "`sbt leanExport`."
+            )
+    }
+
+    /** Deletes the module of the check of `statement`, and its programs, where the workspace has
+      * them ([[withoutCheck]]).
+      */
+    private def deletedCheck(statement: Statement): Unit = {
+        val (_, file, directory) = checkedPaths(statement)
+        Files.deleteIfExists(file)
+        scalus.verify.lean.Directories.remove(workspace.resolve(directory))
+    }
 
     /** Writes the documents of the properties exported ([[ualExportDirectory]]). The blueprint is
       * referred to as `plutus.json` beside them. A checking context is written for each property
@@ -527,6 +543,7 @@ final class LeanProofs private (
                                 exportProved(
                                   verifier,
                                   statement,
+                                  request.premises,
                                   result,
                                   blaster.withMappingUnlessSet(mapping),
                                   unknowns.map(_.withInner(_.withMappingUnlessSet(mapping)))
@@ -680,6 +697,7 @@ final class LeanProofs private (
                       written.written
                     )
                 else heldToTheCode(statement, written.module, written.file, written.written)
+                withoutCheck(statement)
         }
 
     /** Fails where the module `module`, in `file`, may not be `statement`'s: it is the module of
@@ -764,6 +782,7 @@ final class LeanProofs private (
       * is written where it is not the text already, so a module of code that has not changed is not
       * built again. A statement proved with calls as unknowns is not written here: its module names
       * the module of its check, which only the export writes, as it has the tactic that proved it.
+      * The module of the check of an earlier such proof of the statement is deleted.
       */
     def writeStatement(statement: Statement, result: VerificationResult): String = {
         val artifact = artifactOf(result)
@@ -773,12 +792,15 @@ final class LeanProofs private (
               s"${statement.name} is proved with calls as unknowns: its module and the module of " +
                   "its check are written by the export, which has the tactic (`sbt leanExport`)"
             )
-        writtenStatement(
+        val module = writtenStatement(
           verifier,
           statement,
           result,
           UplcBlaster(Budget.LeanSteps(artifact.budget), lean).withMapping(mapping)
         )
+        // It keeps no check of an earlier proof with calls as unknowns.
+        deletedCheck(statement)
+        module
     }
 
     /** [[writeStatement]] of a statement declared in `verifier`, lowered by `tactic`, the tactic
@@ -829,25 +851,31 @@ final class LeanProofs private (
 
     /** The module of the check that `result`, a proof of `statement` with calls as unknowns,
       * closed, as `unknowns` writes it ([[CallsAsUnknowns.checkModule]]): its name, its file, the
-      * directory of its programs from the workspace's, and the module. It is under the statement's
-      * module, `<module>.Checked`, in the statement's directory of programs, with its own programs
-      * under it: no statement's module is in that directory, as a statement's module name has no
-      * `.`.
+      * directory of its programs from the workspace's, and the module. The check is of the goal the
+      * proof was of, the statement with `premises`, the statements the request assumed
+      * ([[VerificationRequest.premises]]): Blaster closed that. It is under the statement's module,
+      * `<module>.Checked`, in the statement's directory of programs, with its own programs under
+      * it: no statement's module is in that directory, as a statement's module name has no `.`.
       */
     private def checkedModule(
         verifier: Verifier,
         statement: Statement,
+        premises: List[Statement],
         result: VerificationResult,
         unknowns: CallsAsUnknowns
     ): (String, Path, String, UplcBlaster.StatementModule) = {
         val (module, file, directory) = checkedPaths(statement)
-        unknowns.checkModule(
-          verifier.goalOf(statement),
-          artifactOf(result),
-          module,
-          directory,
-          module.stripSuffix(s".${UplcBlaster.checkModuleName}")
-        ) match
+        verifier
+            .goalOf(statement, premises)
+            .flatMap(goal =>
+                unknowns.checkModule(
+                  goal,
+                  artifactOf(result),
+                  module,
+                  directory,
+                  module.stripSuffix(s".${UplcBlaster.checkModuleName}")
+                )
+            ) match
             case Left(reason)   => failed(reason)
             case Right(written) => (module, file, directory, written)
     }

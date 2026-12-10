@@ -100,7 +100,8 @@ axiom proved : statement
 The check is the module `<Package>.Generated.<name>.Checked`, in the directory of the statement's
 programs, with its own programs under it (`UplcBlaster.checkModule`). It states the goal Blaster
 closed at the budget of the proof, as the module of a proof of a statement as written does, and its
-axiom `proved` is Blaster's verdict on that goal:
+axiom `proved` is Blaster's verdict on that goal. The goal is the statement with the premises the
+request assumed (`VerificationRequest.premises`), where it has some, as Blaster closed it:
 
 ```lean
 /-!
@@ -147,7 +148,9 @@ A proof by hand cites it as any other: vesting's first and third guarantees are
 `LinearVesting.Generated.vesting_spend_beneficiary_signed` and
 `vesting_spend_unvested_stays_locked`. A proof that cites the check's axiom,
 `<…>.Checked.proved`, cites the statement as well: `lean-manual` takes the check as part of the
-statement's proof, and has Lean take the axiom as the check module's. The Universal Annotation
+statement's proof, and has Lean take the axiom as the check module's. A name the statement's
+modules do not declare is no citation: a proof that declared `<…>.Checked.proved` of a statement
+proved without unknowns, which has no check, would declare it only once. The Universal Annotation
 Language has no form of such a proof, and `ualExport` passes it over.
 
 `LeanProofs.writeStatement(statement, result)` writes a statement that `result` proved into the
@@ -171,8 +174,9 @@ module the workspace has compares the module with the one the export would write
 text, which has the formula, the budget, the SHA-256 of each program and the axiom of the proof,
 and the programs beside it; and, of a proof with calls as unknowns, the module of its check, which
 is to be there. A module of a check whose statement is no longer proved with calls as unknowns is
-not the code's either, and the export deletes it. A module that differs, as one of other programs or one written before
-the axiom was, fails the statement's test where Lean can run, or is required, and says to run
+not the code's either: the export deletes it, as `writeStatement` and the export of a statement
+proved by hand do. A module that differs, as one of other programs or one written before the axiom
+was, fails the statement's test where Lean can run, or is required, and says to run
 `leanExport`: a proof by hand of it would be checked by `lake build` against programs that are not
 the code's, or cite an axiom it does not have. Where Lean cannot run, the test is not run, as a
 stale result is not. It needs no Lean: the module is written from the statement and its proof, of
@@ -258,7 +262,8 @@ context, as the `isValid` premise maps the context.
   `LeanNative`. `<Package>.Generated.<name>.proved`: a lemma, the statement of that module, which is
   to be among the verifier's theorems, and which the proof records as used. The module is to state
   the axiom, as the module of a statement Scalus proved does, and a second check has Lean take each
-  such axiom as that module's, so a proof cannot declare its own of the name. `sorry`, the result
+  such axiom as that module's, so a proof cannot declare its own of the name. So of
+  `<…>.Checked.proved`, which the module of the check is to state. `sorry`, the result
   of the proof's own statement, or another axiom: no proof, a failure. Nor is Blaster's
   `blasterProven`: it proves any proposition where it is used without the tactic, and its uses do
   not tell one from the other. What Blaster proves, a proof by hand cites by the `proved` of a

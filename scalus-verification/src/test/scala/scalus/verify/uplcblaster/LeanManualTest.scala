@@ -4,7 +4,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.onchain.plutus.prelude.Math
 import scalus.verify.{FunctionDef, FunctionTable, ProofKind, Verifier}
 import scalus.verify.Props.*
-import scalus.verify.lean.{LeanServer, LeanServerProvider}
+import scalus.verify.lean.{LeanServer, LeanServerProvider, LeanWorkspace}
 import scalus.verify.lean.LeanServer.{Message, Progress, Reached, Severity, Started}
 
 import java.nio.file.{Files, Path}
@@ -167,6 +167,71 @@ class LeanManualTest extends AnyFunSuite {
             "example : Vault.Generated.clamp_total.statement := Vault.Generated.clamp_total.proved"
           )
         )
+    }
+
+    test("a result a proof cites is to be declared by the modules of its statement") {
+        assert(
+          LeanManual.citedName("Vault.Generated.clamp_returns.proved", "Vault") ==
+              Some("clamp_returns" -> "proved")
+        )
+        assert(
+          LeanManual.citedName("Vault.Generated.clamp_returns.Checked.proved", "Vault") ==
+              Some("clamp_returns" -> "Checked.proved")
+        )
+        // A statement's module name has no `.`, and a proof's own name is none of a statement's.
+        assert(LeanManual.citedName("Vault.Generated.a.b.proved", "Vault").isEmpty)
+        assert(LeanManual.citedName("Vault.Proofs.Clamp.proved", "Vault").isEmpty)
+        val root = Files.createTempDirectory("scalus-lean-manual")
+        try
+            val workspace = root.resolve("Vault")
+            val statement = LeanWorkspace.generated(workspace, "clamp_returns")._2
+            Files.createDirectories(statement.getParent)
+            Files.writeString(statement, s"def statement : Prop := True\n${LeanManual.provedAxiom}")
+            assert(LeanManual.declares(workspace, "clamp_returns", "proved"))
+            // Proved without unknowns, the statement has no check: a proof's own axiom of the
+            // check's name would be its only declaration, which Lean takes.
+            assert(!LeanManual.declares(workspace, "clamp_returns", "Checked.proved"))
+            val check = LeanWorkspace
+                .generatedUnder(workspace, "clamp_returns", UplcBlaster.checkModuleName)
+                ._2
+            Files.createDirectories(check.getParent)
+            Files.writeString(check, s"def statement : Prop := True\n${LeanManual.provedAxiom}")
+            assert(LeanManual.declares(workspace, "clamp_returns", "Checked.proved"))
+            // A statement written to be proved by hand states no result.
+            Files.writeString(statement, "def statement : Prop := True\n")
+            assert(!LeanManual.declares(workspace, "clamp_returns", "proved"))
+        finally scalus.verify.lean.Directories.remove(root)
+    }
+
+    test("the module of a statement in the rejecting form, to be proved by hand, is its own") {
+        val positive = FunctionDef.named(
+          "positive",
+          (x: BigInt) => {
+              scalus.cardano.onchain.plutus.prelude.require(x > BigInt(0), "not positive")
+              x
+          }
+        )
+        val verifier = Verifier.empty
+        verifier.addFunction(positive)
+        val returnsPositive = verifier.statement(
+          "positive_is_positive",
+          forAll[BigInt](x => succeeds(positive, x) ==>: (x > BigInt(0)))
+        )
+        val servers = new LeanServerProvider {
+            def server(): Either[String, LeanServer] = Left("no Lean here")
+        }
+        val manual = LeanManual("Vault.Proofs.Positive", "Vault.Proofs.Positive.p", 120, servers)
+        val prepared =
+            manual.prepare(verifier.goalOf(returnsPositive)).fold(r => fail(r.toString), identity)
+        assert(prepared.lowered.unrewritten.isDefined, "the rejecting form")
+        // The module is of the statement as written, under the statement's name, which the
+        // export reads back to claim it: not that of the lowering as written in the trace.
+        val written = manual.statementModule(prepared, Path.of("Vault")).written.text
+        assert(
+          UplcBlaster.statementModuleName(written).contains("positive_is_positive"),
+          written.linesIterator.take(3).mkString("\n")
+        )
+        assert(prepared.asWritten.leaves == prepared.lowered.unrewritten.get.leaves)
     }
 
     test("a statement to be proved by hand is written without the axiom of a proof") {
