@@ -184,8 +184,415 @@ def Goal.rank : Goal → Nat
   | .args _ _ _ _ _ => 1
   | _ => 0
 
+/-- `big_of_stepN_lt` below `N`: what the machine computes in `n` steps from where `g` starts
+    on no stack, with `2 * n + g.rank < N`, `g` computes. The hypothesis of each part's step
+    below, for the shorter runs of its own parts. -/
+abbrev BigBelow (sv : BuiltinSemanticsVariant) (N : Nat) : Prop :=
+  ∀ n (g : Goal) v, 2 * n + g.rank < N → stepN sv (g.start []) n = .Return [] v → Big sv g v
+
+/-- A term computes what its run comes to: a value at once, and of parts what the rule of the
+    term makes of what their runs, each shorter, come to. -/
+theorem big_of_stepN_eval {sv : BuiltinSemanticsVariant} {N n : Nat} {ρ : Environment} {t : Term}
+    {v : CekValue} (ih : BigBelow sv N) (hlt : 2 * n + (Goal.eval ρ t).rank < N + 1)
+    (h : stepN sv ((Goal.eval ρ t).start []) n = .Return [] v) : Big sv (Goal.eval ρ t) v := by
+  simp only [Goal.rank] at hlt
+  cases n with
+  | zero => cases t <;> simp [Goal.start, stepN] at h
+  | succ n =>
+    have h : stepN sv (step sv (.Eval [] ρ t)) n = .Return [] v := h
+    cases t with
+    | Var i =>
+      cases hv : List.get?Internal ρ i with
+      | none =>
+        simp only [step, hv] at h
+        exact absurd h stepN_error
+      | some V =>
+        simp only [step, hv] at h
+        obtain rfl := ret_nil h
+        exact Big.var hv
+    | Const c => obtain rfl := ret_nil h; exact Big.const
+    | Lam M => obtain rfl := ret_nil h; exact Big.lam
+    | Delay M => obtain rfl := ret_nil h; exact Big.delay
+    | Builtin b => obtain rfl := ret_nil h; exact Big.builtin
+    | Error => exact absurd h stepN_error
+    | Force M =>
+      have h : stepN sv (over [.ForceFrame] (.Eval [] ρ M)) n = .Return [] v := h
+      obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+      exact Big.force (ih m (.eval ρ M) f (by simp only [Goal.rank]; omega) h₁)
+        (ih (n - m) (.force f) v (by simp only [Goal.rank]; omega) h₂)
+    | Apply M N =>
+      have h : stepN sv (over [.LeftApplicationToTerm N ρ] (.Eval [] ρ M)) n = .Return [] v := h
+      obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+      obtain ⟨r, hr⟩ : ∃ r, n - m = r + 1 := by
+        cases hnm : n - m with
+        | zero => rw [hnm] at h₂; simp [stepN] at h₂
+        | succ r => exact ⟨r, rfl⟩
+      rw [hr] at h₂
+      have h₂ : stepN sv (over [.RightApplicationOfValue f] (.Eval [] ρ N)) r = .Return [] v := h₂
+      obtain ⟨m', hm', a, h₃, h₄⟩ := split_run h₂
+      obtain ⟨r', hr'⟩ : ∃ r', r - m' = r' + 1 := by
+        cases hrm : r - m' with
+        | zero => rw [hrm] at h₄; simp [stepN] at h₄
+        | succ r' => exact ⟨r', rfl⟩
+      rw [hr'] at h₄
+      have h₄ : stepN sv (step sv (.Return [.RightApplicationOfValue f] a)) r' = .Return [] v := h₄
+      rw [step_right_application] at h₄
+      exact Big.app (ih m (.eval ρ M) f (by simp only [Goal.rank]; omega) h₁)
+        (ih m' (.eval ρ N) a (by simp only [Goal.rank]; omega) h₃)
+        (ih (r' + 1) (.apply f a) v (by simp only [Goal.rank]; omega) h₄)
+    | Constr i Ts =>
+      cases Ts with
+      | nil => obtain rfl := ret_nil h; exact Big.constrNil
+      | cons M Ms =>
+        exact Big.constr (ih n (.args i [] ρ M Ms) v (by simp only [Goal.rank]; omega) h)
+    | Case N Ms =>
+      have h : stepN sv (over [.CaseScrutinee Ms ρ] (.Eval [] ρ N)) n = .Return [] v := h
+      obtain ⟨m, hm, sc, h₁, h₂⟩ := split_run h
+      exact Big.case (ih m (.eval ρ N) sc (by simp only [Goal.rank]; omega) h₁)
+        (ih (n - m) (.case ρ Ms sc) v (by simp only [Goal.rank]; omega) h₂)
+
+/-- A value applied to a value: a lambda's body, run on the argument, or a builtin's result,
+    or the builtin waiting for more. -/
+theorem big_of_stepN_apply {sv : BuiltinSemanticsVariant} {N n : Nat} {f a : CekValue}
+    {v : CekValue} (ih : BigBelow sv N) (hlt : 2 * n + (Goal.apply f a).rank < N + 1)
+    (h : stepN sv ((Goal.apply f a).start []) n = .Return [] v) : Big sv (Goal.apply f a) v := by
+  simp only [Goal.rank] at hlt
+  cases n with
+  | zero => simp [Goal.start, stepN] at h
+  | succ n =>
+    have h : stepN sv (step sv (.Return [.LeftApplicationToValue a] f)) n = .Return [] v := h
+    cases f with
+    | VLam M ρ =>
+      exact Big.applyLam (ih n (.eval (a :: ρ) M) v (by simp only [Goal.rank]; omega) h)
+    | VBuiltin b Vs η =>
+      cases η with
+      | One x =>
+        cases x with
+        | ArgV =>
+          cases hb : evaluateBuiltinFunction sv b (a :: Vs) with
+          | none =>
+            simp only [step, evalBuiltin, hb] at h
+            exact absurd h stepN_error
+          | some V =>
+            simp only [step, evalBuiltin, hb] at h
+            obtain rfl := ret_nil h
+            exact Big.applyBuiltin hb
+        | ArgQ => exact absurd h stepN_error
+      | More x η =>
+        cases x with
+        | ArgV => obtain rfl := ret_nil h; exact Big.applyPartial
+        | ArgQ => exact absurd h stepN_error
+    | VCon c => exact absurd h stepN_error
+    | VDelay M ρ => exact absurd h stepN_error
+    | VConstr i Vs => exact absurd h stepN_error
+
+/-- A value applied to values in turn: the first application's run, then the rest's. -/
+theorem big_of_stepN_applyAll {sv : BuiltinSemanticsVariant} {N n : Nat} {f : CekValue}
+    {as : List CekValue} {v : CekValue} (ih : BigBelow sv N)
+    (hlt : 2 * n + (Goal.applyAll f as).rank < N + 1)
+    (h : stepN sv ((Goal.applyAll f as).start []) n = .Return [] v) :
+    Big sv (Goal.applyAll f as) v := by
+  simp only [Goal.rank] at hlt
+  cases as with
+  | nil => obtain rfl := ret_nil h; exact Big.applyNil
+  | cons a as =>
+    have h : stepN sv (over (step.folding as []) (.Return [.LeftApplicationToValue a] f)) n =
+        .Return [] v := h
+    obtain ⟨m, hm, g, h₁, h₂⟩ := split_run h
+    have hm₀ : m ≠ 0 := by rintro rfl; simp [stepN] at h₁
+    exact Big.applyCons (ih m (.apply f a) g (by simp only [Goal.rank]; omega) h₁)
+      (ih (n - m) (.applyAll g as) v (by simp only [Goal.rank]; omega) h₂)
+
+/-- A value forced: a delayed term's run, or a builtin's result, or the builtin waiting for
+    more. -/
+theorem big_of_stepN_force {sv : BuiltinSemanticsVariant} {N n : Nat} {f : CekValue} {v : CekValue}
+    (ih : BigBelow sv N) (hlt : 2 * n + (Goal.force f).rank < N + 1)
+    (h : stepN sv ((Goal.force f).start []) n = .Return [] v) : Big sv (Goal.force f) v := by
+  simp only [Goal.rank] at hlt
+  cases n with
+  | zero => simp [Goal.start, stepN] at h
+  | succ n =>
+    have h : stepN sv (step sv (.Return [.ForceFrame] f)) n = .Return [] v := h
+    cases f with
+    | VDelay M ρ =>
+      exact Big.forceDelay (ih n (.eval ρ M) v (by simp only [Goal.rank]; omega) h)
+    | VBuiltin b Vs η =>
+      cases η with
+      | One x =>
+        cases x with
+        | ArgQ =>
+          cases hb : evaluateBuiltinFunction sv b Vs with
+          | none =>
+            simp only [step, evalBuiltin, hb] at h
+            exact absurd h stepN_error
+          | some V =>
+            simp only [step, evalBuiltin, hb] at h
+            obtain rfl := ret_nil h
+            exact Big.forceBuiltin hb
+        | ArgV => exact absurd h stepN_error
+      | More x η =>
+        cases x with
+        | ArgQ => obtain rfl := ret_nil h; exact Big.forcePartial
+        | ArgV => exact absurd h stepN_error
+    | VCon c => exact absurd h stepN_error
+    | VLam M ρ => exact absurd h stepN_error
+    | VConstr i Vs => exact absurd h stepN_error
+
+/-- A case on a constant, after its first step: the branch the constant picks, run, applied to
+    the constant's parts where it has some. -/
+theorem big_of_stepN_caseCon {sv : BuiltinSemanticsVariant} {N n : Nat} {ρ : Environment}
+    {Ms : List Term} {c : Const} {v : CekValue} (ih : BigBelow sv N) (hlt : 2 * (n + 1) < N + 1)
+    (h : stepN sv (step sv (.Return [.CaseScrutinee Ms ρ] (.VCon c))) n = .Return [] v) :
+    Big sv (.case ρ Ms (.VCon c)) v := by
+  cases c with
+  | Integer k =>
+    cases hmi : caseBranch Ms k with
+    | none =>
+      simp only [step, hmi] at h
+      exact absurd h stepN_error
+    | some mi =>
+      simp only [step, hmi] at h
+      exact Big.caseInteger hmi (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | Bool b =>
+    cases b with
+    | true =>
+      cases hl : (Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 1 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact Big.caseTrue (beq_iff_eq.mp hl) hmi
+            (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+    | false =>
+      cases hl : (Ms.length == 1 || Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 0 with
+        | none =>
+          simp only [step, hl, hmi, Bool.false_eq_true, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, Bool.false_eq_true, ↓reduceIte] at h
+          exact Big.caseFalse hl hmi (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | Unit =>
+    cases hl : (Ms.length == 1) with
+    | false =>
+      simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+      exact absurd h stepN_error
+    | true =>
+      cases hmi : Ms[0]? with
+      | none =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | some mi =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        exact Big.caseUnit (beq_iff_eq.mp hl) hmi
+          (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | Pair p =>
+    cases hl : (Ms.length == 1) with
+    | false =>
+      simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+      exact absurd h stepN_error
+    | true =>
+      cases hmi : List.get?Internal Ms 0 with
+      | none =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | some mi =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        have h : stepN sv (over (step.folding [.VCon p.1, .VCon p.2] []) (.Eval [] ρ mi)) n =
+            .Return [] v := h
+        obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+        exact Big.casePair (beq_iff_eq.mp hl) hmi
+          (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+          (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
+  | PairData p =>
+    cases hl : (Ms.length == 1) with
+    | false =>
+      simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+      exact absurd h stepN_error
+    | true =>
+      cases hmi : List.get?Internal Ms 0 with
+      | none =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | some mi =>
+        simp only [step, hl, hmi, ↓reduceIte] at h
+        have h : stepN sv (over (step.folding [.VCon (.Data p.1), .VCon (.Data p.2)] [])
+            (.Eval [] ρ mi)) n = .Return [] v := h
+        obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+        exact Big.casePairData (beq_iff_eq.mp hl) hmi
+          (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+          (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
+  | ConstList l =>
+    cases l with
+    | cons c cs =>
+      cases hl : (Ms.length == 1 || Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 0 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          have h : stepN sv (over (step.folding [.VCon c, .VCon (.ConstList cs)] [])
+              (.Eval [] ρ mi)) n = .Return [] v := h
+          obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+          exact Big.caseListCons hl hmi
+            (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+            (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
+    | nil =>
+      cases hl : (Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 1 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact Big.caseListNil (beq_iff_eq.mp hl) hmi
+            (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | ConstDataList l =>
+    cases l with
+    | cons c cs =>
+      cases hl : (Ms.length == 1 || Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : Ms[0]? with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          have h : stepN sv (over (step.folding [.VCon (.Data c), .VCon (.ConstDataList cs)] [])
+              (.Eval [] ρ mi)) n = .Return [] v := h
+          obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+          exact Big.caseDataCons hl hmi
+            (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+            (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
+    | nil =>
+      cases hl : (Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 1 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact Big.caseDataNil (beq_iff_eq.mp hl) hmi
+            (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | ConstPairDataList l =>
+    cases l with
+    | cons c cs =>
+      cases hl : (Ms.length == 1 || Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 0 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          have h : stepN sv (over (step.folding [.VCon (.PairData c),
+              .VCon (.ConstPairDataList cs)] []) (.Eval [] ρ mi)) n = .Return [] v := h
+          obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+          exact Big.casePairDataCons hl hmi
+            (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+            (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
+    | nil =>
+      cases hl : (Ms.length == 2) with
+      | false =>
+        simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
+        exact absurd h stepN_error
+      | true =>
+        cases hmi : List.get?Internal Ms 1 with
+        | none =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact absurd h stepN_error
+        | some mi =>
+          simp only [step, hl, hmi, ↓reduceIte] at h
+          exact Big.casePairDataNil (beq_iff_eq.mp hl) hmi
+            (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
+  | _ => exact absurd h stepN_error
+
+/-- A case on a value: on a constructor, its branch applied to its fields; on a constant,
+    `big_of_stepN_caseCon`. -/
+theorem big_of_stepN_case {sv : BuiltinSemanticsVariant} {N n : Nat} {ρ : Environment}
+    {Ms : List Term} {sc : CekValue} {v : CekValue} (ih : BigBelow sv N)
+    (hlt : 2 * n + (Goal.case ρ Ms sc).rank < N + 1)
+    (h : stepN sv ((Goal.case ρ Ms sc).start []) n = .Return [] v) :
+    Big sv (Goal.case ρ Ms sc) v := by
+  simp only [Goal.rank] at hlt
+  cases n with
+  | zero => simp [Goal.start, stepN] at h
+  | succ n =>
+    have h : stepN sv (step sv (.Return [.CaseScrutinee Ms ρ] sc)) n = .Return [] v := h
+    cases sc with
+    | VConstr i Vs =>
+      cases hmi : List.get?Internal Ms i with
+      | none =>
+        simp only [step, hmi] at h
+        exact absurd h stepN_error
+      | some mi =>
+        simp only [step, hmi] at h
+        have h : stepN sv (over (step.folding Vs []) (.Eval [] ρ mi)) n = .Return [] v := h
+        obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
+        exact Big.caseConstr hmi (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
+          (ih (n - m) (.applyAll f Vs) v (by simp only [Goal.rank]; omega) h₂)
+    | VCon c => exact big_of_stepN_caseCon ih (by omega) h
+    | VDelay M ρ' => exact absurd h stepN_error
+    | VLam M ρ' => exact absurd h stepN_error
+    | VBuiltin b Vs η => exact absurd h stepN_error
+
+/-- A constructor's arguments: the next one's run, then the rest's, or the constructed value
+    after the last. -/
+theorem big_of_stepN_args {sv : BuiltinSemanticsVariant} {N n : Nat} {i : Nat} {acc : List CekValue}
+    {ρ : Environment} {M : Term} {Ms : List Term} {v : CekValue} (ih : BigBelow sv N)
+    (hlt : 2 * n + (Goal.args i acc ρ M Ms).rank < N + 1)
+    (h : stepN sv ((Goal.args i acc ρ M Ms).start []) n = .Return [] v) :
+    Big sv (Goal.args i acc ρ M Ms) v := by
+  simp only [Goal.rank] at hlt
+  have h : stepN sv (over [.ConstructorArgument i acc Ms ρ] (.Eval [] ρ M)) n = .Return [] v := h
+  obtain ⟨m, hm, x, h₁, h₂⟩ := split_run h
+  obtain ⟨r, hr⟩ : ∃ r, n - m = r + 1 := by
+    cases hnm : n - m with
+    | zero => rw [hnm] at h₂; simp [stepN] at h₂
+    | succ r => exact ⟨r, rfl⟩
+  rw [hr] at h₂
+  cases Ms with
+  | nil =>
+    have h₂ : stepN sv (.Return [] (.VConstr i (List.reverse (x :: acc)))) r = .Return [] v := h₂
+    obtain rfl := ret_nil h₂
+    exact Big.argsLast (ih m (.eval ρ M) x (by simp only [Goal.rank]; omega) h₁)
+  | cons M' Ms =>
+    have h₂ : stepN sv ((Goal.args i (x :: acc) ρ M' Ms).start []) r = .Return [] v := h₂
+    exact Big.argsNext (ih m (.eval ρ M) x (by simp only [Goal.rank]; omega) h₁)
+      (ih r (.args i (x :: acc) ρ M' Ms) v (by simp only [Goal.rank]; omega) h₂)
+
 /-- What the machine computes from where `g` starts on no stack, `g` computes: by induction over
-    twice the steps of the run, and one more for a part of `rank` 1. -/
+    twice the steps of the run, and one more for a part of `rank` 1, each part's step in a lemma of
+    its own above. -/
 theorem big_of_stepN_lt (sv : BuiltinSemanticsVariant) :
     ∀ N n (g : Goal) v, 2 * n + g.rank < N → stepN sv (g.start []) n = .Return [] v →
       Big sv g v := by
@@ -195,364 +602,12 @@ theorem big_of_stepN_lt (sv : BuiltinSemanticsVariant) :
   | succ N ih =>
     intro n g v hlt h
     cases g with
-    | eval ρ t =>
-      simp only [Goal.rank] at hlt
-      cases n with
-      | zero => cases t <;> simp [Goal.start, stepN] at h
-      | succ n =>
-        have h : stepN sv (step sv (.Eval [] ρ t)) n = .Return [] v := h
-        cases t with
-        | Var i =>
-          cases hv : List.get?Internal ρ i with
-          | none =>
-            simp only [step, hv] at h
-            exact absurd h stepN_error
-          | some V =>
-            simp only [step, hv] at h
-            obtain rfl := ret_nil h
-            exact Big.var hv
-        | Const c => obtain rfl := ret_nil h; exact Big.const
-        | Lam M => obtain rfl := ret_nil h; exact Big.lam
-        | Delay M => obtain rfl := ret_nil h; exact Big.delay
-        | Builtin b => obtain rfl := ret_nil h; exact Big.builtin
-        | Error => exact absurd h stepN_error
-        | Force M =>
-          have h : stepN sv (over [.ForceFrame] (.Eval [] ρ M)) n = .Return [] v := h
-          obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-          exact Big.force (ih m (.eval ρ M) f (by simp only [Goal.rank]; omega) h₁)
-            (ih (n - m) (.force f) v (by simp only [Goal.rank]; omega) h₂)
-        | Apply M N =>
-          have h : stepN sv (over [.LeftApplicationToTerm N ρ] (.Eval [] ρ M)) n = .Return [] v := h
-          obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-          obtain ⟨r, hr⟩ : ∃ r, n - m = r + 1 := by
-            cases hnm : n - m with
-            | zero => rw [hnm] at h₂; simp [stepN] at h₂
-            | succ r => exact ⟨r, rfl⟩
-          rw [hr] at h₂
-          have h₂ : stepN sv (over [.RightApplicationOfValue f] (.Eval [] ρ N)) r = .Return [] v := h₂
-          obtain ⟨m', hm', a, h₃, h₄⟩ := split_run h₂
-          obtain ⟨r', hr'⟩ : ∃ r', r - m' = r' + 1 := by
-            cases hrm : r - m' with
-            | zero => rw [hrm] at h₄; simp [stepN] at h₄
-            | succ r' => exact ⟨r', rfl⟩
-          rw [hr'] at h₄
-          have h₄ : stepN sv (step sv (.Return [.RightApplicationOfValue f] a)) r' = .Return [] v := h₄
-          rw [step_right_application] at h₄
-          exact Big.app (ih m (.eval ρ M) f (by simp only [Goal.rank]; omega) h₁)
-            (ih m' (.eval ρ N) a (by simp only [Goal.rank]; omega) h₃)
-            (ih (r' + 1) (.apply f a) v (by simp only [Goal.rank]; omega) h₄)
-        | Constr i Ts =>
-          cases Ts with
-          | nil => obtain rfl := ret_nil h; exact Big.constrNil
-          | cons M Ms =>
-            exact Big.constr (ih n (.args i [] ρ M Ms) v (by simp only [Goal.rank]; omega) h)
-        | Case N Ms =>
-          have h : stepN sv (over [.CaseScrutinee Ms ρ] (.Eval [] ρ N)) n = .Return [] v := h
-          obtain ⟨m, hm, sc, h₁, h₂⟩ := split_run h
-          exact Big.case (ih m (.eval ρ N) sc (by simp only [Goal.rank]; omega) h₁)
-            (ih (n - m) (.case ρ Ms sc) v (by simp only [Goal.rank]; omega) h₂)
-    | apply f a =>
-      simp only [Goal.rank] at hlt
-      cases n with
-      | zero => simp [Goal.start, stepN] at h
-      | succ n =>
-        have h : stepN sv (step sv (.Return [.LeftApplicationToValue a] f)) n = .Return [] v := h
-        cases f with
-        | VLam M ρ =>
-          exact Big.applyLam (ih n (.eval (a :: ρ) M) v (by simp only [Goal.rank]; omega) h)
-        | VBuiltin b Vs η =>
-          cases η with
-          | One x =>
-            cases x with
-            | ArgV =>
-              cases hb : evaluateBuiltinFunction sv b (a :: Vs) with
-              | none =>
-                simp only [step, evalBuiltin, hb] at h
-                exact absurd h stepN_error
-              | some V =>
-                simp only [step, evalBuiltin, hb] at h
-                obtain rfl := ret_nil h
-                exact Big.applyBuiltin hb
-            | ArgQ => exact absurd h stepN_error
-          | More x η =>
-            cases x with
-            | ArgV => obtain rfl := ret_nil h; exact Big.applyPartial
-            | ArgQ => exact absurd h stepN_error
-        | VCon c => exact absurd h stepN_error
-        | VDelay M ρ => exact absurd h stepN_error
-        | VConstr i Vs => exact absurd h stepN_error
-    | applyAll f as =>
-      simp only [Goal.rank] at hlt
-      cases as with
-      | nil => obtain rfl := ret_nil h; exact Big.applyNil
-      | cons a as =>
-        have h : stepN sv (over (step.folding as []) (.Return [.LeftApplicationToValue a] f)) n =
-            .Return [] v := h
-        obtain ⟨m, hm, g, h₁, h₂⟩ := split_run h
-        have hm₀ : m ≠ 0 := by rintro rfl; simp [stepN] at h₁
-        exact Big.applyCons (ih m (.apply f a) g (by simp only [Goal.rank]; omega) h₁)
-          (ih (n - m) (.applyAll g as) v (by simp only [Goal.rank]; omega) h₂)
-    | force f =>
-      simp only [Goal.rank] at hlt
-      cases n with
-      | zero => simp [Goal.start, stepN] at h
-      | succ n =>
-        have h : stepN sv (step sv (.Return [.ForceFrame] f)) n = .Return [] v := h
-        cases f with
-        | VDelay M ρ =>
-          exact Big.forceDelay (ih n (.eval ρ M) v (by simp only [Goal.rank]; omega) h)
-        | VBuiltin b Vs η =>
-          cases η with
-          | One x =>
-            cases x with
-            | ArgQ =>
-              cases hb : evaluateBuiltinFunction sv b Vs with
-              | none =>
-                simp only [step, evalBuiltin, hb] at h
-                exact absurd h stepN_error
-              | some V =>
-                simp only [step, evalBuiltin, hb] at h
-                obtain rfl := ret_nil h
-                exact Big.forceBuiltin hb
-            | ArgV => exact absurd h stepN_error
-          | More x η =>
-            cases x with
-            | ArgQ => obtain rfl := ret_nil h; exact Big.forcePartial
-            | ArgV => exact absurd h stepN_error
-        | VCon c => exact absurd h stepN_error
-        | VLam M ρ => exact absurd h stepN_error
-        | VConstr i Vs => exact absurd h stepN_error
-    | case ρ Ms sc =>
-      simp only [Goal.rank] at hlt
-      cases n with
-      | zero => simp [Goal.start, stepN] at h
-      | succ n =>
-        have h : stepN sv (step sv (.Return [.CaseScrutinee Ms ρ] sc)) n = .Return [] v := h
-        cases sc with
-        | VConstr i Vs =>
-          cases hmi : List.get?Internal Ms i with
-          | none =>
-            simp only [step, hmi] at h
-            exact absurd h stepN_error
-          | some mi =>
-            simp only [step, hmi] at h
-            have h : stepN sv (over (step.folding Vs []) (.Eval [] ρ mi)) n = .Return [] v := h
-            obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-            exact Big.caseConstr hmi (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-              (ih (n - m) (.applyAll f Vs) v (by simp only [Goal.rank]; omega) h₂)
-        | VCon c =>
-          cases c with
-          | Integer k =>
-            cases hmi : caseBranch Ms k with
-            | none =>
-              simp only [step, hmi] at h
-              exact absurd h stepN_error
-            | some mi =>
-              simp only [step, hmi] at h
-              exact Big.caseInteger hmi (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | Bool b =>
-            cases b with
-            | true =>
-              cases hl : (Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 1 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact Big.caseTrue (beq_iff_eq.mp hl) hmi
-                    (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-            | false =>
-              cases hl : (Ms.length == 1 || Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 0 with
-                | none =>
-                  simp only [step, hl, hmi, Bool.false_eq_true, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, Bool.false_eq_true, ↓reduceIte] at h
-                  exact Big.caseFalse hl hmi (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | Unit =>
-            cases hl : (Ms.length == 1) with
-            | false =>
-              simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-              exact absurd h stepN_error
-            | true =>
-              cases hmi : Ms[0]? with
-              | none =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | some mi =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                exact Big.caseUnit (beq_iff_eq.mp hl) hmi
-                  (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | Pair p =>
-            cases hl : (Ms.length == 1) with
-            | false =>
-              simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-              exact absurd h stepN_error
-            | true =>
-              cases hmi : List.get?Internal Ms 0 with
-              | none =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | some mi =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                have h : stepN sv (over (step.folding [.VCon p.1, .VCon p.2] []) (.Eval [] ρ mi)) n =
-                    .Return [] v := h
-                obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-                exact Big.casePair (beq_iff_eq.mp hl) hmi
-                  (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-                  (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
-          | PairData p =>
-            cases hl : (Ms.length == 1) with
-            | false =>
-              simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-              exact absurd h stepN_error
-            | true =>
-              cases hmi : List.get?Internal Ms 0 with
-              | none =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | some mi =>
-                simp only [step, hl, hmi, ↓reduceIte] at h
-                have h : stepN sv (over (step.folding [.VCon (.Data p.1), .VCon (.Data p.2)] [])
-                    (.Eval [] ρ mi)) n = .Return [] v := h
-                obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-                exact Big.casePairData (beq_iff_eq.mp hl) hmi
-                  (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-                  (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
-          | ConstList l =>
-            cases l with
-            | cons c cs =>
-              cases hl : (Ms.length == 1 || Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 0 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  have h : stepN sv (over (step.folding [.VCon c, .VCon (.ConstList cs)] [])
-                      (.Eval [] ρ mi)) n = .Return [] v := h
-                  obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-                  exact Big.caseListCons hl hmi
-                    (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-                    (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
-            | nil =>
-              cases hl : (Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 1 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact Big.caseListNil (beq_iff_eq.mp hl) hmi
-                    (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | ConstDataList l =>
-            cases l with
-            | cons c cs =>
-              cases hl : (Ms.length == 1 || Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : Ms[0]? with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  have h : stepN sv (over (step.folding [.VCon (.Data c), .VCon (.ConstDataList cs)] [])
-                      (.Eval [] ρ mi)) n = .Return [] v := h
-                  obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-                  exact Big.caseDataCons hl hmi
-                    (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-                    (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
-            | nil =>
-              cases hl : (Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 1 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact Big.caseDataNil (beq_iff_eq.mp hl) hmi
-                    (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | ConstPairDataList l =>
-            cases l with
-            | cons c cs =>
-              cases hl : (Ms.length == 1 || Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 0 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  have h : stepN sv (over (step.folding [.VCon (.PairData c),
-                      .VCon (.ConstPairDataList cs)] []) (.Eval [] ρ mi)) n = .Return [] v := h
-                  obtain ⟨m, hm, f, h₁, h₂⟩ := split_run h
-                  exact Big.casePairDataCons hl hmi
-                    (ih m (.eval ρ mi) f (by simp only [Goal.rank]; omega) h₁)
-                    (ih (n - m) (.applyAll f _) v (by simp only [Goal.rank]; omega) h₂)
-            | nil =>
-              cases hl : (Ms.length == 2) with
-              | false =>
-                simp only [step, hl, Bool.false_eq_true, ↓reduceIte] at h
-                exact absurd h stepN_error
-              | true =>
-                cases hmi : List.get?Internal Ms 1 with
-                | none =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact absurd h stepN_error
-                | some mi =>
-                  simp only [step, hl, hmi, ↓reduceIte] at h
-                  exact Big.casePairDataNil (beq_iff_eq.mp hl) hmi
-                    (ih n (.eval ρ mi) v (by simp only [Goal.rank]; omega) h)
-          | _ => exact absurd h stepN_error
-        | VDelay M ρ' => exact absurd h stepN_error
-        | VLam M ρ' => exact absurd h stepN_error
-        | VBuiltin b Vs η => exact absurd h stepN_error
-    | args i acc ρ M Ms =>
-      simp only [Goal.rank] at hlt
-      have h : stepN sv (over [.ConstructorArgument i acc Ms ρ] (.Eval [] ρ M)) n = .Return [] v := h
-      obtain ⟨m, hm, x, h₁, h₂⟩ := split_run h
-      obtain ⟨r, hr⟩ : ∃ r, n - m = r + 1 := by
-        cases hnm : n - m with
-        | zero => rw [hnm] at h₂; simp [stepN] at h₂
-        | succ r => exact ⟨r, rfl⟩
-      rw [hr] at h₂
-      cases Ms with
-      | nil =>
-        have h₂ : stepN sv (.Return [] (.VConstr i (List.reverse (x :: acc)))) r = .Return [] v := h₂
-        obtain rfl := ret_nil h₂
-        exact Big.argsLast (ih m (.eval ρ M) x (by simp only [Goal.rank]; omega) h₁)
-      | cons M' Ms =>
-        have h₂ : stepN sv ((Goal.args i (x :: acc) ρ M' Ms).start []) r = .Return [] v := h₂
-        exact Big.argsNext (ih m (.eval ρ M) x (by simp only [Goal.rank]; omega) h₁)
-          (ih r (.args i (x :: acc) ρ M' Ms) v (by simp only [Goal.rank]; omega) h₂)
+    | eval ρ t => exact big_of_stepN_eval ih hlt h
+    | apply f a => exact big_of_stepN_apply ih hlt h
+    | applyAll f as => exact big_of_stepN_applyAll ih hlt h
+    | force f => exact big_of_stepN_force ih hlt h
+    | case ρ Ms sc => exact big_of_stepN_case ih hlt h
+    | args i acc ρ M Ms => exact big_of_stepN_args ih hlt h
 
 /-- The converse of `Big.run`, on no stack: where the machine, from where `g` starts, comes to `v`,
     `g` computes `v`. -/
