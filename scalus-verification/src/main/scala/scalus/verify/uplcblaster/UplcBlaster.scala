@@ -1115,7 +1115,7 @@ object UplcBlaster {
                 // field of a class: there it has no `Data`, and what Blaster takes of a statement
                 // is read of its quantifiers' types ([[FunctionVariables]]).
                 val expanded =
-                    if isFunction(ident.tp) then
+                    if SIRType.isPolyFunOrFun(ident.tp) then
                         expansion.variables += 1
                         Right(
                           List(new PropExpr.Ident[Any](ident.name, 0L, unwrap(ident.tp))) -> None
@@ -1154,7 +1154,7 @@ object UplcBlaster {
                     val positions = (from until binders.size).toList
                     // Lean's lambda may return a value of no type of the function's result, as
                     // a Bool where it returns an Integer: no function of the type does.
-                    if isFunction(ident.tp) then
+                    if SIRType.isPolyFunOrFun(ident.tp) then
                         functionBinders ++= positions
                         inexact ++= positions
                     positions -> built.map(Binding(ident.name, ident.tp, _)).toList
@@ -1578,13 +1578,13 @@ object UplcBlaster {
       * length is any length.
       */
     private def variableOf(tp: SIRType): Option[Variable] = unwrap(tp) match
-        case _ if DataEncoding.encoded(tp).isDefined => Some(Variable.EncodedData)
-        case SIRType.Integer                         => Some(Variable.Integer)
-        case SIRType.Boolean                         => Some(Variable.Boolean)
-        case SIRType.ByteString                      => Some(Variable.ByteString)
-        case SIRType.String                          => Some(Variable.String)
-        case whole if isWholeData(whole)             => Some(Variable.WholeData)
-        case _: SIRType.Fun                          => Some(Variable.Function)
+        case _ if DataEncoding.encoded(tp).isDefined      => Some(Variable.EncodedData)
+        case SIRType.Integer                              => Some(Variable.Integer)
+        case SIRType.Boolean                              => Some(Variable.Boolean)
+        case SIRType.ByteString                           => Some(Variable.ByteString)
+        case SIRType.String                               => Some(Variable.String)
+        case whole if isWholeData(whole)                  => Some(Variable.WholeData)
+        case function if SIRType.isPolyFunOrFun(function) => Some(Variable.Function)
         // One constructor of a type, as `Data.I` or `List.Cons`: Lean's variable for it would be
         // one of the whole type, which has other values.
         case SIRType.CaseClass(_, _, Some(_)) => None

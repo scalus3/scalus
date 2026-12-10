@@ -2,6 +2,7 @@ package scalus.verify.uplcblaster
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.onchain.plutus.prelude
+import scalus.compiler.sir.SIRType
 import scalus.uplc.builtin.Data
 import scalus.verify.*
 import scalus.verify.Props.*
@@ -36,7 +37,16 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
     test("Blaster takes no statement that applies a function, and says why") {
         val refused = blaster.prepare(goalOf("applied", applied))
         assert(refused.isLeft)
-        assert(refused.left.exists(_.toString.contains("p is a function")), refused)
+        // Where the statement uses it: `applied`'s test, above.
+        assert(
+          refused.left.exists(
+            _.toString.contains(
+              "p is a function, and the statement uses it at " +
+                  "FunctionVariablesTest.scala:35"
+            )
+          ),
+          refused
+        )
         assert(refused.left.exists(_.toString.contains("lean-manual")), refused)
     }
 
@@ -68,7 +78,7 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
         val prepared = new CallsAsUnknowns(blaster)
             .prepare(goalOf("passed", passed))
             .fold(report => fail(report.toString), identity)
-        assert(!prepared.lowered.binders.exists(binder => SirTypes.isFunction(binder.tp)))
+        assert(!prepared.lowered.binders.exists(binder => SIRType.isPolyFunOrFun(binder.tp)))
     }
 
     test("a proof by hand takes a function only where it stands for every value") {

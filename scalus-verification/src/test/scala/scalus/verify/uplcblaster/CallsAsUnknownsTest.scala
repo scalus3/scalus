@@ -417,7 +417,13 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         )
         verify(VerificationRequest(either, unknowns)) match
             case VerificationResult.Inconclusive(reason) =>
-                assert(reason.contains("which is not lowered: p is a function"), reason)
+                assert(
+                  reason.contains(
+                    "which is not lowered: p is a function, and the statement uses it at " +
+                        "CallsAsUnknownsTest.scala:416"
+                  ),
+                  reason
+                )
             case other => fail(s"expected no result, got ${other.show}")
     }
 
