@@ -497,7 +497,7 @@ object Term {
           *   vr"foo${idx}" == Var(NamedDeBruijn("foo0"))
           *   }}}
           */
-        def vr(args: Any*): Term = Term.Var(NamedDeBruijn(sc.parts.head))
+        def vr(args: Any*): Term = Term.Var(NamedDeBruijn(sc.s(args*)))
 
     extension [A: Constant.LiftValue](a: A)
         def asTerm: Term = Term.Const(summon[Constant.LiftValue[A]].lift(a))

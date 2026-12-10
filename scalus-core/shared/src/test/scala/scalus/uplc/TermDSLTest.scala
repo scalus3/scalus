@@ -80,6 +80,12 @@ class TermDSLTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitra
         }
     }
 
+    test("vr interpolator keeps its arguments") {
+        val j = 7
+        assert(vr"o$j" == vr("o7"))
+        assert(vr"foo${j}bar${j + 1}" == vr("foo7bar8"))
+    }
+
     test("pretty Apply") {
         val t = vr"f" $ vr"x" $ vr"y" $ vr"z"
         assert(t.show == "[f x y z]")
