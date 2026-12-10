@@ -157,6 +157,11 @@
 - `UplcParser.stringChar`, `escapeSequence`, `decimalChar`, `octalChar`, `hexChar` and
   `unicodeChar`: they read a numeric escape as one `Char`. Use `UplcParser.stringLiteral`.
 
+### Removed
+
+- `scalus-verification` (experimental): `scalus.verify.lean.LeanExporter`, which nothing called.
+  The Lean of a statement is the module `sbt leanExport` writes, over the programs of its tests.
+
 ### Fixed
 
 - `BlockFile` decodes a block's transactions at the lowest protocol version of the block's era, as

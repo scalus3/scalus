@@ -441,8 +441,10 @@ workspace to start a server in. Three things are written into a workspace direct
   has a directory in the workspace as its default. A kept check that lies in the workspace
   opens in an editor with Lean's own tooling, and finds the libraries.
 
-- **The generated Lean.** `LeanExporter` renders a statement as a Lean proposition, and
-  `lean-direct` maps the functions it uses to Lean functions
+- **The generated Lean.** The statements proved, over the programs of their tests
+  ([statements as Lean modules](lean-export.md)), and the Lean types of a contract's Scala
+  types ([Lean types for Scala types](lean-types.md)); `lean-direct`, which is not built, would
+  add the functions a statement uses, mapped to Lean functions
   ([overview §6.3](../verification-overview.md)). They are written into the workspace as
   modules. Unlike a check they have to be files: a proof imports them, and Lean builds what a
   document imports from the workspace's sources.
@@ -468,8 +470,8 @@ that requires it ("Several workspaces").
 - **The generated Lean**, in part. The Lean types of a contract's Scala types are written into
   the workspace, under `<Package>/Generated` ([Lean types for Scala types](lean-types.md)).
   So are the statements proved, over the programs of their tests
-  ([statements as Lean modules](lean-export.md)). `LeanExporter`, a statement over functions
-  mapped to Lean, still waits for `lean-direct`.
+  ([statements as Lean modules](lean-export.md)). A statement over functions mapped to Lean
+  waits for `lean-direct`.
 
 ## Keeping prepared leaves
 
