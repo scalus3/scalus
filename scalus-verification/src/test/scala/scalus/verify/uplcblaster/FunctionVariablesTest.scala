@@ -10,6 +10,7 @@ import scalus.verify.lean.{LeanServer, LeanServerProvider}
 import scalus.verify.lean.LeanServer.{Message, Result, Severity}
 
 import java.nio.file.{Files, Path}
+import scala.compiletime.testing.typeCheckErrors
 import scala.concurrent.duration.*
 
 /** Statements of every function ([[Quantifiable.function]]): what `blaster-uplc` takes of them
@@ -42,7 +43,7 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
           refused.left.exists(
             _.toString.contains(
               "p is a function, and the statement uses it at " +
-                  "FunctionVariablesTest.scala:35"
+                  "FunctionVariablesTest.scala:36"
             )
           ),
           refused
@@ -74,7 +75,12 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
         val passed = forAll[BigInt => Boolean, prelude.List[BigInt]]((p, xs) =>
             xs.exists(p) || !xs.exists(p)
         )
-        assert(blaster.prepare(goalOf("passed", passed)).isLeft)
+        assert(
+          blaster
+              .prepare(goalOf("passed", passed))
+              .left
+              .exists(_.toString.contains("p is a function"))
+        )
         val prepared = new CallsAsUnknowns(blaster)
             .prepare(goalOf("passed", passed))
             .fold(report => fail(report.toString), identity)
@@ -92,8 +98,32 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
         assert(refused.left.exists(_.toString.contains("a function, which is any lambda")), refused)
         // A forAll in a premise asks for a witness as well.
         val premised = forAll[BigInt => Boolean](p => p(BigInt(0))) ==>: Prop(true)
-        assert(manual.prepare(goalOf("premised", premised)).isLeft)
+        val refusedPremise = manual.prepare(goalOf("premised", premised))
+        assert(
+          refusedPremise.left.exists(_.toString.contains("a function, which is any lambda")),
+          refusedPremise
+        )
         assert(manual.prepare(goalOf("applied", applied)).isRight)
+    }
+
+    test("a function that no expression uses is left out wherever it stands, by every tactic") {
+        // Where a witness is asked: as a variable it would stand for some value only.
+        val idle = forAll[BigInt](x => (x + BigInt(0) == x) && exists[BigInt => Boolean](p => true))
+        val goal = goalOf("idle", idle)
+        def binders(lowered: UplcBlaster.Lowered) =
+            lowered.binders.map(binder => PropIdentity.written(binder.name))
+        val byBlaster = blaster.prepare(goal).fold(report => fail(report.toString), identity)
+        assert(binders(byBlaster) == List("x"))
+        val byHand = LeanManual
+            .ofAnyRun("Vault.Proofs.Idle", "Vault.Proofs.Idle.p", noLean)
+            .prepare(goal)
+            .fold(report => fail(report.toString), identity)
+        assert(binders(byHand.asWritten) == List("x"))
+        // At a budget too: no program applies it.
+        val atBudget = LeanManual("Vault.Proofs.Idle", "Vault.Proofs.Idle.p", 120, noLean)
+            .prepare(goal)
+            .fold(report => fail(report.toString), identity)
+        assert(binders(atBudget.asWritten) == List("x"))
     }
 
     test("a function given as a witness is one whose code Blaster has") {
@@ -106,7 +136,8 @@ class FunctionVariablesTest extends AnyFunSuite with LeanProofsSuite {
     }
 
     test("a class with a field of a function type is not quantified over") {
-        assertTypeError("forAll[(BigInt, BigInt => Boolean)](t => t._1 == t._1)")
+        val errors = typeCheckErrors("forAll[(BigInt, BigInt => Boolean)](t => t._1 == t._1)")
+        assert(errors.exists(_.message.contains("a field of a function type")), errors)
         assertCompiles("forAll[(BigInt, Boolean)](t => t._1 == t._1)")
     }
 

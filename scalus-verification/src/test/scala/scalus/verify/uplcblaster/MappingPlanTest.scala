@@ -249,15 +249,15 @@ class MappingPlanTest extends AnyFunSuite {
         assert(lowered(witnessed).plan.nodes.isEmpty)
     }
 
-    test("a class with a function field is refused at that field, as before") {
+    test("a class with a function field is refused at that field, a function inside a value") {
         val refused = UplcBlaster.lower(
           forAll[prelude.Option[PlanFunction]](o => denotes(o)),
           FunctionTable.empty
         )
-        // The refusal of the field's type, a function: not of the class, nor an exception.
+        // The refusal of the field, a function: not of the class, nor an exception.
         assert(
           refused.left.exists(reason =>
-              reason.contains("binder is not supported, only BigInt, Boolean, ByteString")
+              reason.contains("o.Some.value.f: Int -> Int, a function inside a value")
           ),
           refused
         )

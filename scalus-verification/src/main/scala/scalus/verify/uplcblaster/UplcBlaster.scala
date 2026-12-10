@@ -315,7 +315,7 @@ final class UplcBlaster private (
       * the artifact's budget, and as written where that decided ([[UplcBlaster.statementModule]]).
       * A proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is of other programs: the
       * module states `goal`, which this tactic lowers as written, of runs of any number of steps:
-      * of every function where it has a variable of one, as a proof by hand reads it, though
+      * of every function where it uses a variable of one, as a proof by hand reads it, though
       * Blaster took the statement only with the walks the function was passed to as unknowns
       * ([[FunctionVariables]]). The reason where the goal is not in the tactic's language.
       */
@@ -326,7 +326,8 @@ final class UplcBlaster private (
         directory: String
     ): Either[String, UplcBlaster.StatementModule] = {
         val asWritten =
-            if artifact.kind == ProofKind.BlasterOfUnknowns then lowered(goal, goal.statement.prop)
+            if artifact.kind == ProofKind.BlasterOfUnknowns then
+                lowered(goal, FunctionVariables.withoutUnused(goal.statement.prop))
             else prepare(goal)
         asWritten.left
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
@@ -472,10 +473,11 @@ final class UplcBlaster private (
 object UplcBlaster {
 
     /** The report that `goal` is not in the tactic's language, for `reason`. */
-    private[uplcblaster] def unsupported(goal: Goal, reason: String): CompatibilityReport =
+    private[uplcblaster] def unsupported(goal: Goal, reason: String): CompatibilityReport = {
         CompatibilityReport(
           List(CompatibilityIssue.UnsupportedFeature(List(goal.statement.name), reason))
         )
+    }
 
     /** What Lean reported about a statement, and which compiled programs it was about.
       *
@@ -1855,6 +1857,12 @@ object UplcBlaster {
               s"a ${one.show} binder is not supported: it is one constructor of ${parent.show}, " +
                   s"and Lean's variable for it would have the other values of ${parent.show}. " +
                   s"Quantify over ${parent.show}"
+            )
+        case function if SIRType.isPolyFunOrFun(function) =>
+            Left(
+              s"${PropIdentity.written(name)}: ${function.show}, a function inside a value, as " +
+                  "a field of a class: a function is a variable only as a quantifier's own, as in " +
+                  "forAll[A => B]"
             )
         case other =>
             Left(

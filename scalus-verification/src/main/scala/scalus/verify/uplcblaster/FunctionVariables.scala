@@ -17,51 +17,66 @@ import scalus.verify.{Prop, PropExpr, PropIdentity}
   */
 private[uplcblaster] object FunctionVariables {
 
-    /** `prop` without its quantifiers over functions, which no expression in their scope uses, or
-      * why Blaster cannot take it: a variable that one uses. A function given as the witness of an
-      * `existsLet` is no variable: its code is the witness's.
+    /** `prop` without its quantifiers over functions that no expression in their scope uses: such a
+      * quantifier says nothing, as every type has values, wherever it stands. Every tactic lowers
+      * this: a function left out is no variable of the programs, so it is not refused where it
+      * would stand for some value only.
+      */
+    def withoutUnused(prop: Prop): Prop = prop match
+        case Prop.Forall(ident, body) if unused(ident, body)       => withoutUnused(body)
+        case Prop.Exists(ident, None, body) if unused(ident, body) => withoutUnused(body)
+        case Prop.Forall(ident, body) => Prop.Forall(ident, withoutUnused(body))
+        // Of a witness, a function too, the code is known: the lowering puts it in its place.
+        case Prop.Exists(ident, witness, body) => Prop.Exists(ident, witness, withoutUnused(body))
+        case Prop.Call(fn, arg, result, total, body) =>
+            Prop.Call(fn, arg, result, total, withoutUnused(body))
+        case Prop.And(left, right)     => Prop.And(withoutUnused(left), withoutUnused(right))
+        case Prop.Or(left, right)      => Prop.Or(withoutUnused(left), withoutUnused(right))
+        case Prop.Implies(left, right) => Prop.Implies(withoutUnused(left), withoutUnused(right))
+        case Prop.Rejects(left, right) => Prop.Rejects(withoutUnused(left), withoutUnused(right))
+        case Prop.Iff(left, right)     => Prop.Iff(withoutUnused(left), withoutUnused(right))
+        case Prop.Not(inner)           => Prop.Not(withoutUnused(inner))
+        case leaf @ (_: Prop.Bool | _: Prop.Denotes[?] | _: Prop.Equal[?] | _: Prop.Satisfies) =>
+            leaf
+
+    /** `prop` as Blaster takes it, [[withoutUnused]], or why it cannot: a variable of a function
+      * that an expression uses. A function given as the witness of an `existsLet` is no variable:
+      * its code is the witness's.
       */
     def forBlaster(prop: Prop): Either[String, Prop] = {
-        def unused(ident: PropExpr.Ident[?], body: Prop): Either[String, Prop] =
-            useOf(body, ident.name) match
-                case Some(place) =>
-                    Left(
-                      s"${PropIdentity.written(ident.name)} is a function, and the statement " +
-                          s"uses it${at(place)}: Blaster cannot run a function whose code it does " +
-                          "not know. A proof by hand (lean-manual) takes the statement where the " +
-                          "variable stands for every function, as in a forAll in a positive " +
-                          "position"
-                    )
-                case None => forBlaster(body)
-        prop match
-            case Prop.Forall(ident, body) if SIRType.isPolyFunOrFun(ident.tp) =>
-                unused(ident, body)
-            case Prop.Exists(ident, None, body) if SIRType.isPolyFunOrFun(ident.tp) =>
-                unused(ident, body)
-            case Prop.Forall(ident, body) => forBlaster(body).map(Prop.Forall(ident, _))
-            // Of a witness, a function too, the code is known: the lowering puts it in its place.
-            case Prop.Exists(ident, witness, body) =>
-                forBlaster(body).map(Prop.Exists(ident, witness, _))
-            case Prop.Call(fn, arg, result, total, body) =>
-                forBlaster(body).map(Prop.Call(fn, arg, result, total, _))
-            case Prop.And(left, right)     => both(left, right)(Prop.And(_, _))
-            case Prop.Or(left, right)      => both(left, right)(Prop.Or(_, _))
-            case Prop.Implies(left, right) => both(left, right)(Prop.Implies(_, _))
-            case Prop.Rejects(left, right) => both(left, right)(Prop.Rejects(_, _))
-            case Prop.Iff(left, right)     => both(left, right)(Prop.Iff(_, _))
-            case Prop.Not(inner)           => forBlaster(inner).map(Prop.Not(_))
-            case leaf @ (_: Prop.Bool | _: Prop.Denotes[?] | _: Prop.Equal[?] |
-                _: Prop.Satisfies) =>
-                Right(leaf)
+        val lowered = withoutUnused(prop)
+        used(lowered) match
+            case Some((ident, place)) =>
+                Left(
+                  s"${PropIdentity.written(ident.name)} is a function, and the statement uses " +
+                      s"it${at(place)}: Blaster cannot run a function whose code it does not " +
+                      "know. A proof by hand (lean-manual) takes the statement where the variable " +
+                      "stands for every function, as in a forAll in a positive position"
+                )
+            case None => Right(lowered)
     }
 
-    private def both(left: Prop, right: Prop)(
-        build: (Prop, Prop) => Prop
-    ): Either[String, Prop] =
-        for
-            l <- forBlaster(left)
-            r <- forBlaster(right)
-        yield build(l, r)
+    private def isFunction(ident: PropExpr.Ident[?]): Boolean = SIRType.isPolyFunOrFun(ident.tp)
+
+    private def unused(ident: PropExpr.Ident[?], body: Prop): Boolean =
+        isFunction(ident) && useOf(body, ident.name).isEmpty
+
+    /** The first quantifier of `prop` over a function, and where its scope uses it. */
+    private def used(prop: Prop): Option[(PropExpr.Ident[?], SIRPosition)] = prop match
+        case Prop.Forall(ident, body) if isFunction(ident) =>
+            Some(ident -> useOf(body, ident.name).getOrElse(SIRPosition.empty))
+        case Prop.Exists(ident, None, body) if isFunction(ident) =>
+            Some(ident -> useOf(body, ident.name).getOrElse(SIRPosition.empty))
+        case Prop.Forall(_, body)        => used(body)
+        case Prop.Exists(_, _, body)     => used(body)
+        case Prop.Call(_, _, _, _, body) => used(body)
+        case Prop.And(left, right)       => used(left).orElse(used(right))
+        case Prop.Or(left, right)        => used(left).orElse(used(right))
+        case Prop.Implies(left, right)   => used(left).orElse(used(right))
+        case Prop.Rejects(left, right)   => used(left).orElse(used(right))
+        case Prop.Iff(left, right)       => used(left).orElse(used(right))
+        case Prop.Not(inner)             => used(inner)
+        case _: Prop.Bool | _: Prop.Denotes[?] | _: Prop.Equal[?] | _: Prop.Satisfies => None
 
     /** Where an expression of `prop` first uses the variable `name`, where no variable of its own
       * of that name is in scope: the place of the use in the source, or of the nearest expression
@@ -140,7 +155,11 @@ private[uplcblaster] object FunctionVariables {
     }
 
     /** ` at <file>:<line>` of `place`, as a person finds it, or nothing where it is not known. */
-    private def at(place: SIRPosition): String =
-        if place.file.isEmpty then ""
-        else s" at ${place.file.substring(place.file.lastIndexOf('/') + 1)}:${place.startLine + 1}"
+    private def at(place: SIRPosition): String = {
+        val file = place.file
+        if file.isEmpty then ""
+        else
+            val name = file.substring(math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1)
+            s" at $name:${place.startLine + 1}"
+    }
 }

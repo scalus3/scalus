@@ -107,8 +107,9 @@ not end), and its theorem is of every function
 it fails with it: `xs.exists(p) || !xs.exists(p)` is false where `p` fails, and
 `xs.exists(p) ==>: xs.exists(p)` holds of every function (`CallsAsUnknownsTest`). A statement
 proved so is written to its module as written, of every lambda, as a proof by hand reads it. A
-class with a field of a function type is not quantified over: `Quantifiable` refuses it at
-compile time.
+function inside a value is no variable: a case class with a direct field of a function type is a
+compile error (`Quantifiable`), and one deeper, as in an enum's constructor or an `Option`, the
+tactic refuses, and says so.
 
 To Lean the items of such a variable are any `Data`, which are more values than its type has. So the
 quantifier restricts it with a predicate derived recursively from the type, along the type's `Data`
