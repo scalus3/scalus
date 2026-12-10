@@ -115,14 +115,16 @@ final class CallsAsUnknowns(
         module: String,
         directory: String,
         statementModule: String
-    ): Either[String, UplcBlaster.StatementModule] =
+    ): Either[String, UplcBlaster.StatementModule] = {
         prepare(goal).left
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
             .map { prepared =>
+                val lowered = prepared.lowered
+                // The lowering as written is named for the trace: the check is the statement's.
                 val checked =
                     if artifact.asWritten then
-                        prepared.lowered.unrewritten.getOrElse(prepared.lowered)
-                    else prepared.lowered
+                        lowered.unrewritten.map(_.copy(name = lowered.name)).getOrElse(lowered)
+                    else lowered
                 UplcBlaster.checkModule(
                   checked,
                   artifact.budget,
@@ -132,6 +134,7 @@ final class CallsAsUnknowns(
                   statementModule
                 )
             }
+    }
 
     // The statement with unknowns is the one checked, and its programs are what a result rests on.
     // Its plan is the statement's own, and no test's: the unknowns of records are `Data`.

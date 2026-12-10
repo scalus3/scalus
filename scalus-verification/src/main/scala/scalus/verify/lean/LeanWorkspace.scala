@@ -54,6 +54,17 @@ object LeanWorkspace {
             workspace.resolve(own).resolve(GeneratedDirectory).resolve(s"$name.lean")
     }
 
+    /** The module named `check` under the module `name` that Scalus writes for `workspace`, as the
+      * check of a statement proved with calls as unknowns: its Lean name, `<Package>.Generated.
+      * <name>.<check>`, its file, and the directory of its programs, in the directory of the
+      * programs of `name`.
+      */
+    def generatedUnder(workspace: Path, name: String, check: String): (String, Path, Path) = {
+        val (module, file) = generated(workspace, name)
+        val directory = file.getParent.resolve(name)
+        (s"$module.$check", directory.resolve(s"$check.lean"), directory.resolve(check))
+    }
+
     /** Writes `text` to `file` where the file is not that text already, and says whether it wrote.
       */
     def write(file: Path, text: String): Boolean = {

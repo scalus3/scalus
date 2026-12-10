@@ -152,25 +152,39 @@ final class LeanProofs private (
                 unknowns.filter(_ => artifactOf(result).kind == ProofKind.BlasterOfUnknowns)
             if leanExport then
                 val _ = writtenStatement(verifier, statement, result, tactic)
-                checked.foreach { unknowns =>
-                    val (_, file, directory, written) =
-                        checkedModule(verifier, statement, result, unknowns)
-                    // The module of the check is in the statement's directory of programs, and
-                    // its own programs under it: the `.gitignore` of the generated modules leaves
-                    // out their texts as well.
-                    writeModule(file.getParent.getParent, file, directory, written)
-                }
+                checked match
+                    case Some(unknowns) =>
+                        val (_, file, directory, written) =
+                            checkedModule(verifier, statement, result, unknowns)
+                        // The module of the check is in the statement's directory of programs, and
+                        // its own programs under it: the `.gitignore` of the generated modules
+                        // leaves out their texts as well.
+                        writeModule(file.getParent.getParent, file, directory, written)
+                    // A statement no longer proved with calls as unknowns keeps no check of an
+                    // earlier proof, which would still say that the statement rests on it.
+                    case None =>
+                        val (_, file, directory) = checkedPaths(statement)
+                        Files.deleteIfExists(file)
+                        scalus.verify.lean.Directories.remove(workspace.resolve(directory))
             else
                 val file =
                     LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))._2
                 if Files.isRegularFile(file) then
                     val (module, _, _, written) = provedModule(verifier, statement, result, tactic)
                     heldToTheCode(statement, module, file, written)
-                    checked.foreach { unknowns =>
-                        val (module, file, _, written) =
-                            checkedModule(verifier, statement, result, unknowns)
-                        heldToTheCode(statement, module, file, written)
-                    }
+                    checked match
+                        case Some(unknowns) =>
+                            val (module, file, _, written) =
+                                checkedModule(verifier, statement, result, unknowns)
+                            heldToTheCode(statement, module, file, written)
+                        case None =>
+                            val (module, file, _) = checkedPaths(statement)
+                            if Files.isRegularFile(file) then
+                                notOfTheCode(
+                                  s"${statement.name}: the Lean module $module is the check of " +
+                                      "an earlier proof, and the statement is not proved with " +
+                                      "calls as unknowns now. Write it with `sbt leanExport`."
+                                )
             if ualExportDirectory.isDefined then
                 val text = Option(currentLabel).filter(_.nonEmpty).getOrElse(statement.name)
                 propertyOf(verifier, statement, result, text, tactic).foreach { property =>
@@ -201,13 +215,19 @@ final class LeanProofs private (
     ): Unit = {
         claimed(statement, module, file)
         written.unlike(workspace, file).foreach { reason =>
-            val message =
-                s"${statement.name}: the Lean module $module $reason. Write it with `sbt leanExport`."
-            if leanAvailable || sys.env.contains("SCALUS_REQUIRE_LEAN") || requiredByBuild then
-                failed(message)
-            else notChecked(message)
+            notOfTheCode(
+              s"${statement.name}: the Lean module $module $reason. Write it with `sbt leanExport`."
+            )
         }
     }
+
+    /** A module of the workspace that is not the code's, as `message` says: the test fails where
+      * Lean can run, or is required, and is not checked where it cannot, as a stale result is not.
+      */
+    private def notOfTheCode(message: String): Unit =
+        if leanAvailable || sys.env.contains("SCALUS_REQUIRE_LEAN") || requiredByBuild then
+            failed(message)
+        else notChecked(message)
 
     /** Writes the documents of the properties exported ([[ualExportDirectory]]). The blueprint is
       * referred to as `plutus.json` beside them. A checking context is written for each property
@@ -663,14 +683,23 @@ final class LeanProofs private (
         }
 
     /** Fails where the module `module`, in `file`, may not be `statement`'s: it is the module of
-      * the Lean types, or the workspace has it as the module of another statement whose name is the
-      * same Lean name. Neither takes the other's module.
+      * the Lean types, its programs would have the names of those of a check (`<id>_Checked`), or
+      * the workspace has it as the module of another statement whose name is the same Lean name.
+      * Neither takes the other's module.
       */
     private def claimed(statement: Statement, module: String, file: Path): Unit = {
         if module.split('.').lastOption.exists(_.equalsIgnoreCase(LeanProofs.typesModule)) then
             failed(
               s"${statement.name}: its module would be $module, the module of the Lean types: " +
                   "rename it"
+            )
+        // The programs of a module are named after it with `_` for `.`: those of `<id>_Checked`
+        // would be those of `<id>.Checked`, the module of the check of `<id>`.
+        if module.endsWith(s"_${UplcBlaster.checkModuleName}") then
+            failed(
+              s"${statement.name}: its module would be $module, whose programs have the names of " +
+                  s"those of the check of another statement, ${module
+                          .stripSuffix(s"_${UplcBlaster.checkModuleName}")}: rename it"
             )
         if Files.isRegularFile(file) then
             UplcBlaster
@@ -709,6 +738,19 @@ final class LeanProofs private (
               program.show
             )
         }
+        // The programs of an earlier module that had more of them: nothing reads them, and they
+        // would stay committed beside the module.
+        val programs = workspace.resolve(directory)
+        val leaf = """Leaf(\d+)\.(flat|uplc)""".r
+        if Files.isDirectory(programs) then
+            Using
+                .resource(Files.list(programs))(_.iterator().asScala.toList)
+                .filter(path =>
+                    path.getFileName.toString match
+                        case leaf(index, _) => index.toInt >= written.programs.size
+                        case _              => false
+                )
+                .foreach(Files.delete)
     }
 
     /** Writes `statement`, which `result` proved, into the workspace as a Lean module, and returns
@@ -720,10 +762,17 @@ final class LeanProofs private (
       *
       * Lean is not asked: a run without it writes the modules of the results that are kept. A file
       * is written where it is not the text already, so a module of code that has not changed is not
-      * built again.
+      * built again. A statement proved with calls as unknowns is not written here: its module names
+      * the module of its check, which only the export writes, as it has the tactic that proved it.
       */
     def writeStatement(statement: Statement, result: VerificationResult): String = {
         val artifact = artifactOf(result)
+        // Its module names the module of its check, which only the tactic that proved it writes.
+        if artifact.kind == ProofKind.BlasterOfUnknowns then
+            failed(
+              s"${statement.name} is proved with calls as unknowns: its module and the module of " +
+                  "its check are written by the export, which has the tactic (`sbt leanExport`)"
+            )
         writtenStatement(
           verifier,
           statement,
@@ -791,21 +840,28 @@ final class LeanProofs private (
         result: VerificationResult,
         unknowns: CallsAsUnknowns
     ): (String, Path, String, UplcBlaster.StatementModule) = {
-        val id = LeanProofs.moduleName(statement.name)
-        val (statementModule, statementFile) = LeanWorkspace.generated(workspace, id)
-        val name = UplcBlaster.checkModuleName
-        val module = s"$statementModule.$name"
-        val file = statementFile.getParent.resolve(id).resolve(s"$name.lean")
-        val directory = workspace.relativize(file.getParent.resolve(name)).toString
+        val (module, file, directory) = checkedPaths(statement)
         unknowns.checkModule(
           verifier.goalOf(statement),
           artifactOf(result),
           module,
           directory,
-          statementModule
+          module.stripSuffix(s".${UplcBlaster.checkModuleName}")
         ) match
             case Left(reason)   => failed(reason)
             case Right(written) => (module, file, directory, written)
+    }
+
+    /** The name of the module of the check of `statement`, its file, and the directory of its
+      * programs from the workspace's ([[checkedModule]]).
+      */
+    private def checkedPaths(statement: Statement): (String, Path, String) = {
+        val (module, file, directory) = LeanWorkspace.generatedUnder(
+          workspace,
+          LeanProofs.moduleName(statement.name),
+          UplcBlaster.checkModuleName
+        )
+        (module, file, workspace.relativize(directory).toString)
     }
 
     /** `statement`, which `result` proved, as a property of the Universal Annotation Language that

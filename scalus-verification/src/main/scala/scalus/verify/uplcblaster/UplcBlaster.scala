@@ -332,8 +332,11 @@ final class UplcBlaster private (
         asWritten.left
             .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
             .map { prepared =>
+                // The lowering as written is named for the trace, "<name> (as written)": the
+                // module is the statement's, which its header names, and is claimed by.
                 val proved =
-                    if artifact.asWritten then prepared.unrewritten.getOrElse(prepared)
+                    if artifact.asWritten then
+                        prepared.unrewritten.map(_.copy(name = prepared.name)).getOrElse(prepared)
                     else prepared
                 UplcBlaster.statementModule(
                   proved,
@@ -5614,7 +5617,7 @@ object UplcBlaster {
         module: String,
         directory: String,
         statementModule: String
-    ): StatementModule =
+    ): StatementModule = {
         written(
           goal,
           Some(budget),
@@ -5624,6 +5627,7 @@ object UplcBlaster {
           directory,
           Some(statementModule)
         )
+    }
 
     /** The Lean module `module` that states `goal` of runs of any number of steps, for a proof by
       * hand: `def statement : Prop`, over the programs of the statement's tests as
