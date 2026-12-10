@@ -129,30 +129,48 @@ final class LeanProofs private (
       * export: as a Lean module, and as a property that says what runs, the test's name. Each is
       * made by `tactic`, as it lowered the statement for its proof; of a proof with calls as
       * unknowns, by the tactic inside, and the module states the statement of runs of any number of
-      * steps ([[UplcBlaster.statementModule]]). A statement without a name is not exported: a
-      * module and a property are referred to by it. One that has no form in the language, as a
-      * proof within a budget or one with calls as unknowns, is passed over.
+      * steps ([[UplcBlaster.statementModule]]); and `unknowns`, that tactic, writes beside it the
+      * module of the check it closed ([[checkedModule]]). A statement without a name is not
+      * exported: a module and a property are referred to by it. One that has no form in the
+      * language, as a proof within a budget or one with calls as unknowns, is passed over.
       *
       * Where the modules are not written, a module of the statement that the workspace has is held
       * to the code, as the module the export would write now ([[heldToTheCode]]): a proof by hand
       * of it would be checked against programs that are not the code's, or cite an axiom it does
-      * not have. `leanExport` writes it again.
+      * not have. So is the module of its check, which is written with it. `leanExport` writes them
+      * again.
       */
     private def exportProved(
         verifier: Verifier,
         statement: Statement,
         result: VerificationResult,
-        tactic: UplcBlaster
+        tactic: UplcBlaster,
+        unknowns: Option[CallsAsUnknowns]
     ): Unit = {
         if !statement.name.startsWith("#") then
+            val checked =
+                unknowns.filter(_ => artifactOf(result).kind == ProofKind.BlasterOfUnknowns)
             if leanExport then
                 val _ = writtenStatement(verifier, statement, result, tactic)
+                checked.foreach { unknowns =>
+                    val (_, file, directory, written) =
+                        checkedModule(verifier, statement, result, unknowns)
+                    // The module of the check is in the statement's directory of programs, and
+                    // its own programs under it: the `.gitignore` of the generated modules leaves
+                    // out their texts as well.
+                    writeModule(file.getParent.getParent, file, directory, written)
+                }
             else
                 val file =
                     LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))._2
                 if Files.isRegularFile(file) then
                     val (module, _, _, written) = provedModule(verifier, statement, result, tactic)
                     heldToTheCode(statement, module, file, written)
+                    checked.foreach { unknowns =>
+                        val (module, file, _, written) =
+                            checkedModule(verifier, statement, result, unknowns)
+                        heldToTheCode(statement, module, file, written)
+                    }
             if ualExportDirectory.isDefined then
                 val text = Option(currentLabel).filter(_.nonEmpty).getOrElse(statement.name)
                 propertyOf(verifier, statement, result, text, tactic).foreach { property =>
@@ -477,18 +495,21 @@ final class LeanProofs private (
                         checkedProof(artifact)
                         // A negative control that is proved fails its test: it is not exported
                         // as a statement proved. A proof with calls as unknowns is exported by the
-                        // tactic inside, which lowers the statement as written.
+                        // tactic inside, which lowers the statement as written, and its check by
+                        // the tactic itself, which lowers the statement with unknowns.
                         val lowering = request.tactic match
-                            case blaster: UplcBlaster      => Some(blaster)
-                            case unknowns: CallsAsUnknowns => Some(unknowns.inner)
+                            case blaster: UplcBlaster      => Some(blaster -> None)
+                            case unknowns: CallsAsUnknowns => Some(unknowns.inner -> Some(unknowns))
                             case _                         => None
                         lowering match
-                            case Some(blaster) if statement.expected == ExpectedOutcome.Valid =>
+                            case Some((blaster, unknowns))
+                                if statement.expected == ExpectedOutcome.Valid =>
                                 exportProved(
                                   verifier,
                                   statement,
                                   result,
-                                  blaster.withMappingUnlessSet(mapping)
+                                  blaster.withMappingUnlessSet(mapping),
+                                  unknowns.map(_.withInner(_.withMappingUnlessSet(mapping)))
                                 )
                             case _ =>
                     case _ =>
@@ -632,7 +653,12 @@ final class LeanProofs private (
                 val written = tactic.statementModule(prepared, workspace)
                 if leanExport then
                     claimed(statement, written.module, written.file)
-                    writeModule(written.file, written.directory, written.written)
+                    writeModule(
+                      written.file.getParent,
+                      written.file,
+                      written.directory,
+                      written.written
+                    )
                 else heldToTheCode(statement, written.module, written.file, written.written)
         }
 
@@ -659,9 +685,11 @@ final class LeanProofs private (
     }
 
     /** Writes `written`, a statement's module, into `file`, and its programs into `directory`, a
-      * path from the workspace's: each file where its text differs.
+      * path from the workspace's: each file where its text differs. The `.gitignore` of
+      * `generated`, the directory of the generated modules, leaves out the programs as text.
       */
     private def writeModule(
+        generated: Path,
         file: Path,
         directory: String,
         written: UplcBlaster.StatementModule
@@ -669,7 +697,7 @@ final class LeanProofs private (
         // The programs as text are to be read, and Lean does not read them: they are large, change
         // with every change of the code, and are not committed. `leanExport` writes them again.
         LeanWorkspace.write(
-          file.getParent.resolve(".gitignore"),
+          generated.resolve(".gitignore"),
           "# Written by Scalus. The programs as text, to be read: `leanExport` writes them.\n" +
               "*.uplc\n"
         )
@@ -724,7 +752,7 @@ final class LeanProofs private (
                 )
         val (module, file, directory, written) = provedModule(verifier, statement, result, tactic)
         claimed(statement, module, file)
-        writeModule(file, directory, written)
+        writeModule(file.getParent, file, directory, written)
         module
     }
 
@@ -745,6 +773,36 @@ final class LeanProofs private (
           artifactOf(result),
           module,
           directory
+        ) match
+            case Left(reason)   => failed(reason)
+            case Right(written) => (module, file, directory, written)
+    }
+
+    /** The module of the check that `result`, a proof of `statement` with calls as unknowns,
+      * closed, as `unknowns` writes it ([[CallsAsUnknowns.checkModule]]): its name, its file, the
+      * directory of its programs from the workspace's, and the module. It is under the statement's
+      * module, `<module>.Checked`, in the statement's directory of programs, with its own programs
+      * under it: no statement's module is in that directory, as a statement's module name has no
+      * `.`.
+      */
+    private def checkedModule(
+        verifier: Verifier,
+        statement: Statement,
+        result: VerificationResult,
+        unknowns: CallsAsUnknowns
+    ): (String, Path, String, UplcBlaster.StatementModule) = {
+        val id = LeanProofs.moduleName(statement.name)
+        val (statementModule, statementFile) = LeanWorkspace.generated(workspace, id)
+        val name = UplcBlaster.checkModuleName
+        val module = s"$statementModule.$name"
+        val file = statementFile.getParent.resolve(id).resolve(s"$name.lean")
+        val directory = workspace.relativize(file.getParent.resolve(name)).toString
+        unknowns.checkModule(
+          verifier.goalOf(statement),
+          artifactOf(result),
+          module,
+          directory,
+          statementModule
         ) match
             case Left(reason)   => failed(reason)
             case Right(written) => (module, file, directory, written)

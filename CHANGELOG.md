@@ -112,6 +112,9 @@
   the ledger can give a script. `premise ==>?: claim` checks the rejecting form.
   `Verifier.specifications` lists every `Spec.ensures`, `ensuring` and `Spec.expects` with its
   status. The AMM example has proofs written by hand, checked by the `lean-manual` tactic.
+- `scalus-verification` (experimental): `leanExport` writes, for a statement proved with calls as
+  unknowns, the check Blaster closed as the module `<statement's module>.Checked`: the goal of
+  the programs with unknowns, at the proof's budget, and Blaster's verdict on it as its axiom.
 
 ### Changed
 
