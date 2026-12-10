@@ -1,7 +1,7 @@
 package scalus.verify.uplcblaster
 
+import scalus.compiler.sir.{AnnotatedSIR, SIR, SIRPosition, SIRType}
 import scalus.verify.{Prop, PropExpr, PropIdentity}
-import scalus.verify.SirTypes.isFunction
 
 /** The variables of a function type of a statement, as `blaster-uplc` takes them
   * (docs/design/verification-plan.md, §7, decision 10).
@@ -23,17 +23,21 @@ private[uplcblaster] object FunctionVariables {
       */
     def forBlaster(prop: Prop): Either[String, Prop] = {
         def unused(ident: PropExpr.Ident[?], body: Prop): Either[String, Prop] =
-            if uses(body, ident.name) then
-                Left(
-                  s"${PropIdentity.written(ident.name)} is a function, and the statement uses " +
-                      "it: Blaster cannot run a function whose code it does not know. A proof by " +
-                      "hand (lean-manual) takes the statement where the variable stands for " +
-                      "every function, as in a forAll in a positive position"
-                )
-            else forBlaster(body)
+            useOf(body, ident.name) match
+                case Some(place) =>
+                    Left(
+                      s"${PropIdentity.written(ident.name)} is a function, and the statement " +
+                          s"uses it${at(place)}: Blaster cannot run a function whose code it does " +
+                          "not know. A proof by hand (lean-manual) takes the statement where the " +
+                          "variable stands for every function, as in a forAll in a positive " +
+                          "position"
+                    )
+                case None => forBlaster(body)
         prop match
-            case Prop.Forall(ident, body) if isFunction(ident.tp)       => unused(ident, body)
-            case Prop.Exists(ident, None, body) if isFunction(ident.tp) => unused(ident, body)
+            case Prop.Forall(ident, body) if SIRType.isPolyFunOrFun(ident.tp) =>
+                unused(ident, body)
+            case Prop.Exists(ident, None, body) if SIRType.isPolyFunOrFun(ident.tp) =>
+                unused(ident, body)
             case Prop.Forall(ident, body) => forBlaster(body).map(Prop.Forall(ident, _))
             // Of a witness, a function too, the code is known: the lowering puts it in its place.
             case Prop.Exists(ident, witness, body) =>
@@ -59,28 +63,84 @@ private[uplcblaster] object FunctionVariables {
             r <- forBlaster(right)
         yield build(l, r)
 
-    /** Whether an expression of `prop` uses the variable `name`, where no variable of its own of
-      * that name is in scope.
+    /** Where an expression of `prop` first uses the variable `name`, where no variable of its own
+      * of that name is in scope: the place of the use in the source, or of the nearest expression
+      * around it that has one, or none that is known, `SIRPosition.empty`. None where no expression
+      * uses it.
       */
-    private def uses(prop: Prop, name: String): Boolean = {
-        def in(expr: PropExpr[?]): Boolean = expr match
-            case PropExpr.Ident(other, _, _) => other == name
-            case PropExpr.SIRExpr(sir)       => UplcBlaster.freeVariables(sir).contains(name)
+    private def useOf(prop: Prop, name: String): Option[SIRPosition] = {
+        def in(expr: PropExpr[?]): Option[SIRPosition] = expr match
+            case PropExpr.Ident(other, _, _) => Option.when(other == name)(SIRPosition.empty)
+            case PropExpr.SIRExpr(sir)       => occurrence(sir, name, SIRPosition.empty)
+        def unless(bound: String, body: Prop): Option[SIRPosition] =
+            if bound == name then None else useOf(body, name)
         prop match
             case Prop.Bool(expr)          => in(expr)
             case Prop.Denotes(expr)       => in(expr)
-            case Prop.Equal(left, right)  => in(left) || in(right)
+            case Prop.Equal(left, right)  => in(left).orElse(in(right))
             case Prop.Satisfies(_, value) => in(value)
             case Prop.Call(_, arg, result, _, body) =>
-                in(arg) || (result.name != name && uses(body, name))
-            case Prop.Forall(ident, body) => ident.name != name && uses(body, name)
+                in(arg).orElse(unless(result.name, body))
+            case Prop.Forall(ident, body) => unless(ident.name, body)
             case Prop.Exists(ident, witness, body) =>
-                witness.exists(in) || (ident.name != name && uses(body, name))
-            case Prop.And(left, right)     => uses(left, name) || uses(right, name)
-            case Prop.Or(left, right)      => uses(left, name) || uses(right, name)
-            case Prop.Implies(left, right) => uses(left, name) || uses(right, name)
-            case Prop.Rejects(left, right) => uses(left, name) || uses(right, name)
-            case Prop.Iff(left, right)     => uses(left, name) || uses(right, name)
-            case Prop.Not(inner)           => uses(inner, name)
+                witness.flatMap(in).orElse(unless(ident.name, body))
+            case Prop.And(left, right)     => useOf(left, name).orElse(useOf(right, name))
+            case Prop.Or(left, right)      => useOf(left, name).orElse(useOf(right, name))
+            case Prop.Implies(left, right) => useOf(left, name).orElse(useOf(right, name))
+            case Prop.Rejects(left, right) => useOf(left, name).orElse(useOf(right, name))
+            case Prop.Iff(left, right)     => useOf(left, name).orElse(useOf(right, name))
+            case Prop.Not(inner)           => useOf(inner, name)
     }
+
+    /** Where `sir` first uses `name` free, as [[UplcBlaster.freeVariables]] reads its scopes: the
+      * place of the nearest node around the use that has one, `enclosing` where none has. Not the
+      * use's own: the statement's macros write each use of a variable of the statement, and it has
+      * their place, while the expression around it, as `p(d)`, has the statement's.
+      */
+    private def occurrence(sir: SIR, name: String, enclosing: SIRPosition): Option[SIRPosition] = {
+        val here = sir match
+            case annotated: AnnotatedSIR if annotated.anns.pos.file.nonEmpty => annotated.anns.pos
+            case _                                                           => enclosing
+        def under(inner: SIR): Option[SIRPosition] = occurrence(inner, name, here)
+        def first(inner: Iterator[SIR]): Option[SIRPosition] = inner.flatMap(under).nextOption()
+        sir match
+            case SIR.Var(other, _, _)            => Option.when(other == name)(enclosing)
+            case SIR.ExternalVar(_, other, _, _) => Option.when(other == name)(enclosing)
+            case SIR.Let(bindings, body, flags, _) =>
+                val bound = bindings.exists(_.name == name)
+                val inValues =
+                    if bound && SIR.LetFlags.isRec(flags) then None
+                    else first(bindings.iterator.map(_.value))
+                inValues.orElse(if bound then None else under(body))
+            case SIR.LamAbs(parameter, body, _, _) =>
+                if parameter.name == name then None else under(body)
+            case SIR.Apply(function, argument, _, _) => under(function).orElse(under(argument))
+            case SIR.Select(scrutinee, _, _, _)      => under(scrutinee)
+            case _: SIR.Const | _: SIR.Builtin       => None
+            case SIR.And(left, right, _)             => under(left).orElse(under(right))
+            case SIR.Or(left, right, _)              => under(left).orElse(under(right))
+            case SIR.Not(inner, _)                   => under(inner)
+            case SIR.IfThenElse(condition, ifTrue, ifFalse, _, _) =>
+                first(Iterator(condition, ifTrue, ifFalse))
+            case SIR.Error(message, _, _)          => under(message)
+            case SIR.Constr(_, _, arguments, _, _) => first(arguments.iterator)
+            case SIR.Match(scrutinee, cases, _, _) =>
+                under(scrutinee).orElse(
+                  cases.iterator
+                      .flatMap { caze =>
+                          val bound = caze.pattern match
+                              case SIR.Pattern.Constr(_, bindings, _) => bindings.contains(name)
+                              case _                                  => false
+                          if bound then None else under(caze.body)
+                      }
+                      .nextOption()
+                )
+            case SIR.Cast(inner, _, _) => under(inner)
+            case SIR.Decl(_, term)     => under(term)
+    }
+
+    /** ` at <file>:<line>` of `place`, as a person finds it, or nothing where it is not known. */
+    private def at(place: SIRPosition): String =
+        if place.file.isEmpty then ""
+        else s" at ${place.file.substring(place.file.lastIndexOf('/') + 1)}:${place.startLine + 1}"
 }

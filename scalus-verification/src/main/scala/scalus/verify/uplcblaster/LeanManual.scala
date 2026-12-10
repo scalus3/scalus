@@ -1,5 +1,6 @@
 package scalus.verify.uplcblaster
 
+import scalus.compiler.sir.SIRType
 import scalus.verify.*
 import scalus.verify.lean.{LeanServer, LeanServerProvider, LeanWorkspace, Processes}
 import scalus.verify.lean.LeanServer.{Message, Severity}
@@ -94,7 +95,7 @@ final class LeanManual private (
       */
     override def prepare(goal: Goal): Either[CompatibilityReport, Prepared] =
         lowering.lowered(goal, goal.statement.prop).flatMap { lowered =>
-            val functions = lowered.binders.filter(binder => SirTypes.isFunction(binder.tp))
+            val functions = lowered.binders.filter(binder => SIRType.isPolyFunOrFun(binder.tp))
             if budget.isDefined && functions.nonEmpty then
                 Left(
                   UplcBlaster.unsupported(

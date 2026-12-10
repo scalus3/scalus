@@ -11,13 +11,6 @@ private[verify] object SirTypes {
         case SIRType.TypeProxy(ref) if ref != null => unwrap(ref)
         case other                                 => other
 
-    /** A function type, as the variable of a statement of every function has
-      * ([[scalus.verify.Quantifiable.function]]).
-      */
-    def isFunction(tp: SIRType): Boolean = unwrap(tp) match
-        case _: SIRType.Fun => true
-        case _              => false
-
     /** `Data` itself, and not one of its constructors. */
     def isWholeData(tp: SIRType): Boolean = tp match
         case SIRType.SumCaseClass(decl, _) => decl.name == SIRType.Data.name
