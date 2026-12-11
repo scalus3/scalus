@@ -425,47 +425,43 @@ object Data extends DataApi:
     }
 
     /** The hash of `d` from `seed`, by recursion; a node at `MaxRecursionDepth` is deferred with
-      * its seed, and counts as 0 here.
+      * its seed, and counts as 0 here. Written as `equalUpTo` is, to stay small enough for C2 to
+      * inline.
       */
     private def hashUpTo(d: Data, seed: Int, depth: Int, deferred: Deferred): Int =
-        if depth == MaxRecursionDepth then
-            deferred.push(d, Int.box(seed))
-            0
+        if depth == MaxRecursionDepth then deferHash(d, seed, deferred)
         else
             d match
-                case Constr(i, xs) =>
+                case d: Constr =>
                     hashItems(
-                      xs,
-                      mix(mix(seed, 0), i.hashCode),
+                      d.args,
+                      mix(mix(seed, 0), d.constr.hashCode),
                       0,
                       depth + 1,
                       deferred
                     )
-                case Map(xs)  => hashEntries(xs, mix(seed, 1), 0, depth + 1, deferred)
-                case List(xs) => hashItems(xs, mix(seed, 2), 0, depth + 1, deferred)
-                case I(x) =>
-                    finalizeHash(
-                      mix(mix(seed, 3), x.hashCode),
-                      2
-                    )
-                case B(x) =>
-                    finalizeHash(
-                      mix(mix(seed, 4), x.hashCode),
-                      2
-                    )
+                case d: Map  => hashEntries(d.values, mix(seed, 1), 0, depth + 1, deferred)
+                case d: List => hashItems(d.values, mix(seed, 2), 0, depth + 1, deferred)
+                case d: I    => finalizeHash(mix(mix(seed, 3), d.value.hashCode), 2)
+                case d: B    => finalizeHash(mix(mix(seed, 4), d.value.hashCode), 2)
+
+    private def deferHash(d: Data, seed: Int, deferred: Deferred): Int = {
+        deferred.push(d, Int.box(seed))
+        0
+    }
 
     @tailrec
     private def hashItems(xs: PList[Data], h: Int, n: Int, depth: Int, deferred: Deferred): Int =
         xs match
-            case PList.Cons(x, xt) =>
+            case xs: PList.Cons[Data] =>
                 hashItems(
-                  xt,
-                  mix(h, hashUpTo(x, h, depth, deferred)),
+                  xs.tail,
+                  mix(h, hashUpTo(xs.head, h, depth, deferred)),
                   n + 1,
                   depth,
                   deferred
                 )
-            case PList.Nil => finalizeHash(h, n)
+            case _ => finalizeHash(h, n)
 
     @tailrec
     private def hashEntries(
@@ -475,13 +471,14 @@ object Data extends DataApi:
         depth: Int,
         deferred: Deferred
     ): Int = xs match
-        case PList.Cons((k, v), xt) =>
-            val withKey = mix(h, hashUpTo(k, h, depth, deferred))
+        case xs: PList.Cons[(Data, Data)] =>
+            val entry = xs.head
+            val withKey = mix(h, hashUpTo(entry._1, h, depth, deferred))
             hashEntries(
-              xt,
-              mix(withKey, hashUpTo(v, withKey, depth, deferred)),
+              xs.tail,
+              mix(withKey, hashUpTo(entry._2, withKey, depth, deferred)),
               n + 2,
               depth,
               deferred
             )
-        case PList.Nil => finalizeHash(h, n)
+        case _ => finalizeHash(h, n)
