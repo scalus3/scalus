@@ -38,22 +38,24 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
         if testEnvName == "emulator" then createTestContext()
         else sharedCtx
 
-    // Timeout slot offset
+    // The timeout of a test that spends after the timeout. The test waits this long.
     private val timeoutSlots = 10L
+
+    // The timeout of a test that spends before the timeout. On a real network the lock
+    // transaction takes one block or more, which is 20 seconds on average and can be minutes.
+    private val farTimeoutSlots = 1200L
 
     /** Test helper containing all state for a single test */
     case class TestSetup(
         ctx: IntegrationTestContext,
         txCreator: HtlcTransactions,
         timeout: Instant
-    ) {
-        def currentTimeout: Instant = {
-            val timeoutSlot = ctx.currentSlot + timeoutSlots
-            Instant.ofEpochMilli(ctx.cardanoInfo.slotConfig.slotToTime(timeoutSlot))
-        }
-    }
+    )
 
-    private def setup(): TestSetup = {
+    /** @param timeoutSlots
+      *   the HTLC timeout, in slots from now
+      */
+    private def setup(timeoutSlots: Long): TestSetup = {
         val testCtx = ctx
         val txCreator = HtlcTransactions(testCtx.cardanoInfo, contract)
         val timeout = {
@@ -95,7 +97,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     // ===== Success Tests =====
 
     test(s"[${testEnvName}] lock HTLC funds") {
-        val s = setup()
+        val s = setup(farTimeoutSlots)
         val utxos = s.ctx.provider.findUtxos(s.ctx.alice.address).await().toOption.get
 
         val lockTx = s.txCreator.lock(
@@ -114,7 +116,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] receiver reveals preimage before timeout") {
-        val s = setup()
+        val s = setup(farTimeoutSlots)
         val lockedUtxo = lock(s)
         val bobUtxos = s.ctx.provider.findUtxos(s.ctx.bob.address).await().toOption.get
 
@@ -134,16 +136,16 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] committer reclaims after timeout") {
-        val s = setup()
+        val s = setup(timeoutSlots)
         val lockedUtxo = lock(s)
 
         // Advance past timeout
         s.ctx.awaitSlots(timeoutSlots + 1).await()
 
         val aliceUtxos = s.ctx.provider.findUtxos(s.ctx.alice.address).await().toOption.get
-        val afterTimeout = Instant.ofEpochMilli(
-          s.ctx.cardanoInfo.slotConfig.slotToTime(s.ctx.currentSlot)
-        )
+        // One slot after the timeout, not the slot of the clock: a real network checks the
+        // interval against its latest block, which `awaitSlots` waited for.
+        val afterTimeout = s.timeout.plusMillis(s.ctx.cardanoInfo.slotConfig.slotLength)
 
         val timeoutTx = s.txCreator.timeout(
           utxos = aliceUtxos,
@@ -162,7 +164,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     // ===== Failure Tests =====
 
     test(s"[${testEnvName}] receiver fails with wrong preimage") {
-        val s = setup()
+        val s = setup(farTimeoutSlots)
         val lockedUtxo = lock(s)
         val bobUtxos = s.ctx.provider.findUtxos(s.ctx.bob.address).await().toOption.get
 
@@ -181,7 +183,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] receiver fails with wrong receiver") {
-        val s = setup()
+        val s = setup(farTimeoutSlots)
         val lockedUtxo = lock(s)
         val eveUtxos = s.ctx.provider.findUtxos(s.ctx.eve.address).await().toOption.get
 
@@ -200,7 +202,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] receiver fails after timeout") {
-        val s = setup()
+        val s = setup(timeoutSlots)
         val lockedUtxo = lock(s)
 
         // Advance past timeout
@@ -226,7 +228,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] committer fails with wrong committer") {
-        val s = setup()
+        val s = setup(timeoutSlots)
         val lockedUtxo = lock(s)
         s.ctx.awaitSlots(timeoutSlots + 1).await()
 
@@ -249,7 +251,7 @@ class HtlcIntegrationTest extends AnyFunSuite with IntegrationTest {
     }
 
     test(s"[${testEnvName}] committer fails before timeout") {
-        val s = setup()
+        val s = setup(farTimeoutSlots)
         val lockedUtxo = lock(s)
         // Don't advance time - still before timeout
 

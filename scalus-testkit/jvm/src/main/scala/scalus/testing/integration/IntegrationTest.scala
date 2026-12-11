@@ -156,8 +156,9 @@ trait IntegrationTest extends BeforeAndAfterAll with ScalusTest { self: Suite =>
         val baseUrl = sys.env.get("BLOCKFROST_URL").filter(_.nonEmpty).getOrElse(defaultUrl)
         val provider = BlockfrostProvider.create(apiKey, baseUrl, network, slotConfig).await()
 
-        // Create parties from mnemonic - each party gets a different account index
-        val parties = Party.values.toIndexedSeq.take(3).map { p =>
+        // Create parties from mnemonic - each party gets a different account index.
+        // All parties, because `IntegrationTestContext.eve` reads the party at index 4.
+        val parties = Party.values.toIndexedSeq.map { p =>
             val account = HdAccount.fromMnemonic(mnemonic, "", p.ordinal)
             val address = account.baseAddress(network)
             TestParty(
