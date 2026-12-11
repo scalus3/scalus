@@ -279,10 +279,14 @@ object OneArgument:
         def apply(arg: CostingInteger): CostingInteger = costFun(arg)
     }
 
+    // A constant cost goes through the CostingInteger codec, here and in the codecs of the other
+    // arities. Do not write `"arguments" -> cost.toLong`: ujson converts a Long to `ujson.Str`, and
+    // `.num` then cannot read it back. The codec writes a JSON number up to 2^53 and a string
+    // above, and reads both.
     given ReadWriter[OneArgument] = readwriter[ujson.Value].bimap(
       {
           case ConstantCost(cost) =>
-              ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+              ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
           case LinearInX(cost) =>
               ujson.Obj("type" -> "linear_in_x", "arguments" -> writeJs(cost))
           case QuadraticInX(cost) =>
@@ -291,7 +295,7 @@ object OneArgument:
       json => {
           json.obj("type").str match
               case "constant_cost" =>
-                  ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+                  ConstantCost(read[CostingInteger](json.obj("arguments")))
               case "linear_in_x" =>
                   LinearInX(read[OneVariableLinearFunction](json.obj("arguments")))
               case "quadratic_in_x" =>
@@ -411,7 +415,7 @@ object TwoArguments {
     given ReadWriter[TwoArguments] = readwriter[ujson.Value].bimap(
       {
           case ConstantCost(cost) =>
-              ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+              ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
           case LinearInX(costFun) =>
               ujson.Obj("type" -> "linear_in_x", "arguments" -> writeJs(costFun))
           case LinearInY(costFun) =>
@@ -449,7 +453,7 @@ object TwoArguments {
       },
       json => {
           json.obj("type").str match
-              case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+              case "constant_cost" => ConstantCost(read[CostingInteger](json.obj("arguments")))
               case "linear_in_x" =>
                   LinearInX(read[OneVariableLinearFunction](json.obj("arguments")))
               case "linear_in_y" =>
@@ -642,7 +646,7 @@ object ThreeArguments {
     given ReadWriter[ThreeArguments] = readwriter[ujson.Value].bimap(
       {
           case ConstantCost(cost) =>
-              ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+              ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
           case LinearInX(costFun) =>
               ujson.Obj("type" -> "linear_in_x", "arguments" -> writeJs(costFun))
           case LinearInY(costFun) =>
@@ -662,7 +666,7 @@ object ThreeArguments {
       },
       json => {
           json.obj("type").str match
-              case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+              case "constant_cost" => ConstantCost(read[CostingInteger](json.obj("arguments")))
               case "linear_in_x" =>
                   LinearInX(read[OneVariableLinearFunction](json.obj("arguments")))
               case "linear_in_y" =>
@@ -748,13 +752,13 @@ object FourArguments {
     given ReadWriter[FourArguments] = readwriter[ujson.Value].bimap(
       {
           case ConstantCost(cost) =>
-              ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+              ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
           case LinearInU(costFun) =>
               ujson.Obj("type" -> "linear_in_u", "arguments" -> writeJs(costFun))
       },
       json => {
           json.obj("type").str match
-              case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+              case "constant_cost" => ConstantCost(read[CostingInteger](json.obj("arguments")))
               case "linear_in_u" =>
                   LinearInU(read[OneVariableLinearFunction](json.obj("arguments")))
               case other => throw new RuntimeException(s"Unexpected type ${other}")
@@ -799,11 +803,11 @@ object FiveArguments {
 
     given ReadWriter[FiveArguments] = readwriter[ujson.Value].bimap(
       { case ConstantCost(cost) =>
-          ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+          ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
       },
       json => {
           json.obj("type").str match
-              case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+              case "constant_cost" => ConstantCost(read[CostingInteger](json.obj("arguments")))
               case other           => throw new RuntimeException(s"Unexpected type ${other}")
       }
     )
@@ -846,11 +850,11 @@ object SixArguments {
 
     given ReadWriter[SixArguments] = readwriter[ujson.Value].bimap(
       { case ConstantCost(cost) =>
-          ujson.Obj("type" -> "constant_cost", "arguments" -> cost.toLong)
+          ujson.Obj("type" -> "constant_cost", "arguments" -> writeJs(cost))
       },
       json => {
           json.obj("type").str match
-              case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
+              case "constant_cost" => ConstantCost(read[CostingInteger](json.obj("arguments")))
               case other           => throw new RuntimeException(s"Unexpected type ${other}")
       }
     )
