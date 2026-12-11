@@ -150,7 +150,8 @@ The two modules differ in three ways:
   `Leaf<n>.uplc`), and one program for each premise a spec gives an unknown. The statement's
   `Leaf0.flat` is its program as written, with its walks.
 - **The proof.** The check's `proved` is an axiom, Blaster's verdict. The statement's is a
-  theorem, which Lean puts together from three things (`UplcBlaster.Assembly`): the check's axiom;
+  theorem, which Lean puts together from three things (`UplcBlaster.assembledModule` and its
+  `Assembly`; `statementModule` writes no module of such a proof): the check's axiom;
   the theorems the proof cites (`Proof.usedLemmas`), each by the `proved` of its statement's module,
   or the theorem written by hand that `lean-manual` checked, whose module is imported too; and the
   tie. `#print axioms` of the theorem names what it rests on: the tie, Blaster's verdicts, and the
@@ -167,7 +168,9 @@ the goal of its check and the statements its proof cites hold. It is tested, not
 lemma of Lean's machine proves it ([the call rule](call-rule.md#steps), step 1). Each statement's
 module has its own, `<Package>.Generated.<name>.tie`, of the goal of its own check and its own
 citations, so `#print axioms` says of each proof which tie it rests on. A statement proved
-without contracts cites no theorem: its tie is of its check alone. A statement's module imports
+without assumptions (`withoutAssumptions`) cites no contract, but still cites each premise its
+request gave that is proved (`VerificationRequest.assuming`): its tie is of its check and of those
+premises, and of its check alone where it has none. A statement's module imports
 the proofs by hand it cites, so a proof by hand that does not build stops the build of the
 statement's module as well. A proof by hand that it cites cannot import the statement's module, as
 a module of `Proofs` that also proves something of the statement would: Lean refuses a cycle of

@@ -200,7 +200,7 @@ class LeanManualTest extends AnyFunSuite {
         assert(LeanManual.citedName("Vault.Generated.a.b.proved", "Vault").isEmpty)
         assert(LeanManual.citedName("Vault.Proofs.Clamp.proved", "Vault").isEmpty)
         val root = Files.createTempDirectory("scalus-lean-manual")
-        try
+        try {
             val workspace = root.resolve("Vault")
             val statement = LeanWorkspace.generated(workspace, "clamp_returns")._2
             Files.createDirectories(statement.getParent)
@@ -228,7 +228,7 @@ class LeanManualTest extends AnyFunSuite {
             // A statement written to be proved by hand states no result.
             Files.writeString(statement, "def statement : Prop := True\n")
             assert(!LeanManual.declares(workspace, "clamp_returns", "proved"))
-        finally scalus.verify.lean.Directories.remove(root)
+        } finally scalus.verify.lean.Directories.remove(root)
     }
 
     test("the module of a statement in the rejecting form, to be proved by hand, is its own") {
@@ -411,6 +411,37 @@ class LeanManualTest extends AnyFunSuite {
               )
             )
         finally scalus.verify.lean.Directories.remove(root)
+    }
+
+    test("a citation that would close a cycle is found, also through the module of a lemma") {
+        // The module of a lemma proved with calls as unknowns imports the proofs by hand it cites
+        // in turn: where one of them imports the module of a statement that cites the lemma, the
+        // statement's module, which imports the lemma's, would close a cycle, which Lean refuses.
+        val root = Files.createTempDirectory("scalus-lean-manual")
+        try {
+            val workspace = root.resolve("Vault")
+            def module(name: String, text: String): Unit = {
+                val file = workspace.resolve(name.replace('.', '/') + ".lean")
+                Files.createDirectories(file.getParent)
+                Files.writeString(file, text)
+            }
+            module("Vault.Generated.x", "def statement : Prop := True\n")
+            module("Vault.Generated.lemma", "import Vault.Proofs.Contract\n")
+            module("Vault.Proofs.Contract", "import Vault.Generated.x\n")
+            module("Vault.Generated.other", "import ScalusProofs.Run\n")
+            assert(
+              LeanProofs.importing(
+                workspace,
+                "Vault.Generated.x",
+                List("Vault.Generated.other", "Vault.Generated.lemma")
+              ) == Some("Vault.Generated.lemma")
+            )
+            assert(
+              LeanProofs
+                  .importing(workspace, "Vault.Generated.x", List("Vault.Generated.other"))
+                  .isEmpty
+            )
+        } finally scalus.verify.lean.Directories.remove(root)
     }
 
     test("a module is held to the code by its text and by its programs") {
