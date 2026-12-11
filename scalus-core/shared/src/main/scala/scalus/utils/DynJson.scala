@@ -17,7 +17,11 @@ import upickle.core.LinkedHashMap
   * }}}
   * Throws the same exceptions as [[ujson.Value]] on missing keys or type mismatches. Use
   * `strOpt`/`numOpt`/`boolOpt` for safe access.
+  *
+  * [[scalus.json.DynJson]] replaces it: the same dot syntax over [[scalus.json.Json]], which keeps
+  * numbers exact.
   */
+@deprecated("use scalus.json.DynJson instead", "1.5.0")
 final class DynJson(val value: ujson.Value) extends Dynamic {
 
     def selectDynamic(name: String): DynJson =
@@ -45,6 +49,7 @@ final class DynJson(val value: ujson.Value) extends Dynamic {
     override def toString: String = ujson.write(value)
 }
 
+@deprecated("use scalus.json.DynJson instead", "1.5.0")
 object DynJson {
     extension (v: ujson.Value) def dyn: DynJson = new DynJson(v)
 }

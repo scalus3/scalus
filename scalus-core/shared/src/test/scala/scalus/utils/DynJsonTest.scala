@@ -1,9 +1,13 @@
 package scalus.utils
 
 import org.scalatest.funsuite.AnyFunSuite
-import scalus.utils.DynJson.*
 
+import scala.annotation.nowarn
+
+// scalus.utils.DynJson is deprecated and stays until a major version. This suite keeps it working.
+@nowarn("msg=DynJson .* is deprecated")
 class DynJsonTest extends AnyFunSuite {
+    import scalus.utils.DynJson.*
 
     private val json = ujson
         .read("""{

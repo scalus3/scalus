@@ -1,12 +1,13 @@
 package scalus.cardano.ledger.internal
 
 import scalus.cardano.ledger.{CostModels, DRepVotingThresholds, ExUnitPrices, ExUnits, Language, NonNegativeInterval, PoolVotingThresholds, ProtocolParams, ProtocolVersion, UnitInterval}
-import scalus.cardano.ledger.internal.JsonTree.{num, obj, Arr, Null, Num, Obj, Str}
+import scalus.json.Json
+import scalus.json.Json.{obj, Arr, Null, Num, Obj, Str}
 
-import scala.collection.immutable.VectorMap
+import scala.collection.{mutable, Map}
 
 /** The Blockfrost and `cardano-cli` JSON shapes of [[ProtocolParams]], read and written through
-  * [[JsonTree]] so that every number is exact. spec [DM-20c], [DM-21b], D129
+  * [[Json]] so that every number is exact. spec [DM-20c], [DM-21b], D129
   *
   * A fraction reads in lowest terms from a JSON number, a decimal string, or the
   * `{"numerator": n, "denominator": d}` object that cardano-ledger writes for a fraction with no
@@ -30,7 +31,7 @@ private[ledger] object ProtocolParamsJson {
     private val MaxDecimalScale = 6178
 
     /** The longest decimal or integer string read. A JSON number is bounded at 308 digits by
-      * [[JsonTree]]; this keeps a string from feeding a superlinear `BigInteger` parse.
+      * [[Json]]; this keeps a string from feeding a superlinear `BigInteger` parse.
       */
     private val MaxNumberText = 400
 
@@ -78,7 +79,7 @@ private[ledger] object ProtocolParamsJson {
     /** An exact fraction from a JSON number, a decimal string, or a `{numerator, denominator}`
       * object.
       */
-    private def fraction(field: String, value: JsonTree): NonNegativeInterval = value match
+    private def fraction(field: String, value: Json): NonNegativeInterval = value match
         case Num(_) | Str(_) => fractionOf(field, decimal(field, value))
         case Obj(fields) =>
             def term(name: String) = integer(
@@ -103,7 +104,7 @@ private[ledger] object ProtocolParamsJson {
       * fraction without a short decimal, as Blockfrost's, emits values such as
       * `3.333333333333333E-4`, whose exact terms are `3333333333333333 / 10^19`. spec [DM-20c]
       */
-    private def roundedFraction(field: String, value: JsonTree): NonNegativeInterval =
+    private def roundedFraction(field: String, value: Json): NonNegativeInterval =
         value match
             case Num(_) | Str(_) =>
                 val exact = decimal(field, value)
@@ -122,14 +123,14 @@ private[ledger] object ProtocolParamsJson {
         (num / g).isValidLong && (den / g).isValidLong
     }
 
-    private def unitInterval(field: String, value: JsonTree): UnitInterval =
+    private def unitInterval(field: String, value: Json): UnitInterval =
         toUnitInterval(field, fraction(field, value))
 
-    private def roundedUnitInterval(field: String, value: JsonTree): UnitInterval =
+    private def roundedUnitInterval(field: String, value: Json): UnitInterval =
         toUnitInterval(field, roundedFraction(field, value))
 
     /** The decimal of a JSON number or decimal string. */
-    private def decimal(field: String, value: JsonTree): BigDecimal = value match
+    private def decimal(field: String, value: Json): BigDecimal = value match
         case Num(n) => n
         case Str(text) =>
             try BigDecimal(new java.math.BigDecimal(boundedText(field, text)))
@@ -147,7 +148,7 @@ private[ledger] object ProtocolParamsJson {
         text
     }
 
-    private def integer(field: String, value: JsonTree): BigInt = value match
+    private def integer(field: String, value: Json): BigInt = value match
         case Num(n) =>
             if math.abs(n.scale) > MaxDecimalScale then
                 throw new IllegalArgumentException(s"$field: $n is not a whole number")
@@ -164,13 +165,13 @@ private[ledger] object ProtocolParamsJson {
               s"$field: expected a whole number, got ${other.kind}"
             )
 
-    private def long(field: String, value: JsonTree): Long = {
+    private def long(field: String, value: Json): Long = {
         val n = integer(field, value)
         if n.isValidLong then n.toLong
         else throw new IllegalArgumentException(s"$field: $n does not fit a Long")
     }
 
-    private def int(field: String, value: JsonTree): Int = {
+    private def int(field: String, value: Json): Int = {
         val n = integer(field, value)
         if n.isValidInt then n.toInt
         else throw new IllegalArgumentException(s"$field: $n does not fit an Int")
@@ -180,11 +181,11 @@ private[ledger] object ProtocolParamsJson {
       * the reader this replaces truncated it. cardano-ledger's golden parameters have
       * `23896.4809186040265`.
       */
-    private def wholePart(field: String, value: JsonTree): Long =
+    private def wholePart(field: String, value: Json): Long =
         roundedFraction(field, value).floor
 
     /** The fields of the object `value`, which is at `path`. */
-    private def fieldsAt(path: String, value: JsonTree): VectorMap[String, JsonTree] =
+    private def fieldsAt(path: String, value: Json): Map[String, Json] =
         value match
             case Obj(fields) => fields
             case other =>
@@ -193,7 +194,7 @@ private[ledger] object ProtocolParamsJson {
                 )
 
     /** The value of `key` in the object `json`, which is at `path`. */
-    private def member(json: JsonTree, path: String, key: String): JsonTree =
+    private def member(json: Json, path: String, key: String): Json =
         fieldsAt(path, json).getOrElse(
           key,
           throw new NoSuchElementException(s"key not found: $path.$key")
@@ -207,6 +208,8 @@ private[ledger] object ProtocolParamsJson {
             case _: IllegalArgumentException =>
                 throw new IllegalArgumentException(s"$path: unknown Plutus language \"$name\"")
     }
+
+    private def num(value: Long): Json = Num(BigDecimal(value))
 
     private def termsOf(r: UnitInterval | NonNegativeInterval): NonNegativeInterval = r match
         case u: UnitInterval        => NonNegativeInterval.reduce(u.numerator, u.denominator)
@@ -240,7 +243,7 @@ private[ledger] object ProtocolParamsJson {
       * other fraction, so that is written as its nearest `Double`, and reads back approximately. No
       * Cardano network carries one.
       */
-    private def blockfrostFraction(fraction: UnitInterval | NonNegativeInterval): JsonTree = {
+    private def blockfrostFraction(fraction: UnitInterval | NonNegativeInterval): Json = {
         val r = termsOf(fraction)
         Num(
           decimalOf(r, Int.MaxValue)
@@ -249,30 +252,30 @@ private[ledger] object ProtocolParamsJson {
     }
 
     /** A `Long` field that may be a JSON number or a decimal string. */
-    private def longAt(json: JsonTree, key: String): Long = long(key, json(key))
+    private def longAt(json: Json, key: String): Long = long(key, json(key))
 
     /** As [[longAt]], but `null` or any other non-numeric value gives `default`. The key must be
       * present.
       */
-    private def longOr(json: JsonTree, key: String, default: Long): Long = json(key) match
+    private def longOr(json: Json, key: String, default: Long): Long = json(key) match
         case value @ (Num(_) | Str(_)) => long(key, value)
         case _                         => default
 
     /** A voting threshold: the key must be present, and `null` (pre-Conway) gives zero. */
-    private def threshold(json: JsonTree, key: String): UnitInterval = json(key) match
+    private def threshold(json: Json, key: String): UnitInterval = json(key) match
         case Null  => UnitInterval.zero
         case value => roundedUnitInterval(key, value)
 
     /** A voting threshold Blockfrost has under two names: the first one with a value that is not
       * `null`. Absent or `null` under both gives zero.
       */
-    private def threshold(json: JsonTree, key: String, alias: String): UnitInterval = {
+    private def threshold(json: Json, key: String, alias: String): UnitInterval = {
         Seq(key, alias).flatMap(name => json.get(name).map(name -> _)).find(_._2 != Null) match
             case Some((name, value)) => roundedUnitInterval(name, value)
             case None                => UnitInterval.zero
     }
 
-    def readBlockfrost(json: JsonTree): ProtocolParams = {
+    def readBlockfrost(json: Json): ProtocolParams = {
         // Local defs, not vals: the fields read in order, so a parameter set that lacks several
         // names the first one.
         def costModels(): CostModels = {
@@ -288,7 +291,7 @@ private[ledger] object ProtocolParamsJson {
                   // Arrays under `cost_models_raw`, objects (opName -> cost) under
                   // `cost_models`. Accept both.
                   val path = s"$key.$language"
-                  val values = costs.arrOpt.getOrElse(fieldsAt(path, costs).values.toVector)
+                  val values = costs.arrOpt.getOrElse(fieldsAt(path, costs).values.toSeq)
                   languageId(path, language) -> values.map(long(path, _)).toIndexedSeq
               }.toMap
             )
@@ -364,10 +367,10 @@ private[ledger] object ProtocolParamsJson {
     /** Blockfrost's schema types some fields as JSON numbers and others, the ones that can exceed
       * 2^53, as decimal strings; `ProtocolParamsTest` pins each field's JSON type.
       */
-    def writeBlockfrost(params: ProtocolParams): JsonTree = {
+    def writeBlockfrost(params: ProtocolParams): Json = {
         val dvt = params.dRepVotingThresholds
         val pvt = params.poolVotingThresholds
-        def str(value: Long): JsonTree = Str(value.toString)
+        def str(value: Long): Json = Str(value.toString)
         obj(
           "collateral_percent" -> num(params.collateralPercentage),
           "committee_max_term_length" -> str(params.committeeMaxTermLength),
@@ -432,11 +435,13 @@ private[ledger] object ProtocolParamsJson {
       * an array of its parameters: the shape of Blockfrost's `cost_models_raw` and of cardano-cli's
       * `costModels`.
       */
-    def writeCostModels(costModels: CostModels): JsonTree = {
+    def writeCostModels(costModels: CostModels): Json = {
         val byLanguage = costModels.models.toSeq.sortBy(_._1).map { (languageId, costs) =>
-            Language.fromId(languageId).toString -> Arr(costs.iterator.map(num).toVector)
+            Language.fromId(languageId).toString -> Arr(
+              mutable.ArrayBuffer.from(costs.iterator.map(num))
+            )
         }
-        Obj(VectorMap.from(byLanguage))
+        obj(byLanguage*)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -445,14 +450,14 @@ private[ledger] object ProtocolParamsJson {
     /** A fraction as cardano-ledger writes it: the decimal when it has at most 19 places, else the
       * exact `{"numerator": n, "denominator": d}` in lowest terms (`BaseTypes.hs`, `ToJSON`).
       */
-    private def cliFraction(fraction: UnitInterval | NonNegativeInterval): JsonTree = {
+    private def cliFraction(fraction: UnitInterval | NonNegativeInterval): Json = {
         val r = termsOf(fraction)
         decimalOf(r, MaxCliDecimalPlaces) match
             case Some(decimal) => Num(decimal)
             case None => obj("numerator" -> num(r.numerator), "denominator" -> num(r.denominator))
     }
 
-    private def exUnits(json: JsonTree, key: String): ExUnits = {
+    private def exUnits(json: Json, key: String): ExUnits = {
         val units = json(key)
         ExUnits(
           memory = long(s"$key.memory", member(units, key, "memory")),
@@ -463,7 +468,7 @@ private[ledger] object ProtocolParamsJson {
     /** Cost models in cardano-cli's shape, at `path`: an object from language name ("PlutusV1",
       * ...) to the array of that language's parameters.
       */
-    def readCostModels(path: String, json: JsonTree): CostModels = {
+    def readCostModels(path: String, json: Json): CostModels = {
         CostModels(
           fieldsAt(path, json).map { (language, costs) =>
               val languagePath = s"$path.$language"
@@ -477,7 +482,7 @@ private[ledger] object ProtocolParamsJson {
         )
     }
 
-    def readCardanoCli(json: JsonTree): ProtocolParams = {
+    def readCardanoCli(json: Json): ProtocolParams = {
         def longField(key: String): Long = long(key, json(key))
         val dvt = json("dRepVotingThresholds")
         def dRep(key: String): UnitInterval = roundedUnitInterval(
@@ -557,10 +562,10 @@ private[ledger] object ProtocolParamsJson {
     /** Fields in declaration order, as the `macroRW` writer this replaces emitted them. Integers
       * are JSON numbers at any size, as cardano-cli writes them.
       */
-    def writeCardanoCli(params: ProtocolParams): JsonTree = {
+    def writeCardanoCli(params: ProtocolParams): Json = {
         val dvt = params.dRepVotingThresholds
         val pvt = params.poolVotingThresholds
-        def exUnits(units: ExUnits): JsonTree =
+        def exUnits(units: ExUnits): Json =
             obj("memory" -> num(units.memory), "steps" -> num(units.steps))
         obj(
           "collateralPercentage" -> num(params.collateralPercentage),

@@ -1,7 +1,7 @@
 package scalus.cardano.ledger
 
 import org.scalatest.funsuite.AnyFunSuite
-import scalus.cardano.ledger.internal.JsonTree
+import scalus.json.Json
 
 class ProtocolParamsJsonTest extends AnyFunSuite {
 
@@ -274,17 +274,13 @@ class ProtocolParamsJsonTest extends AnyFunSuite {
 
     // spec [DM-20c], [DM-21b]: every number exact, every fraction in lowest terms.
 
-    /** `json` with the value at `path` replaced by the JSON text `value`, through [[JsonTree]],
-      * which keeps every number exact.
+    /** `json` with the value at `path` replaced by the JSON text `value`, through [[Json]], which
+      * keeps every number exact.
       */
     private def withValue(json: String, path: List[String], value: String): String = {
-        def update(tree: JsonTree, path: List[String]): JsonTree = path match
-            case Nil => JsonTree.parse(value)
-            case key :: rest =>
-                JsonTree.Obj(
-                  tree.obj.updated(key, update(tree.get(key).getOrElse(JsonTree.Null), rest))
-                )
-        JsonTree.render(update(JsonTree.parse(json), path))
+        val tree = Json.read(json)
+        path.init.foldLeft(tree)(_(_))(path.last) = Json.read(value)
+        Json.write(tree)
     }
 
     private def cliWith(path: List[String], value: String): String =
@@ -437,19 +433,15 @@ class ProtocolParamsJsonTest extends AnyFunSuite {
     }
 
     test("Blockfrost: a null cost_models_raw falls back to cost_models") {
-        val objectShaped = JsonTree.Obj(
-          scala.collection.immutable.VectorMap
-              .from(mainnet.costModels.models.toSeq.sortBy(_._1).map { (languageId, costs) =>
-                  Language.fromId(languageId).toString -> JsonTree.Obj(
-                    scala.collection.immutable.VectorMap.from(
-                      costs.zipWithIndex.map((cost, i) => s"op$i" -> JsonTree.num(cost))
-                    )
-                  )
-              })
+        val objectShaped = Json.obj(
+          mainnet.costModels.models.toSeq.sortBy(_._1).map { (languageId, costs) =>
+              Language.fromId(languageId).toString ->
+                  Json.obj(costs.zipWithIndex.map((cost, i) => s"op$i" -> cost)*)
+          }*
         )
         val json = blockfrostWithValue(
           "cost_models_raw" -> "null",
-          "cost_models" -> JsonTree.render(objectShaped)
+          "cost_models" -> Json.write(objectShaped)
         )
         assert(ProtocolParams.fromBlockfrostJson(json).costModels == mainnet.costModels)
     }

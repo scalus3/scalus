@@ -1,6 +1,7 @@
 package scalus.cardano.ledger
 
-import scalus.cardano.ledger.internal.{JsonTree, ProtocolParamsJson}
+import scalus.cardano.ledger.internal.ProtocolParamsJson
+import scalus.json.Json
 import upickle.default.*
 
 import java.io.InputStream
@@ -371,7 +372,7 @@ object ProtocolParams {
       * no exact form for them. spec [DM-21b]
       */
     def toBlockfrostJson(params: ProtocolParams): String =
-        JsonTree.render(ProtocolParamsJson.writeBlockfrost(params))
+        Json.write(ProtocolParamsJson.writeBlockfrost(params))
 
     /** Reads ProtocolParams from JSON string in Blockfrost format.
       *
@@ -384,7 +385,7 @@ object ProtocolParams {
       */
     def fromBlockfrostJson(json: String): ProtocolParams = {
         explainParseFailure(blockfrostShape) {
-            ProtocolParamsJson.readBlockfrost(JsonTree.parse(json))
+            ProtocolParamsJson.readBlockfrost(Json.read(json))
         }
     }
 
@@ -395,7 +396,7 @@ object ProtocolParams {
       */
     def fromBlockfrostJson(json: InputStream): ProtocolParams = {
         explainParseFailure(blockfrostShape) {
-            ProtocolParamsJson.readBlockfrost(JsonTree.parse(json))
+            ProtocolParamsJson.readBlockfrost(Json.read(json))
         }
     }
 
@@ -407,7 +408,7 @@ object ProtocolParams {
       * numbers at any size. So every value reads back exactly. spec [DM-21b]
       */
     def toCardanoCliJson(params: ProtocolParams): String =
-        JsonTree.render(ProtocolParamsJson.writeCardanoCli(params))
+        Json.write(ProtocolParamsJson.writeCardanoCli(params))
 
     /** Reads ProtocolParams from JSON string in Cardano CLI format.
       *
@@ -420,7 +421,7 @@ object ProtocolParams {
       */
     def fromCardanoCliJson(json: String): ProtocolParams = {
         explainParseFailure(cardanoCliShape) {
-            ProtocolParamsJson.readCardanoCli(JsonTree.parse(json))
+            ProtocolParamsJson.readCardanoCli(Json.read(json))
         }
     }
 
@@ -431,7 +432,7 @@ object ProtocolParams {
       */
     def fromCardanoCliJson(json: InputStream): ProtocolParams = {
         explainParseFailure(cardanoCliShape) {
-            ProtocolParamsJson.readCardanoCli(JsonTree.parse(json))
+            ProtocolParamsJson.readCardanoCli(Json.read(json))
         }
     }
 

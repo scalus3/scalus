@@ -12,7 +12,10 @@ import scala.collection.immutable.VectorMap
   * `0.123456789012345678` and every integer above 2^53. The protocol-parameter codecs need the
   * exact value, and jsoniter-scala ships no tree of its own, so this is the small one they read and
   * write through. Objects keep their keys in document order.
+  *
+  * [[scalus.json.Json]] replaces it. No code of Scalus uses it now.
   */
+@deprecated("use scalus.json.Json instead", "1.5.0")
 private[ledger] enum JsonTree {
     case Obj(fields: VectorMap[String, JsonTree])
     case Arr(items: Vector[JsonTree])
@@ -55,6 +58,7 @@ private[ledger] enum JsonTree {
         case Null    => "null"
 }
 
+@deprecated("use scalus.json.Json instead", "1.5.0")
 private[ledger] object JsonTree {
 
     def obj(fields: (String, JsonTree)*): JsonTree = Obj(VectorMap.from(fields))

@@ -1,7 +1,7 @@
 package scalus.cardano.ledger
 
 import org.scalatest.funsuite.AnyFunSuite
-import scalus.cardano.ledger.internal.JsonTree
+import scalus.json.Json
 
 class CostModelsJsonTest extends AnyFunSuite {
 
@@ -12,15 +12,15 @@ class CostModelsJsonTest extends AnyFunSuite {
     }
 
     test("the writer keys languages by name, in language order, each an array") {
-        val tree = JsonTree.parse(CostModels.toCardanoCliJson(mainnet))
+        val tree = Json.read(CostModels.toCardanoCliJson(mainnet))
         assert(tree.obj.keys.toList == List("PlutusV1", "PlutusV2", "PlutusV3"))
         assert(tree.obj.values.forall(_.arrOpt.isDefined))
     }
 
     test("the cost models are the costModels field of the cardano-cli protocol parameters") {
         val params =
-            JsonTree.parse(ProtocolParams.toCardanoCliJson(CardanoInfo.mainnet.protocolParams))
-        val field = JsonTree.render(params("costModels"))
+            Json.read(ProtocolParams.toCardanoCliJson(CardanoInfo.mainnet.protocolParams))
+        val field = Json.write(params("costModels"))
         assert(field == CostModels.toCardanoCliJson(mainnet))
         assert(CostModels.fromCardanoCliJson(field) == mainnet)
     }

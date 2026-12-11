@@ -1,6 +1,9 @@
 package scalus.uplc.eval
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.github.plokhotnyuk.jsoniter_scala.macros.ConfiguredJsonValueCodec
 import scalus.cardano.ledger.ExUnits
+import scalus.json.{bimap, Json}
 import scalus.uplc.*
 import upickle.default.*
 
@@ -15,6 +18,29 @@ import scala.compiletime.erasedValue
 // Scala.js bundle. See `docs/internal/JS_BUNDLE_SIZE.md`. A def needs no lazy-initialisation
 // guard either, and the single caller is a `given` that is itself initialised once.
 private def longReadWriter: ReadWriter[Long] = summon[ReadWriter[Long]]
+
+/** The jsoniter codec of a cost model: `{"type": <tag>, "arguments": <arguments>}`, the shape of
+  * the upickle `ReadWriter` of the same type. `write` gives the tag and the arguments of a model,
+  * and `read` makes the model of a tag and its arguments.
+  *
+  * The arguments go through a tree: `Json.from` and `Json.to` write them to bytes and read them
+  * again. A model inside a model, as in `const_below_diagonal`, repeats that at each level, so the
+  * work grows with the square of the nesting. That is accepted here: the reference cost models nest
+  * two levels, and [[scalus.json.Json.codec]] refuses more than 64.
+  */
+private def costModelCodec[A](
+    write: A => (String, Json),
+    read: (String, Json) => A
+): JsonValueCodec[A] = Json.codec.bimap[A](
+  model =>
+      val (tag, arguments) = write(model)
+      Json.obj("type" -> tag, "arguments" -> arguments)
+  ,
+  json => read(json("type").str, json("arguments"))
+)
+
+private def unknownCostModel(tag: String): Nothing =
+    throw new IllegalArgumentException(s"Unexpected type $tag")
 
 /** Saturating integer type for cost calculations.
   *
@@ -35,6 +61,22 @@ object CostingInteger {
     given ReadWriter[CostingInteger] = longReadWriter.bimap(
       (c: CostingInteger) => c: Long,
       (l: Long) => l: CostingInteger
+    )
+
+    /** Writes a JSON number. Reads a JSON number, and also a decimal string, which is what the
+      * upickle writer gives for a value above 2^53.
+      */
+    given JsonValueCodec[CostingInteger] = Json.codec.bimap[CostingInteger](
+      cost => Json.Num(BigDecimal(cost)),
+      {
+          case Json.Num(value) => value.toLongExact
+          // Not `toLong` alone: it also takes a leading `+` and digits that are not ASCII.
+          case Json.Str(text) if text.matches("-?[0-9]{1,19}") => text.toLong
+          case Json.Str(text) =>
+              throw new IllegalArgumentException(s"expected a whole number, got \"$text\"")
+          case other =>
+              throw new IllegalArgumentException(s"expected a whole number, got ${other.kind}")
+      }
     )
 
     /** Saturating addition - returns Long.MaxValue on positive overflow, Long.MinValue on negative
@@ -87,7 +129,9 @@ object CostingInteger {
 type Intercept = CostingInteger
 type Slope = CostingInteger
 
-case class OneVariableLinearFunction(intercept: Intercept, slope: Slope) derives ReadWriter {
+case class OneVariableLinearFunction(intercept: Intercept, slope: Slope)
+    derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(arg: CostingInteger): CostingInteger = {
         intercept + arg * slope
     }
@@ -97,14 +141,16 @@ case class SubtractedSizesLinearFunction(
     intercept: Intercept,
     slope: Slope,
     minimum: CostingInteger
-) derives ReadWriter {
+) derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(arg1: CostingInteger, arg2: CostingInteger): CostingInteger = {
         intercept + slope * (arg1 - arg2).max(minimum)
     }
 }
 
 case class TwoVariableLinearFunction(intercept: Intercept, slope1: Slope, slope2: Slope)
-    derives ReadWriter {
+    derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(arg1: CostingInteger, arg2: CostingInteger): CostingInteger = {
         intercept + arg1 * slope1 + arg2 * slope2
     }
@@ -115,7 +161,8 @@ case class TwoVariableWithInteractionFunction(
     c10: CostingInteger,
     c01: CostingInteger,
     c11: CostingInteger
-) derives ReadWriter {
+) derives ReadWriter,
+      ConfiguredJsonValueCodec {
     // cost = c10*x + c01*y + c11*(x*y) + c00
     def apply(x: CostingInteger, y: CostingInteger): CostingInteger =
         c10 * x + c01 * y + c11 * (x * y) + c00
@@ -125,7 +172,8 @@ case class OneVariableQuadraticFunction(
     c0: CostingInteger,
     c1: CostingInteger,
     c2: CostingInteger
-) derives ReadWriter {
+) derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(x: CostingInteger): CostingInteger = {
         c0 + c1 * x + c2 * x * x
     }
@@ -156,7 +204,8 @@ case class TwoVariableQuadraticFunction(
     c20: CostingInteger,
     c11: CostingInteger,
     c02: CostingInteger
-) derives ReadWriter {
+) derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(x: CostingInteger, y: CostingInteger): CostingInteger = {
         val result = c00 + c10 * x + c01 * y + c20 * x * x + c11 * x * y + c02 * y * y
         result.max(minimum)
@@ -179,7 +228,8 @@ case class ExpModCostingFunction(
     coefficient00: CostingInteger,
     coefficient11: CostingInteger,
     coefficient12: CostingInteger
-) derives ReadWriter {
+) derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(aa: CostingInteger, ee: CostingInteger, mm: CostingInteger): CostingInteger = {
         val cost0 = coefficient00 + coefficient11 * ee * mm + coefficient12 * ee * mm * mm
         if aa <= mm then cost0 else cost0 + cost0 / CostingInteger(2L)
@@ -187,15 +237,20 @@ case class ExpModCostingFunction(
 }
 
 case class ConstantOrLinear(constant: CostingInteger, intercept: Intercept, slope: Slope)
-    derives ReadWriter {
+    derives ReadWriter,
+      ConfiguredJsonValueCodec {
     def apply(arg1: CostingInteger, arg2: CostingInteger): CostingInteger = {
         if arg1 == arg2 then intercept + arg1 * slope else constant
     }
 }
 
-case class ConstantOrOneArgument(constant: CostingInteger, model: OneArgument) derives ReadWriter
+case class ConstantOrOneArgument(constant: CostingInteger, model: OneArgument)
+    derives ReadWriter,
+      ConfiguredJsonValueCodec
 
-case class ConstantOrTwoArguments(constant: CostingInteger, model: TwoArguments) derives ReadWriter
+case class ConstantOrTwoArguments(constant: CostingInteger, model: TwoArguments)
+    derives ReadWriter,
+      ConfiguredJsonValueCodec
 
 sealed trait CostModel {
     def calculateCost(args: Seq[CostingInteger]): CostingInteger
@@ -242,6 +297,21 @@ object OneArgument:
               case "quadratic_in_x" =>
                   QuadraticInX(read[OneVariableQuadraticFunction](json.obj("arguments")))
               case other => throw new RuntimeException(s"Unexpected type ${other}")
+      }
+    )
+
+    given JsonValueCodec[OneArgument] = costModelCodec[OneArgument](
+      {
+          case ConstantCost(cost) => "constant_cost" -> Json.from(cost)
+          case LinearInX(cost)    => "linear_in_x" -> Json.from(cost)
+          case QuadraticInX(cost) => "quadratic_in_x" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case ("linear_in_x", arguments)   => LinearInX(arguments.to[OneVariableLinearFunction])
+          case ("quadratic_in_x", arguments) =>
+              QuadraticInX(arguments.to[OneVariableQuadraticFunction])
+          case (other, _) => unknownCostModel(other)
       }
     )
 
@@ -419,6 +489,61 @@ object TwoArguments {
               case other => throw new RuntimeException(s"Unexpected type ${other}")
       }
     )
+
+    given JsonValueCodec[TwoArguments] = costModelCodec[TwoArguments](
+      {
+          case ConstantCost(cost)           => "constant_cost" -> Json.from(cost)
+          case LinearInX(cost)              => "linear_in_x" -> Json.from(cost)
+          case LinearInY(cost)              => "linear_in_y" -> Json.from(cost)
+          case LinearInY2(cost)             => "linear_in_y2" -> Json.from(cost)
+          case LinearInXAndY(cost)          => "linear_in_x_and_y" -> Json.from(cost)
+          case AddedSizes(cost)             => "added_sizes" -> Json.from(cost)
+          case SubtractedSizes(cost)        => "subtracted_sizes" -> Json.from(cost)
+          case MultipliedSizes(cost)        => "multiplied_sizes" -> Json.from(cost)
+          case MinSize(cost)                => "min_size" -> Json.from(cost)
+          case MaxSize(cost)                => "max_size" -> Json.from(cost)
+          case LinearOnDiagonal(cost)       => "linear_on_diagonal" -> Json.from(cost)
+          case ConstAboveDiagonal(cost)     => "const_above_diagonal" -> Json.from(cost)
+          case AboveAndBelowDiagonal(cost)  => "above_and_below_diagonal" -> Json.from(cost)
+          case ConstBelowDiagonal(cost)     => "const_below_diagonal" -> Json.from(cost)
+          case QuadraticInY(cost)           => "quadratic_in_y" -> Json.from(cost)
+          case QuadraticInXAndY(cost)       => "quadratic_in_x_and_y" -> Json.from(cost)
+          case ConstOffDiagonal(cost)       => "const_off_diagonal" -> Json.from(cost)
+          case WithInteractionInXAndY(cost) => "with_interaction_in_x_and_y" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case ("linear_in_x", arguments)   => LinearInX(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_y", arguments)   => LinearInY(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_y2", arguments) =>
+              LinearInY2(arguments.to[SubtractedSizesLinearFunction])
+          case ("linear_in_x_and_y", arguments) =>
+              LinearInXAndY(arguments.to[TwoVariableLinearFunction])
+          case ("added_sizes", arguments) => AddedSizes(arguments.to[OneVariableLinearFunction])
+          case ("subtracted_sizes", arguments) =>
+              SubtractedSizes(arguments.to[SubtractedSizesLinearFunction])
+          case ("multiplied_sizes", arguments) =>
+              MultipliedSizes(arguments.to[OneVariableLinearFunction])
+          case ("min_size", arguments)           => MinSize(arguments.to[OneVariableLinearFunction])
+          case ("max_size", arguments)           => MaxSize(arguments.to[OneVariableLinearFunction])
+          case ("linear_on_diagonal", arguments) => LinearOnDiagonal(arguments.to[ConstantOrLinear])
+          case ("const_above_diagonal", arguments) =>
+              ConstAboveDiagonal(arguments.to[ConstantOrTwoArguments])
+          case ("above_and_below_diagonal", arguments) =>
+              AboveAndBelowDiagonal(arguments.to[ConstantOrTwoArguments])
+          case ("const_below_diagonal", arguments) =>
+              ConstBelowDiagonal(arguments.to[ConstantOrTwoArguments])
+          case ("quadratic_in_y", arguments) =>
+              QuadraticInY(arguments.to[OneVariableQuadraticFunction])
+          case ("quadratic_in_x_and_y", arguments) =>
+              QuadraticInXAndY(arguments.to[TwoVariableQuadraticFunction])
+          case ("const_off_diagonal", arguments) =>
+              ConstOffDiagonal(arguments.to[ConstantOrOneArgument])
+          case ("with_interaction_in_x_and_y", arguments) =>
+              WithInteractionInXAndY(arguments.to[TwoVariableWithInteractionFunction])
+          case (other, _) => unknownCostModel(other)
+      }
+    )
 }
 
 trait ThreeArguments extends CostModel {
@@ -557,6 +682,36 @@ object ThreeArguments {
               case other => throw new RuntimeException(s"Unexpected type ${other}")
       }
     )
+
+    given JsonValueCodec[ThreeArguments] = costModelCodec[ThreeArguments](
+      {
+          case ConstantCost(cost)          => "constant_cost" -> Json.from(cost)
+          case LinearInX(cost)             => "linear_in_x" -> Json.from(cost)
+          case LinearInY(cost)             => "linear_in_y" -> Json.from(cost)
+          case LinearInZ(cost)             => "linear_in_z" -> Json.from(cost)
+          case QuadraticInZ(cost)          => "quadratic_in_z" -> Json.from(cost)
+          case LiteralInYOrLinearInZ(cost) => "literal_in_y_or_linear_in_z" -> Json.from(cost)
+          case LinearInMaxYZ(cost)         => "linear_in_max_yz" -> Json.from(cost)
+          case LinearInYAndZ(cost)         => "linear_in_y_and_z" -> Json.from(cost)
+          case ExpModCost(cost)            => "exp_mod_cost" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case ("linear_in_x", arguments)   => LinearInX(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_y", arguments)   => LinearInY(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_z", arguments)   => LinearInZ(arguments.to[OneVariableLinearFunction])
+          case ("quadratic_in_z", arguments) =>
+              QuadraticInZ(arguments.to[OneVariableQuadraticFunction])
+          case ("literal_in_y_or_linear_in_z", arguments) =>
+              LiteralInYOrLinearInZ(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_max_yz", arguments) =>
+              LinearInMaxYZ(arguments.to[OneVariableLinearFunction])
+          case ("linear_in_y_and_z", arguments) =>
+              LinearInYAndZ(arguments.to[TwoVariableLinearFunction])
+          case ("exp_mod_cost", arguments) => ExpModCost(arguments.to[ExpModCostingFunction])
+          case (other, _)                  => unknownCostModel(other)
+      }
+    )
 }
 
 trait FourArguments extends CostModel {
@@ -605,6 +760,18 @@ object FourArguments {
               case other => throw new RuntimeException(s"Unexpected type ${other}")
       }
     )
+
+    given JsonValueCodec[FourArguments] = costModelCodec[FourArguments](
+      {
+          case ConstantCost(cost) => "constant_cost" -> Json.from(cost)
+          case LinearInU(cost)    => "linear_in_u" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case ("linear_in_u", arguments)   => LinearInU(arguments.to[OneVariableLinearFunction])
+          case (other, _)                   => unknownCostModel(other)
+      }
+    )
 }
 
 trait FiveArguments extends CostModel {
@@ -638,6 +805,16 @@ object FiveArguments {
           json.obj("type").str match
               case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
               case other           => throw new RuntimeException(s"Unexpected type ${other}")
+      }
+    )
+
+    given JsonValueCodec[FiveArguments] = costModelCodec[FiveArguments](
+      { case ConstantCost(cost) =>
+          "constant_cost" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case (other, _)                   => unknownCostModel(other)
       }
     )
 }
@@ -675,6 +852,16 @@ object SixArguments {
           json.obj("type").str match
               case "constant_cost" => ConstantCost(CostingInteger(json.obj("arguments").num.toLong))
               case other           => throw new RuntimeException(s"Unexpected type ${other}")
+      }
+    )
+
+    given JsonValueCodec[SixArguments] = costModelCodec[SixArguments](
+      { case ConstantCost(cost) =>
+          "constant_cost" -> Json.from(cost)
+      },
+      {
+          case ("constant_cost", arguments) => ConstantCost(arguments.to[CostingInteger])
+          case (other, _)                   => unknownCostModel(other)
       }
     )
 }

@@ -2,9 +2,12 @@ package scalus.cardano.ledger.internal
 
 import org.scalatest.funsuite.AnyFunSuite
 
-import scalus.cardano.ledger.internal.JsonTree.{Arr, Bool, Null, Num, Obj, Str}
+import scala.annotation.nowarn
 
+// JsonTree is deprecated and stays until it is removed. This suite is its only user.
+@nowarn("msg=JsonTree .* is deprecated")
 class JsonTreeTest extends AnyFunSuite {
+    import JsonTree.{Arr, Bool, Null, Num, Obj, Str}
 
     test("numbers keep the exact value of their text") {
         val tree = JsonTree.parse("""[0.123456789012345678, 9007199254740993, 1e-30, -7.21E-5]""")

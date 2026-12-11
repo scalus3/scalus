@@ -570,6 +570,9 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         ProblemFilters.exclude[Problem]("scalus.uplc.internal.*"),
         // scalus.utils.scalajs.internal: Scala.js-only conversion helpers, all private[scalus].
         ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*"),
+        // scalus.json: the mutable JSON tree over jsoniter-scala. It is meant to move to
+        // jsoniter-scala, so its API can change between releases.
+        ProblemFilters.exclude[Problem]("scalus.json.*"),
         // Batch 7 builtins (CIP-168, step 0c of docs/design/plutus4/plan.md), a recorded break
         // listed under Upgrading in CHANGELOG.md. The case class BuiltinCostModel has five more
         // costing functions, so its constructor, `apply` and `copy` take five more arguments: code

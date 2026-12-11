@@ -9,7 +9,8 @@ import org.typelevel.paiges.Doc
 import scalus.uplc.builtin.Builtins.*
 import scalus.uplc.builtin.*
 import scalus.cardano.address.Address
-import scalus.cardano.ledger.internal.{JsonTree, ProtocolParamsJson}
+import scalus.cardano.ledger.internal.ProtocolParamsJson
+import scalus.json.Json
 import scalus.serialization.cbor.Cbor
 import scalus.utils.Hex.toHex
 import scalus.utils.{Pretty, Style}
@@ -754,7 +755,7 @@ object CostModels {
       *   if the JSON is not of that shape. The message names the language or value that is wrong.
       */
     def fromCardanoCliJson(json: String): CostModels = {
-        try ProtocolParamsJson.readCostModels("costModels", JsonTree.parse(json))
+        try ProtocolParamsJson.readCostModels("costModels", Json.read(json))
         catch
             case e: Exception =>
                 throw new IllegalArgumentException(
@@ -768,7 +769,7 @@ object CostModels {
       * in order, each an array of its parameters as JSON numbers at any size.
       */
     def toCardanoCliJson(costModels: CostModels): String = {
-        JsonTree.render(ProtocolParamsJson.writeCostModels(costModels))
+        Json.write(ProtocolParamsJson.writeCostModels(costModels))
     }
 
     /** ReadWriter for Cardano CLI JSON format that uses string keys like "PlutusV1", "PlutusV2",
