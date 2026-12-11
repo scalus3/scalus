@@ -73,6 +73,8 @@
 - `Block.decoder` takes the protocol version of the block's era, so decoding a `Block` on its own
   needs a `given ProtocolVersion`; `BlockFile` gives it from its era tag and fails on a Byron or an
   unknown tag. Code compiled against 1.5.0 keeps decoding at the version in the header.
+- `Data.hashCode` returns other values. Code or tests that depend on the iteration order of a hash
+  set or map of `Data`, or of terms that hold `Data` constants, can see another order.
 
 ### Added
 
@@ -169,6 +171,9 @@
 
 ### Fixed
 
+- `==` and `hashCode` of `Data`, and so the `equalsData` builtin, overflowed the stack on data
+  nested a few thousand levels deep, which a transaction can hold: they now recurse at most 128
+  levels and continue below them from a list on the heap (#420).
 - `BlockFile` decodes a block's transactions at the lowest protocol version of the block's era, as
   the node does, not at the version in the header, which may be one major version ahead: a valid
   Conway block whose header says 12 failed on the rules of 12.
