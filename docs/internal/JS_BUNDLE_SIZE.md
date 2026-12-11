@@ -269,7 +269,7 @@ jsoniter contributes **zero** bytes to `scalus.js` today: its only users, `Bluep
 fastLink output against upickle's 742 KB.
 
 *Update, 2026-11-13 (D129 in `docs/superpowers/specs/2026-11-02-emulator-ledger-rules-design.md`):*
-the `ProtocolParams` JSON entry points now go through jsoniter, by `internal/JsonTree`.
+the `ProtocolParams` JSON entry points now go through jsoniter, by `internal/JsonTree` (replaced by `scalus.json.Json` on 2026-12-11).
 `JsProtocolParams` exports `fromBlockfrostJson` and `toBlockfrostJson`, so the upickle Blockfrost
 codec is no longer reachable from `scalus.js`. It was the last upickle code there. Measured
 2026-11-18 with `scripts/js-bundle-size.sh measure`, each from a clean JS build, at the port's
