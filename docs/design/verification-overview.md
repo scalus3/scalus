@@ -1417,6 +1417,11 @@ where the machine, from where a part starts on no stack, comes to a value, the p
 computes one value (`Big.unique`). A proof that a program returns needs only `Big.run`; a proof
 whose premise is that a program returns reads, from the derivation the converse gives, what the
 program's parts computed, as each application of a closure whose code no proof knows.
+`big_inv` (`ScalusProofs.Proofs.Inversion`, 2026-12-11) reads it as `big_step` builds one: it
+inverts the derivation as far as the term and the values decide its rules, and stops at the
+application of such a closure and at a `case` of what it returned. Such a value is of any kind, and
+`asBool` is the Boolean a `case` of two branches takes of it (`case2_inv`): so
+`findUniqueOrFail`'s contract is proved of every closure (`ScalusProofs.Proofs.FindUnique`).
 `big_step` applies its rules where the term and the values decide them. A loop is then an induction over its list, with no state of the machine
 written by hand. The first such proof is of `Value.minus`'s contract
 (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/ValueMinus.lean`,

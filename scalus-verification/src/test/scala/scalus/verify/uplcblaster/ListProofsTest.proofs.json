@@ -1,0 +1,74 @@
+{
+  "environment": {
+    "lean-manual": {
+      "Blaster": "a06919767488",
+      "CardanoLedgerApi": "3dd048e3eb86",
+      "PlutusCore": "71872c19a90b",
+      "ScalusProofs": "f8c0133ff0f7aa90",
+      "toolchain": "leanprover/lean4:v4.24.0"
+    },
+    "uplc-blaster": {
+      "Blaster": "a06919767488",
+      "CardanoLedgerApi": "3dd048e3eb86",
+      "PlutusCore": "71872c19a90b",
+      "ScalusProofs": "f8c0133ff0f7aa90",
+      "toolchain": "leanprover/lean4:v4.24.0"
+    }
+  },
+  "results": {
+    "list.find_unique_or_fail.returns_of_any_list": {
+      "tactic": "uplc-blaster",
+      "result": "refuted",
+      "statement": "ed02155ed4e73059",
+      "programs": [
+        "4b68bb23baaf649b"
+      ],
+      "notes": {
+        "budget": "2000",
+        "kind": "Blaster"
+      },
+      "counterexample": {
+        "xs": {"list":[]}
+      },
+      "tests": [
+        "List.findUniqueOrFail's contract holds of every list of Data and every closure"
+      ]
+    },
+    "list.find_unique_or_fail.returns_of_one_match": {
+      "tactic": "uplc-blaster",
+      "result": "proved",
+      "statement": "759b67e6e7c8dd9c",
+      "programs": [
+        "3ec7a1d9cfaab4e4"
+      ],
+      "notes": {
+        "budget": "2000",
+        "kind": "LeanNative"
+      },
+      "tests": [
+        "List.findUniqueOrFail's contract holds of every list of Data and every closure"
+      ]
+    },
+    "list.find_unique_or_fail.stated_contract_holds": {
+      "tactic": "lean-manual",
+      "result": "proved",
+      "statement": "ec89d91b118c2cde",
+      "programs": [
+        "16940cb266ee251d",
+        "4c9f0982bfa0051b",
+        "3f0a5175a0fe59a1",
+        "a1ac5ef4fce01e40",
+        "dbafdb9e8c6578ff"
+      ],
+      "notes": {
+        "axioms": "propext, Classical.choice, Quot.sound",
+        "cited": "",
+        "kind": "LeanKernel",
+        "theorem": "ScalusProofs.Proofs.FindUnique.find_unique_contract"
+      },
+      "tests": [
+        "List.findUniqueOrFail's contract holds of every list of Data and every closure"
+      ]
+    }
+  }
+}

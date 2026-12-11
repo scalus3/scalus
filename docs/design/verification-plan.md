@@ -223,6 +223,15 @@ three returns true, so none is vacuous.
       (2026-12-10): `ScalusProofs.Proofs.BigOfRun`, `Big.of_reaches` and, of a program,
       `big_of_returns` and `big_of_succeeds`; with `Big.unique`, a part computes one value, so the
       same closure applied to the same element computes the same in the lookup as in `count`.
+      Done (2026-12-11), of the contract stated around a call of the library's
+      `findUniqueOrFail`, of a list of `Data` (`ListContracts` of `ListProofsTest`,
+      `list.find_unique_or_fail.stated_contract_holds`): `ScalusProofs.Proofs.FindUnique`, on
+      Lean's own axioms, with `ScalusProofs.Proofs.Inversion`, its tactic `big_inv`, which reads
+      from a derivation what its parts computed, and `asBool`, the Boolean a `case` takes of the
+      value a closure computed, which may be of any kind. The contract is not yet in
+      `List.scala`: there, every proof with calls as unknowns of a program that calls
+      `findUniqueOrFail` assumes it, as vesting's fourth guarantee does, and its module then
+      imports a theorem of it, which is (4) with item 4 below.
    4. The callers that fix the predicate, as `TxInfo.findContinuingOutputOrFail`, cite it. Where
       the guarantee's instance compares a value of a structured type with `===`, which is
       `equalsData`, a solver may not use it (`findInputOrFail`'s guarantee compares fields for

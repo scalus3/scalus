@@ -186,7 +186,8 @@ Value.scala:360, which the test does not list".
 
 ### 3. The library's theorems are imported (proposed)
 
-The specs of the library are proved once, in the library's suite (`LedgerProofsTest`), and their
+The specs of the library are proved once, in the library's suites (`LedgerProofsTest`,
+`ListProofsTest`), and their
 results are kept. This is M2, item 4, and open question 9 of the
 [plan](../verification-plan.md). A project's verifier imports them as theorems. So a spec of the
 library is a theorem before the example's test runs, and the example declares no statement of it.
