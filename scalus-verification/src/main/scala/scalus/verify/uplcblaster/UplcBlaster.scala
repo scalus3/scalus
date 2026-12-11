@@ -313,59 +313,70 @@ final class UplcBlaster private (
 
     /** The Lean module `module` that states `goal`, which `artifact` proved, as it was proved: at
       * the artifact's budget, and as written where that decided ([[UplcBlaster.statementModule]]).
-      * A proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is of other programs: the
-      * module states `goal`, which this tactic lowers as written, of runs of any number of steps:
-      * of every function where it uses a variable of one, as a proof by hand reads it, though
-      * Blaster took the statement only with the walks the function was passed to as unknowns
-      * ([[FunctionVariables]]); and proves it as `assembly` says where it is given. The reason
-      * where the goal is not in the tactic's language.
-      */
-    def statementModule(
-        goal: Goal,
-        artifact: UplcBlaster.Artifact,
-        module: String,
-        directory: String,
-        assembly: Option[UplcBlaster.Assembly]
-    ): Either[String, UplcBlaster.StatementModule] = {
-        val asWritten =
-            if artifact.kind == ProofKind.BlasterOfUnknowns then
-                lowered(goal, FunctionVariables.withoutUnused(goal.statement.prop))
-            else prepare(goal)
-        asWritten.left
-            .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
-            .map { prepared =>
-                val proved = if artifact.asWritten then prepared.asWritten else prepared
-                assembly.filter(_ => artifact.kind == ProofKind.BlasterOfUnknowns) match
-                    case Some(assembled) =>
-                        UplcBlaster.statementModule(
-                          proved,
-                          maxHeartbeats,
-                          module,
-                          directory,
-                          assembled
-                        )
-                    case None =>
-                        UplcBlaster.statementModule(
-                          proved,
-                          artifact.budget,
-                          Some(artifact.kind),
-                          maxHeartbeats,
-                          module,
-                          directory
-                        )
-            }
-    }
-
-    /** [[statementModule]] with no assembly: a proof with calls as unknowns is stated by the axiom
-      * of its result, which stands for its check, its citations and its tie.
+      * A proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is refused: its module is
+      * assembled from its check ([[assembledModule]]). The reason where the goal is not in the
+      * tactic's language.
       */
     def statementModule(
         goal: Goal,
         artifact: UplcBlaster.Artifact,
         module: String,
         directory: String
-    ): Either[String, UplcBlaster.StatementModule] =
-        statementModule(goal, artifact, module, directory, None)
+    ): Either[String, UplcBlaster.StatementModule] = {
+        if artifact.kind == ProofKind.BlasterOfUnknowns then
+            Left(
+              s"${goal.statement.name} is proved with calls as unknowns: its module is assembled " +
+                  "from its check (assembledModule)"
+            )
+        else
+            prepare(goal).left
+                .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
+                .map { prepared =>
+                    UplcBlaster.statementModule(
+                      if artifact.asWritten then prepared.asWritten else prepared,
+                      artifact.budget,
+                      Some(artifact.kind),
+                      maxHeartbeats,
+                      module,
+                      directory
+                    )
+                }
+    }
+
+    /** The Lean module `module` that states `goal`, which `artifact` proved with calls as unknowns
+      * ([[ProofKind.BlasterOfUnknowns]]), and proves it as `assembly` says
+      * ([[UplcBlaster.assembledModule]]). The proof is of other programs: the module states `goal`,
+      * which this tactic lowers as written, of runs of any number of steps: of every function where
+      * it uses a variable of one, as a proof by hand reads it, though Blaster took the statement
+      * only with the walks the function was passed to as unknowns ([[FunctionVariables]]). A proof
+      * of another kind is refused ([[statementModule]]). The reason where the goal is not in the
+      * tactic's language.
+      */
+    def assembledModule(
+        goal: Goal,
+        artifact: UplcBlaster.Artifact,
+        module: String,
+        directory: String,
+        assembly: UplcBlaster.Assembly
+    ): Either[String, UplcBlaster.StatementModule] = {
+        if artifact.kind != ProofKind.BlasterOfUnknowns then
+            Left(
+              s"${goal.statement.name} is proved by a proof of the kind ${artifact.kind}, not with " +
+                  "calls as unknowns: its module is not assembled (statementModule)"
+            )
+        else
+            lowered(goal, FunctionVariables.withoutUnused(goal.statement.prop)).left
+                .map(report => s"${goal.statement.name} is not in the tactic's language: $report")
+                .map { prepared =>
+                    UplcBlaster.assembledModule(
+                      if artifact.asWritten then prepared.asWritten else prepared,
+                      maxHeartbeats,
+                      module,
+                      directory,
+                      assembly
+                    )
+                }
+    }
 
     /** `goal`, which `artifact` proved, as a statement of the Universal Annotation Language whose
       * functions are named after `id` ([[UplcBlaster.ualStatement]]), as it was proved. The
@@ -5604,16 +5615,9 @@ object UplcBlaster {
       * Where `kind` is given, the module has the axiom `proved : statement`, the result of the
       * proof of that kind that the statement was written for. A proof by hand may use it as a
       * lemma, and rests on that result where it does: `#print axioms` names `<module>.proved` among
-      * its axioms. Without it, the module is of a statement no proof found, to be proved by hand.
-      *
-      * A proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is of other programs, the
-      * statement's with each walk over a list an unknown, at `budget`. Of the statement's own
-      * programs it does not hold at that budget: they walk lists longer than its runs reach. So the
-      * module states `goal` of runs of any number of steps ([[anyRunBody]]), with no
-      * `#prep_uplc_run`, and its header says no budget. What Blaster checked is the module of the
-      * check ([[checkModule]]), `<module>.Checked`, which the axiom's comment names. Given how it
-      * is assembled, the module proves it ([[statementModule(goal:* the overload]] with an
-      * [[Assembly]]).
+      * its axioms. Without it, the module is of a statement no proof found, to be proved by hand. A
+      * proof with calls as unknowns ([[ProofKind.BlasterOfUnknowns]]) is not one of its kinds: its
+      * module is assembled ([[assembledModule]]).
       */
     def statementModule(
         goal: Lowered,
@@ -5623,9 +5627,13 @@ object UplcBlaster {
         module: String,
         directory: String
     ): StatementModule = {
+        require(
+          !kind.contains(ProofKind.BlasterOfUnknowns),
+          "the module of a proof with calls as unknowns is assembled (assembledModule)"
+        )
         written(
           goal,
-          Option.unless(kind.contains(ProofKind.BlasterOfUnknowns))(budget),
+          Some(budget),
           kind,
           maxHeartbeats,
           module,
@@ -5635,16 +5643,24 @@ object UplcBlaster {
         )
     }
 
-    /** The Lean module `module` of `goal`, proved with calls as unknowns, as [[statementModule]]
-      * writes it, whose `proved : statement` is a theorem that Lean assembles from `assembly`: the
-      * axiom of the check, the theorems the proof cites, and the axiom `tie`, which says that the
-      * statement holds where the check's goal and the statements of the theorems cited hold. The
-      * tie is the one step that is trusted: each program does what its form with unknowns does,
-      * with each unknown the value its call returns, which is tested and not proved
+    /** The Lean module `module` of `goal`, proved with calls as unknowns
+      * ([[ProofKind.BlasterOfUnknowns]]), over the programs of the statement's tests as
+      * [[statementModule]] reads them. The proof is of other programs, the statement's with each
+      * walk over a list an unknown, at a budget. Of the statement's own programs it does not hold
+      * at that budget: they walk lists longer than its runs reach. So the module states `goal` of
+      * runs of any number of steps ([[anyRunBody]]), with no `#prep_uplc_run`, and its header says
+      * no budget. What Blaster checked is the module of the check ([[checkModule]]),
+      * `<module>.Checked`.
+      *
+      * Its `proved : statement` is a theorem that Lean assembles from `assembly`: the axiom of the
+      * check, the theorems the proof cites, and the axiom `tie`, which says that the statement
+      * holds where the check's goal and the statements of the theorems cited hold. The tie is the
+      * one step that is trusted: each program does what its form with unknowns does, with each
+      * unknown the value its call returns, which is tested and not proved
       * (docs/design/verification-details/call-rule.md, step 1). `#print axioms` of the theorem
       * names it, Blaster's verdicts, and the axioms of the theorems cited.
       */
-    def statementModule(
+    def assembledModule(
         goal: Lowered,
         maxHeartbeats: Int,
         module: String,
@@ -5676,7 +5692,7 @@ object UplcBlaster {
       * from `directory`. Its axiom `proved : statement` is Blaster's verdict on that goal. The
       * statement of the programs as written follows from it by the theorems the proof cites and the
       * tie of each program to its form with unknowns, which is tested, not proved: the statement's
-      * module states it, and its axiom stands for all three.
+      * module proves it from the three ([[assembledModule]]).
       */
     def checkModule(
         goal: Lowered,
@@ -5714,7 +5730,8 @@ object UplcBlaster {
     ): StatementModule = written(goal, None, None, maxHeartbeats, module, directory, None, None)
 
     /** [[statementModule]] at `budget` steps, or of runs of any number of steps where there is
-      * none; or, where `checkOf` names the module of the statement, [[checkModule]].
+      * none; where `checkOf` names the module of the statement, [[checkModule]]; and, where the
+      * `kind` is a proof with calls as unknowns, [[assembledModule]], which `assembly` is of.
       */
     private[uplcblaster] def written(
         goal: Lowered,
@@ -5726,6 +5743,10 @@ object UplcBlaster {
         checkOf: Option[String],
         assembly: Option[Assembly]
     ): StatementModule = {
+        require(
+          kind.contains(ProofKind.BlasterOfUnknowns) == assembly.isDefined,
+          "a module is assembled where it is of a proof with calls as unknowns, and only there"
+        )
         val paths = goal.leaves.indices.map(index => s"$directory/Leaf$index.flat").toVector
         val hashes = goal.programHashes.zipWithIndex.map((hash, index) => s"  leaf$index $hash")
         // The module of a check does not say "The statement `…`, at": that is how a statement's own
@@ -5737,7 +5758,10 @@ object UplcBlaster {
             case (false, true)  => s"The check of the statement `${goal.name}`"
         val ofUnknowns = kind.contains(ProofKind.BlasterOfUnknowns)
         val steps = budget.fold("any number of")(_.toString)
-        val writer = if checkOf.isDefined then "checkModule" else "statementModule"
+        val writer =
+            if checkOf.isDefined then "checkModule"
+            else if assembly.isDefined then "assembledModule"
+            else "statementModule"
         val header =
             s"""
                |/-!
@@ -5771,7 +5795,7 @@ object UplcBlaster {
                    |    from the tie of each program to its form with unknowns, which is tested, not
                    |    proved. -/
                    |axiom proved : statement""".stripMargin
-            case ProofKind.BlasterOfUnknowns if assembly.isDefined =>
+            case ProofKind.BlasterOfUnknowns =>
                 val Assembly(check, cited) = assembly.get
                 // Each name as it is at the top level, where `lean-manual` checked a proof by hand:
                 // in the module's namespace, a short one could be the module's own, as `proved`.
@@ -5797,22 +5821,6 @@ object UplcBlaster {
                    |theorem proved : statement :=
                    |  tie
                    |    $proofs""".stripMargin
-            case ProofKind.BlasterOfUnknowns =>
-                s"""
-                   |
-                   |/-- That `statement` holds, as Scalus proved it: by the tactic `blaster-uplc` with calls
-                   |    as unknowns, a proof of the kind `BlasterOfUnknowns`. Blaster proved the statement
-                   |    of the programs with each walk over a list an unknown, for every value of the
-                   |    unknowns that the contracts of their functions allow, within a budget of steps,
-                   |    which implies it of any number of steps. The export writes that check as a module
-                   |    of its own, and the statement's module as a theorem from it; this one has neither,
-                   |    and stands for Blaster's verdict on that check. Each such contract is a theorem
-                   |    of Scalus of its own, which the result cites and rests on. That each program does
-                   |    what its form with unknowns does, with each unknown the value its walk returns, is
-                   |    tested, not proved. An axiom, and no proof that Lean checks: a theorem that uses it
-                   |    rests on that result, and `#print axioms` names it, but not the check or the
-                   |    contracts it rests on. -/
-                   |axiom proved : statement""".stripMargin
             case kind =>
                 s"""
                    |
@@ -5990,8 +5998,8 @@ object UplcBlaster {
         }
     }
 
-    /** The name of the statement whose module, written by [[statementModule]], `text` is: none for
-      * a statement without a name, or another text.
+    /** The name of the statement whose module, written by [[statementModule]] or
+      * [[assembledModule]], `text` is: none for a statement without a name, or another text.
       */
     def statementModuleName(text: String): Option[String] =
         """The statement `([^`]+)`, at""".r.findFirstMatchIn(text).map(_.group(1))

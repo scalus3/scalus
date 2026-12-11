@@ -129,11 +129,11 @@ final class LeanProofs private (
       * export: as a Lean module, and as a property that says what runs, the test's name. Each is
       * made by `tactic`, as it lowered the statement for its proof; of a proof with calls as
       * unknowns, by the tactic inside, and the module states the statement of runs of any number of
-      * steps ([[UplcBlaster.statementModule]]); and `unknowns`, that tactic, writes beside it the
-      * module of the check it closed, of the statement with `premises` ([[checkedModule]]). A
-      * statement without a name is not exported: a module and a property are referred to by it. One
-      * that has no form in the language, as a proof within a budget or one with calls as unknowns,
-      * is passed over.
+      * steps, and proves it from its check ([[UplcBlaster.assembledModule]]); and `unknowns`, that
+      * tactic, writes beside it the module of the check it closed, of the statement with `premises`
+      * ([[checkedModule]]). A statement without a name is not exported: a module and a property are
+      * referred to by it. One that has no form in the language, as a proof within a budget or one
+      * with calls as unknowns, is passed over.
       *
       * Where the modules are not written, a module of the statement that the workspace has is held
       * to the code, as the module the export would write now ([[heldToTheCode]]): a proof by hand
@@ -149,15 +149,17 @@ final class LeanProofs private (
         tactic: UplcBlaster,
         unknowns: Option[CallsAsUnknowns]
     ): Unit = {
-        if !statement.name.startsWith("#") then
+        if !statement.name.startsWith("#") then {
             val checked =
                 unknowns.filter(_ => artifactOf(result).kind == ProofKind.BlasterOfUnknowns)
             if leanExport then
-                val _ = writtenStatement(verifier, statement, result, tactic, checked.isDefined)
-                checked match
-                    case Some(unknowns) =>
-                        val (_, file, directory, written) =
-                            checkedModule(verifier, statement, premises, result, unknowns)
+                // Both modules are made before either is written: where the check cannot be made,
+                // the workspace keeps no module of the statement that imports a check it lacks.
+                val proved = provedModule(verifier, statement, result, tactic)
+                val check = checked.map(checkedModule(verifier, statement, premises, result, _))
+                val _ = writtenStatement(statement, proved)
+                check match
+                    case Some((_, file, directory, written)) =>
                         // The module of the check is in the statement's directory of programs, and
                         // its own programs under it: the `.gitignore` of the generated modules
                         // leaves out their texts as well.
@@ -167,8 +169,7 @@ final class LeanProofs private (
                 val file =
                     LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))._2
                 if Files.isRegularFile(file) then
-                    val (module, _, _, written) =
-                        provedModule(verifier, statement, result, tactic, checked.isDefined)
+                    val (module, _, _, written) = provedModule(verifier, statement, result, tactic)
                     heldToTheCode(statement, module, file, written)
                     checked match
                         case Some(unknowns) =>
@@ -188,6 +189,7 @@ final class LeanProofs private (
                     ualProperties.removeIf(_.id == property.id)
                     ualProperties.add(property)
                 }
+        }
     }
 
     /** Holds the workspace's module of `statement`, in `file`, and its programs, to `written`, the
@@ -794,29 +796,46 @@ final class LeanProofs private (
                   "its check are written by the export, which has the tactic (`sbt leanExport`)"
             )
         val module = writtenStatement(
-          verifier,
           statement,
-          result,
-          UplcBlaster(Budget.LeanSteps(artifact.budget), lean).withMapping(mapping),
-          false
+          provedModule(
+            verifier,
+            statement,
+            result,
+            UplcBlaster(Budget.LeanSteps(artifact.budget), lean).withMapping(mapping)
+          )
         )
         // It keeps no check of an earlier proof with calls as unknowns.
         deletedCheck(statement)
         module
     }
 
-    /** [[writeStatement]] of a statement declared in `verifier`, lowered by `tactic`, the tactic
-      * that proved it. A module of another statement under the same name, as one whose name differs
-      * only where a Lean name cannot have its characters, or the module of the Lean types, is an
-      * error, and not overwritten.
+    /** [[writeStatement]] of `proved`, the module of `statement` ([[provedModule]]). A module of
+      * another statement under the same name, as one whose name differs only where a Lean name
+      * cannot have its characters, or the module of the Lean types, is an error, and not
+      * overwritten.
       */
     private def writtenStatement(
+        statement: Statement,
+        proved: (String, Path, String, UplcBlaster.StatementModule)
+    ): String = {
+        val (module, file, directory, written) = proved
+        claimed(statement, module, file)
+        writeModule(file.getParent, file, directory, written)
+        module
+    }
+
+    /** The module of `statement`, which `result` proved, as `tactic` writes it: its name, its file,
+      * the directory of its programs from the workspace's, and the module, of a statement that is
+      * proved, and of no other. The module of a proof with calls as unknowns, whose check is beside
+      * it, is assembled: it proves the statement from the check and the theorems the proof cites
+      * ([[assemblyOf]]).
+      */
+    private def provedModule(
         verifier: Verifier,
         statement: Statement,
         result: VerificationResult,
-        tactic: UplcBlaster,
-        assembled: Boolean
-    ): String = {
+        tactic: UplcBlaster
+    ): (String, Path, String, UplcBlaster.StatementModule) = {
         result match
             case VerificationResult.Proven(_) =>
             case other =>
@@ -824,35 +843,22 @@ final class LeanProofs private (
                   s"${statement.name}: a statement is written where it is proved, " +
                       s"got ${other.show}"
                 )
-        val (module, file, directory, written) =
-            provedModule(verifier, statement, result, tactic, assembled)
-        claimed(statement, module, file)
-        writeModule(file.getParent, file, directory, written)
-        module
-    }
-
-    /** The module of `statement`, which `result` proved, as `tactic` writes it: its name, its file,
-      * the directory of its programs from the workspace's, and the module. Where it is `assembled`,
-      * a proof with calls as unknowns whose check is written beside it, the module proves the
-      * statement from the check and the theorems the proof cites ([[assemblyOf]]).
-      */
-    private def provedModule(
-        verifier: Verifier,
-        statement: Statement,
-        result: VerificationResult,
-        tactic: UplcBlaster,
-        assembled: Boolean
-    ): (String, Path, String, UplcBlaster.StatementModule) = {
         val id = LeanProofs.moduleName(statement.name)
         val (module, file) = LeanWorkspace.generated(workspace, id)
         val directory = workspace.relativize(file.getParent.resolve(id)).toString
-        tactic.statementModule(
-          verifier.goalOf(statement),
-          artifactOf(result),
-          module,
-          directory,
-          Option.when(assembled)(assemblyOf(statement, result))
-        ) match
+        val goal = verifier.goalOf(statement)
+        val artifact = artifactOf(result)
+        val written =
+            if artifact.kind == ProofKind.BlasterOfUnknowns then
+                tactic.assembledModule(
+                  goal,
+                  artifact,
+                  module,
+                  directory,
+                  assemblyOf(statement, result)
+                )
+            else tactic.statementModule(goal, artifact, module, directory)
+        written match
             case Left(reason)   => failed(reason)
             case Right(written) => (module, file, directory, written)
     }
@@ -881,29 +887,20 @@ final class LeanProofs private (
     /** `lemma`, which the proof of `statement` cites, as its module cites it: the statement of the
       * lemma's module, and what proves it, the module's `proved` where Scalus proved it, or the
       * theorem written by hand that `lean-manual` checked, with the module that has it. A lemma
-      * whose proof no Lean constant states is an error, as is one without a name, which has no
-      * module, and one proved by hand in a module that imports the module of `statement`, which
-      * would import it: Lean refuses a cycle of imports.
+      * whose proof no Lean constant states is an error, as is one named by its content, which has
+      * no module, and one whose modules import the module of `statement`, which would import them:
+      * Lean refuses a cycle of imports.
       */
     private def citation(statement: Statement, lemma: Theorem): UplcBlaster.Citation = {
         val name = lemma.statement.name
         if name.startsWith("#") then
             failed(
-              s"${statement.name} cites $name, a statement without a name, which has no module"
+              s"${statement.name} cites $name, a statement named by its content, which has no " +
+                  "module: declare it with a name, as verifier.statement(\"<name>\", prop)"
             )
         val (module, _) = LeanWorkspace.generated(workspace, LeanProofs.moduleName(name))
-        lemma.proof.artifact match
+        val cited = lemma.proof.artifact match
             case manual: LeanManual.Artifact =>
-                val (own, _) =
-                    LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))
-                val inPackage = s"${LeanWorkspace.packageName(workspace)}."
-                if LeanManual.imported(workspace, manual.module, inPackage).contains(own) then
-                    failed(
-                      s"${statement.name} cites $name, proved by hand in ${manual.module}, which " +
-                          s"imports $own, the module of ${statement.name}. That module imports " +
-                          s"the proofs it cites, and Lean refuses a cycle of imports: prove $name " +
-                          s"in a module that does not import $own"
-                    )
                 UplcBlaster.Citation(
                   s"$module.statement",
                   manual.theorem,
@@ -915,6 +912,19 @@ final class LeanProofs private (
                 failed(
                   s"${statement.name} cites $name, whose proof, $other, no Lean constant states"
                 )
+        // The module of `statement` imports each module of the citation, and what that imports in
+        // turn: a proof by hand, and the module of a lemma proved with calls as unknowns, which
+        // imports the proofs it cites.
+        val (own, _) = LeanWorkspace.generated(workspace, LeanProofs.moduleName(statement.name))
+        LeanProofs.importing(workspace, own, cited.modules).foreach { importing =>
+            failed(
+              s"${statement.name} cites $name, whose module $importing imports $own, the module " +
+                  s"of ${statement.name}, there or through the modules it imports. That module " +
+                  "imports the proofs it cites, and Lean refuses a cycle of imports: prove " +
+                  s"$name in a module that does not import $own"
+            )
+        }
+        cited
     }
 
     /** The module of the check that `result`, a proof of `statement` with calls as unknowns,
@@ -1237,6 +1247,20 @@ final class LeanProofs private (
 }
 
 object LeanProofs {
+
+    /** The first of `modules`, of `workspace`, that imports `own`, itself or through the modules of
+      * the package it imports ([[LeanManual.imported]]): a module that imports each of `modules`,
+      * as the module of a statement imports those of the theorems it cites, would close a cycle,
+      * which Lean refuses.
+      */
+    private[uplcblaster] def importing(
+        workspace: Path,
+        own: String,
+        modules: List[String]
+    ): Option[String] = {
+        val inPackage = s"${LeanWorkspace.packageName(workspace)}."
+        modules.find(LeanManual.imported(workspace, _, inPackage).contains(own))
+    }
 
     /** A statement was not checked here, with the reason: thrown where the caller of [[LeanProofs]]
       * says nothing else.

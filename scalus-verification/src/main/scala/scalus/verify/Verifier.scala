@@ -384,6 +384,12 @@ final class Verifier private (results: Option[KeptResults]) {
       */
     private var stating: Map[String, Set[Clause]] = Map.empty
 
+    /** The statements that state a contract read from the code as a whole, by their names
+      * ([[statement]] and [[contract]] of a contract): the theorem cited of a clause where several
+      * state it ([[cited]]).
+      */
+    private var ofContracts: Set[String] = Set.empty
+
     /** The statement [[guarantees]] declared of each clause it states on its own. */
     private var guaranteeByClause: Map[Clause, Statement] = Map.empty
 
@@ -485,6 +491,7 @@ final class Verifier private (results: Option[KeptResults]) {
         val declared = declare(name, contract.prop, Origin.Explicit)
         stating =
             stating.updated(name, contract.clauses.filter(_.kind != Clause.Kind.Expects).toSet)
+        ofContracts += name
         declared
     }
 
@@ -495,6 +502,7 @@ final class Verifier private (results: Option[KeptResults]) {
         val declared = declare(name, contract.prop, Origin.Contract(contract))
         stating =
             stating.updated(name, contract.clauses.filter(_.kind != Clause.Kind.Expects).toSet)
+        ofContracts += name
         declared
     }
 
@@ -1116,10 +1124,11 @@ final class Verifier private (results: Option[KeptResults]) {
     /** `proof`, with each of its premises that a theorem of this verifier proves cited as that
       * lemma. Of a clause: the theorem of a statement that states it ([[statement]] of a contract
       * read from the code), of every value, as the premise is assumed of every call; of several,
-      * the one that rests on the fewest contracts, and then the first by name. Of a statement the
-      * request gave ([[Assumption.Stated]]): its own theorem, of the same name and the same
-      * proposition, of every value. None of `proving`, the statement the proof is of. The others
-      * stay its premises; what a lemma rests on, the proof rests on ([[Proof.assumed]]).
+      * the one that rests on the fewest contracts, then the statement of the function's contract,
+      * and then the first by name. Of a statement the request gave ([[Assumption.Stated]]): its own
+      * theorem, of the same name and the same proposition, of every value. None of `proving`, the
+      * statement the proof is of. The others stay its premises; what a lemma rests on, the proof
+      * rests on ([[Proof.assumed]]).
       */
     private def cited(proof: Proof, proving: String): Proof = {
         if proof.premises.isEmpty then proof
@@ -1135,9 +1144,20 @@ final class Verifier private (results: Option[KeptResults]) {
                 )
                 .groupBy(_._1)
                 .map((clause, stating) =>
+                    // The statement of the contract before a guarantee of the clause: a suite proves
+                    // a contract's first where a proof assumes it (LeanProofs.provedBy), in each
+                    // test that runs that proof, and a guarantee in a test of its own, which may not
+                    // have run. So which tests ran does not change the lemma, nor the module of the
+                    // proof, which cites it.
                     clause -> stating
                         .map(_._2)
-                        .minBy(theorem => (theorem.proof.assumed.size, theorem.statement.name))
+                        .minBy(theorem =>
+                            (
+                              theorem.proof.assumed.size,
+                              !ofContracts.contains(theorem.statement.name),
+                              theorem.statement.name
+                            )
+                        )
                 )
             // A statement given as a premise is cited by a theorem of it: of the same name and the
             // same proposition, of every value.

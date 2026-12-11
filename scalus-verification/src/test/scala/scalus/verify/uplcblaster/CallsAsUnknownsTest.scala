@@ -144,6 +144,21 @@ object CallsAsUnknownsContracts {
   * unknown.
   */
 class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
+
+    /** `modules`, each by its name and its text, as one text that Lean checks as one file: the
+      * imports of them all, but of the modules themselves, and then each module without its own, in
+      * order. A module and the module of its check are checked so, where no workspace has them.
+      */
+    private def asOneFile(modules: (String, String)*): String = {
+        val names = modules.map(_._1).toSet
+        val (imports, bodies) = modules.map { (_, text) =>
+            val (imported, body) = text.linesIterator.toList.partition(_.startsWith("import "))
+            (imported, body.mkString("\n"))
+        }.unzip
+        val hoisted = imports.flatten.distinct
+            .filterNot(line => names.contains(line.stripPrefix("import ").trim))
+        hoisted.mkString("\n") + "\n\n" + bodies.mkString("\n\n")
+    }
     import proofs.*
 
     private val longerThanNothing =
@@ -386,26 +401,56 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         )
         val result = verify(VerificationRequest(passed, unknowns))
         assert(result.meets(passed), result.show)
-        // Its module states it as written, of every lambda, as a proof by hand reads it.
+        // Its module states it as written, of every lambda, as a proof by hand reads it, and
+        // proves it from its check, which has no function: the walk is an unknown there.
         val artifact = proofOf(result).artifact match
             case artifact: UplcBlaster.Artifact => artifact
             case other                          => fail(s"not Blaster's proof: $other")
         val module = "Scalus.CallsAsUnknownsTest.passed_function"
+        val check = s"$module.${UplcBlaster.checkModuleName}"
         val directory = Files.createTempDirectory("scalus-unknowns-function")
-        val written = unknowns.inner
-            .statementModule(verifier.goalOf(passed), artifact, module, directory.toString)
-            .fold(reason => fail(reason), identity)
-        written.programs.foreach((path, program) =>
-            Files.writeString(Path.of(path), UplcBlaster.programHex(program))
-        )
-        assert(written.text.contains("(x0 : Term)"), written.text)
-        assert(written.text.contains("Term.Lam x0"), written.text)
-        assert(written.text.contains("\naxiom proved : statement\n"), written.text)
-        leanServer.check(written.text, Some(5.minutes)) match
-            case Result.Finished(messages) =>
-                val errors = messages.filter(_.severity == Severity.Error)
-                assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
-            case other => fail(s"Lean did not check the statement: $other")
+        try {
+            val goal = verifier.goalOf(passed)
+            assert(
+              unknowns.inner.statementModule(goal, artifact, module, directory.toString).isLeft,
+              "the module of a proof with calls as unknowns is assembled"
+            )
+            val written = unknowns.inner
+                .assembledModule(
+                  goal,
+                  artifact,
+                  module,
+                  directory.toString,
+                  UplcBlaster.Assembly(check, Nil)
+                )
+                .fold(reason => fail(reason), identity)
+            val checked = unknowns
+                .checkModule(goal, artifact, check, directory.resolve("Checked").toString, module)
+                .fold(reason => fail(reason), identity)
+            Files.createDirectories(directory.resolve("Checked"))
+            (written.programs ++ checked.programs).foreach((path, program) =>
+                Files.writeString(Path.of(path), UplcBlaster.programHex(program))
+            )
+            assert(written.text.contains("(x0 : Term)"), written.text)
+            assert(written.text.contains("Term.Lam x0"), written.text)
+            assert(written.text.contains("\ntheorem proved : statement :=\n"), written.text)
+            assert(!checked.text.contains("(x0 : Term)"), checked.text)
+            val axioms = s"#print axioms $module.proved\n"
+            leanServer.check(
+              asOneFile(check -> checked.text, module -> written.text) + "\n" + axioms,
+              Some(5.minutes)
+            ) match
+                case Result.Finished(messages) =>
+                    val errors = messages.filter(_.severity == Severity.Error)
+                    assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+                    assert(
+                      messages.exists(m =>
+                          m.text.contains(s"$module.tie") && m.text.contains(s"$check.proved")
+                      ),
+                      messages.map((m: Message) => s"${m.line}: ${m.text}")
+                    )
+                case other => fail(s"Lean did not check the statement: $other")
+        } finally scalus.verify.lean.Directories.remove(directory)
     }
 
     test("a refutation of every function with calls as unknowns is not replayed, and says why") {
@@ -420,7 +465,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
                 assert(
                   reason.contains(
                     "which is not lowered: p is a function, and the statement uses it at " +
-                        "CallsAsUnknownsTest.scala:416"
+                        "CallsAsUnknownsTest.scala:461"
                   ),
                   reason
                 )
@@ -434,18 +479,41 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val lowered =
             UplcBlaster.lower(longerThanNothing, FunctionTable.empty).fold(fail(_), identity)
         val module = "Scalus.CallsAsUnknownsTest.longer_than_nothing"
+        val check = s"$module.${UplcBlaster.checkModuleName}"
+        // A module of a proof with calls as unknowns is assembled, and of no other writer.
+        assertThrows[IllegalArgumentException](
+          UplcBlaster.statementModule(
+            lowered,
+            120,
+            Some(ProofKind.BlasterOfUnknowns),
+            400000,
+            module,
+            "programs"
+          )
+        )
         // In a workspace the programs are at paths from its directory; here, in a directory of
         // the test, by their whole paths.
         val directory = Files.createTempDirectory("scalus-unknowns-module")
-        val written = UplcBlaster.statementModule(
+        val written = UplcBlaster.assembledModule(
           lowered,
-          120,
-          Some(ProofKind.BlasterOfUnknowns),
           400000,
           module,
-          directory.toString
+          directory.toString,
+          UplcBlaster.Assembly(check, Nil)
         )
-        written.programs.foreach((path, program) =>
+        val prepared = unknowns
+            .prepare(Goal(longerThanNothingStatement, verifier.functions, Nil))
+            .fold(report => fail(report.toString), identity)
+        val checked = UplcBlaster.checkModule(
+          prepared.lowered,
+          120,
+          400000,
+          check,
+          directory.resolve("Checked").toString,
+          module
+        )
+        Files.createDirectories(directory.resolve("Checked"))
+        (written.programs ++ checked.programs).foreach((path, program) =>
             Files.writeString(Path.of(path), UplcBlaster.programHex(program))
         )
         assert(written.programs.map(_._2) == lowered.leaves, "the programs as written")
@@ -454,20 +522,25 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         assert(written.text.contains("(ScalusProofs.Runs.returns "), written.text)
         assert(written.text.contains("\nimport ScalusProofs.Runs\n"), written.text)
         assert(UplcBlaster.statementModuleOf(written.text).isEmpty, "no budget in the header")
-        assert(written.text.contains("\naxiom proved : statement\n"), written.text)
+        assert(written.text.contains("\ntheorem proved : statement :=\n"), written.text)
         assert(written.text.contains("a proof of the kind `BlasterOfUnknowns`"), written.text)
+        assert(written.text.contains("UplcBlaster.assembledModule"), written.text)
 
         requireLean()
         val cited = s"theorem longer_than_nothing_cited : $module.statement := $module.proved\n" +
             "#print axioms longer_than_nothing_cited\n"
-        leanServer.check(written.text + "\n" + cited, Some(5.minutes)) match
+        leanServer.check(
+          asOneFile(check -> checked.text, module -> written.text) + "\n" + cited,
+          Some(5.minutes)
+        ) match
             case Result.Finished(messages) =>
                 val errors = messages.filter(_.severity == Severity.Error)
                 assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+                // What the theorem rests on: the tie and Blaster's verdict on the check.
                 assert(
                   messages.exists(m =>
                       m.text.contains("longer_than_nothing_cited' depends on axioms") &&
-                          m.text.contains(s"$module.proved")
+                          m.text.contains(s"$module.tie") && m.text.contains(s"$check.proved")
                   ),
                   messages.map((m: Message) => s"${m.line}: ${m.text}")
                 )
@@ -524,7 +597,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             )
             // The statement's module imports the module of its check, and proves the statement
             // from its axiom.
-            val ofStatement = UplcBlaster.statementModule(
+            val ofStatement = UplcBlaster.assembledModule(
               asWritten,
               400000,
               statementModule,
@@ -564,7 +637,7 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
             UplcBlaster.lower(longerThanNothing, FunctionTable.empty).fold(fail(_), identity)
         val module = "Scalus.Generated.longer_than_nothing"
         val check = s"$module.${UplcBlaster.checkModuleName}"
-        val written = UplcBlaster.statementModule(
+        val written = UplcBlaster.assembledModule(
           asWritten,
           400000,
           module,
@@ -747,6 +820,42 @@ class CallsAsUnknownsTest extends AnyFunSuite with LeanProofsSuite {
         val after = verify(VerificationRequest(ninefoldMinusOne, unknowns))
         assert(after.meets(ninefoldMinusOne), after.show)
         assert(proofOf(after).usedLemmas.map(_.statement.name) == List(guarantee.name))
+    }
+
+    /** `ninefold`'s contract as a statement of its own, beside the guarantee of its clause, and
+      * after it by name.
+      */
+    private val ninefoldContract = verifier.statement(
+      "the_contract_of_ninefold",
+      FunctionContract.inSource(ninefold).getOrElse(fail("ninefold states no contract"))
+    )
+
+    private val ninefoldMinusTwo = verifier.statement(
+      "calls_as_unknowns.ninefold_minus_two",
+      forAll[BigInt](x =>
+          succeeds(CallsAsUnknownsContracts.ninefold(x)) ==>:
+              (CallsAsUnknownsContracts.ninefold(x) - x - x == x * BigInt(7))
+      )
+    )
+
+    test(
+      "of a clause that a contract and a guarantee both state, the contract's theorem is cited"
+    ) {
+        // Which of the two is proven depends on which tests ran: a suite proves a contract first
+        // where a proof assumes it, and a guarantee in a test of its own. Of the theorems that rest
+        // on as few contracts, the contract's is cited, though the guarantee is first by name: a
+        // proof cites the same lemma whatever ran, and its module is the same.
+        if !verifier.theorems.exists(_.statement.name == thriceContract.name) then
+            assert(verify(thriceContract).meets(thriceContract))
+        val List(guarantee) = ninefoldHolds.statements: @unchecked
+        if !verifier.theorems.exists(_.statement.name == guarantee.name) then
+            assert(verify(VerificationRequest(guarantee, unknowns)).meets(guarantee))
+        val contract = verify(VerificationRequest(ninefoldContract, unknowns))
+        assert(contract.meets(ninefoldContract), contract.show)
+        assert(guarantee.name < ninefoldContract.name, (guarantee.name, ninefoldContract.name))
+        val proved = verify(VerificationRequest(ninefoldMinusTwo, unknowns))
+        assert(proved.meets(ninefoldMinusTwo), proved.show)
+        assert(proofOf(proved).usedLemmas.map(_.statement.name) == List(ninefoldContract.name))
     }
 
     // A statement given as a premise: a fact that no contract states, as a ledger's rule of a valid
