@@ -404,22 +404,23 @@ model names.
   program starts with such a value and links a function that states a clause, the erasure of the
   clauses dropped the value. Found by the `Value` contracts of M1 (a closed statement of the HTLC
   suite) and fixed 2026-11-26, with a test in `SpecTest`.
-- **A suite's Lean modules written as its kept results are** (a refactoring). Now only
-  `sbt leanExport` (or `SCALUS_LEAN_EXPORT`) writes the modules under `<Package>/Generated`. Any
-  other run holds a committed module to the code: where the code changed it, the test fails, or
-  is canceled without Lean, and says to run `leanExport`; a new statement gets no module, and
-  nothing says so. The kept results, by contrast, are written by every run with Lean. The setting
-  is to be the suite's, in its source, with no flag to sbt:
+- **A suite's Lean modules written as its kept results are** (a refactoring, to be discussed
+  before it is built). Now only `sbt leanExport` (or `SCALUS_LEAN_EXPORT`) writes the modules
+  under `<Package>/Generated`. Any other run holds a committed module to the code: where the code
+  changed it, the test fails, or is canceled without Lean, and says to run `leanExport`; a new
+  statement gets no module, and nothing says so. The kept results, by contrast, are written by
+  every run with Lean. The setting is to be the suite's, in its source, with no flag to sbt:
   - a suite that names a Lean workspace of its own (vesting, its probe of walks, the AMM) writes,
     on every run, the modules of its statements and the checks of its proofs with calls as
     unknowns, and deletes the check of a statement no longer proved so;
   - a suite that names none runs its checks in the project's workspace and writes no module. A
     proof by hand cites a module, so it needs a suite of the first kind.
 
-  The `leanExport` task, `SCALUS_LEAN_EXPORT` and the comparison with the code
-  (`LeanProofs.heldToTheCode`) go. The Lean-Proofs workflow's check that the kept results are
-  current covers `Generated/` too. One pull request, after #531 and #532, for every writer: the
-  statements' modules, their checks, and the modules of the proofs by hand.
+  To be decided first: whether the `leanExport` task stays beside the setting. It may be needed,
+  for one, to debug. Where it goes, `SCALUS_LEAN_EXPORT` and the comparison with the code
+  (`LeanProofs.heldToTheCode`) go with it. The Lean-Proofs workflow's check that the kept results
+  are current covers `Generated/` too. One pull request, after #531 and #532, for every writer:
+  the statements' modules, their checks, and the modules of the proofs by hand.
 
 ## 5. Upstream
 
