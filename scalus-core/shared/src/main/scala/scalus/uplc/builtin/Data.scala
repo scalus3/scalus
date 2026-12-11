@@ -3,7 +3,11 @@ package scalus.uplc.builtin
 import scalus.uplc.builtin.Data.{B, Constr, I, List, Map}
 import scalus.cardano.onchain.plutus.prelude.List as PList
 
+import scala.annotation.tailrec
 import scala.collection.mutable.ArrayBuffer
+import scala.compiletime.asMatchable
+import scala.util.hashing.MurmurHash3
+import scala.util.hashing.MurmurHash3.{finalizeHash, mix}
 
 /** The universal data type for Plutus smart contracts.
   *
@@ -59,6 +63,19 @@ import scala.collection.mutable.ArrayBuffer
   *   [[https://plutus.cardano.intersectmbo.org/resources/plutus-core-spec.pdf Plutus Core Specification]]
   */
 sealed abstract class Data {
+
+    /** Structural equality, as the derived `Eq` of the reference's `Data`: the entries of a
+      * [[Data.Map]] are an ordered list, so their order and repetitions count.
+      *
+      * The reference does not limit the nesting depth, and neither does this comparison: it holds
+      * at most 128 levels on the stack, whatever the depth of the data.
+      */
+    override def equals(that: Any): Boolean = that.asMatchable match
+        case that: Data => Data.equal(this, that)
+        case _          => false
+
+    /** A hash that agrees with [[equals]]. Like it, it holds at most 128 levels on the stack. */
+    override def hashCode: Int = Data.hash(this)
 
     /** Debug string representation matching the Pretty instance format. It does not recurse, so the
       * nesting depth is not limited by the stack.
@@ -242,3 +259,194 @@ object Data extends DataApi:
       * Equivalent to `Constr(0, Nil)` - an empty constructor with tag 0.
       */
     val unit: Data = Constr(0, PList.Nil)
+
+    /** The deepest nesting that `equals` and `hashCode` follow by recursion.
+      *
+      * A node at this depth is not entered: it goes on a list on the heap, and is entered later by
+      * recursion from depth 0 again. Data of any depth is so handled in chunks of this many levels,
+      * by recursion, which is fast, with at most one chunk on the stack. A level takes at most
+      * about 1 KB of stack (a map level, in the JVM's interpreter or in Node without JIT), so a
+      * chunk fits on a 256 KiB stack.
+      */
+    private[builtin] inline val MaxRecursionDepth = 128
+
+    /** What is deferred at `MaxRecursionDepth`, in pairs: the last pair pushed is popped first, its
+      * second element first. Its array is allocated at the first push.
+      */
+    private final class Deferred {
+        private var items: Array[AnyRef] = NoDeferred
+        private var size = 0
+
+        def push(first: AnyRef, second: AnyRef): Unit = {
+            if size + 2 > items.length then
+                items = Array.copyOf(items, math.max(16, 2 * items.length))
+            items(size) = first
+            items(size + 1) = second
+            size += 2
+        }
+
+        def nonEmpty: Boolean = size > 0
+
+        def pop(): AnyRef = {
+            size -= 1
+            items(size)
+        }
+    }
+
+    private val NoDeferred: Array[AnyRef] = new Array[AnyRef](0)
+
+    private def equal(left: Data, right: Data): Boolean = {
+        val deferred = Deferred()
+        var equal = equalUpTo(left, right, 0, deferred)
+        while equal && deferred.nonEmpty do
+            val b = deferred.pop().asInstanceOf[Data]
+            val a = deferred.pop().asInstanceOf[Data]
+            equal = equalUpTo(a, b, 0, deferred)
+        equal
+    }
+
+    /** Compares `a` and `b` by recursion; a pair at `MaxRecursionDepth` is deferred, and counts as
+      * equal until it is compared.
+      *
+      * Each side is matched on its own: matching the tuple `(a, b)` would allocate it for every
+      * node. A `BigInt` is compared with its typed `equals`, as `==` goes through `BoxesRunTime`.
+      */
+    private def equalUpTo(a: Data, b: Data, depth: Int, deferred: Deferred): Boolean =
+        if a eq b then true
+        else if depth == MaxRecursionDepth then
+            deferred.push(a, b)
+            true
+        else
+            a match
+                case Constr(i, xs) =>
+                    b match
+                        case Constr(j, ys) =>
+                            i.equals(j) && equalItems(xs, ys, depth + 1, deferred)
+                        case _ => false
+                case Map(xs) =>
+                    b match
+                        case Map(ys) => equalEntries(xs, ys, depth + 1, deferred)
+                        case _       => false
+                case List(xs) =>
+                    b match
+                        case List(ys) => equalItems(xs, ys, depth + 1, deferred)
+                        case _        => false
+                case I(x) =>
+                    b match
+                        case I(y) => x.equals(y)
+                        case _    => false
+                case B(x) =>
+                    b match
+                        case B(y) => x == y
+                        case _    => false
+
+    @tailrec
+    private def equalItems(
+        xs: PList[Data],
+        ys: PList[Data],
+        depth: Int,
+        deferred: Deferred
+    ): Boolean = xs match
+        case PList.Cons(x, xt) =>
+            ys match
+                case PList.Cons(y, yt) =>
+                    equalUpTo(x, y, depth, deferred) && equalItems(xt, yt, depth, deferred)
+                case PList.Nil => false
+        case PList.Nil =>
+            ys match
+                case PList.Cons(_, _) => false
+                case PList.Nil        => true
+
+    @tailrec
+    private def equalEntries(
+        xs: PList[(Data, Data)],
+        ys: PList[(Data, Data)],
+        depth: Int,
+        deferred: Deferred
+    ): Boolean = xs match
+        case PList.Cons((xk, xv), xt) =>
+            ys match
+                case PList.Cons((yk, yv), yt) =>
+                    equalUpTo(xk, yk, depth, deferred) && equalUpTo(xv, yv, depth, deferred) &&
+                    equalEntries(xt, yt, depth, deferred)
+                case PList.Nil => false
+        case PList.Nil =>
+            ys match
+                case PList.Cons(_, _) => false
+                case PList.Nil        => true
+
+    /** The sum of the hashes of the chunks: the first from the root, then one for each node
+      * deferred at `MaxRecursionDepth`. A deferred node is hashed from the hash of what precedes
+      * it, so where it stands counts.
+      */
+    private def hash(root: Data): Int = {
+        val deferred = Deferred()
+        var sum = hashUpTo(root, MurmurHash3.productSeed, 0, deferred)
+        while deferred.nonEmpty do
+            val seed = Int.unbox(deferred.pop())
+            val node = deferred.pop().asInstanceOf[Data]
+            sum += hashUpTo(node, seed, 0, deferred)
+        sum
+    }
+
+    /** The hash of `d` from `seed`, by recursion; a node at `MaxRecursionDepth` is deferred with
+      * its seed, and counts as 0 here.
+      */
+    private def hashUpTo(d: Data, seed: Int, depth: Int, deferred: Deferred): Int =
+        if depth == MaxRecursionDepth then
+            deferred.push(d, Int.box(seed))
+            0
+        else
+            d match
+                case Constr(i, xs) =>
+                    hashItems(
+                      xs,
+                      mix(mix(seed, 0), i.hashCode),
+                      0,
+                      depth + 1,
+                      deferred
+                    )
+                case Map(xs)  => hashEntries(xs, mix(seed, 1), 0, depth + 1, deferred)
+                case List(xs) => hashItems(xs, mix(seed, 2), 0, depth + 1, deferred)
+                case I(x) =>
+                    finalizeHash(
+                      mix(mix(seed, 3), x.hashCode),
+                      2
+                    )
+                case B(x) =>
+                    finalizeHash(
+                      mix(mix(seed, 4), x.hashCode),
+                      2
+                    )
+
+    @tailrec
+    private def hashItems(xs: PList[Data], h: Int, n: Int, depth: Int, deferred: Deferred): Int =
+        xs match
+            case PList.Cons(x, xt) =>
+                hashItems(
+                  xt,
+                  mix(h, hashUpTo(x, h, depth, deferred)),
+                  n + 1,
+                  depth,
+                  deferred
+                )
+            case PList.Nil => finalizeHash(h, n)
+
+    @tailrec
+    private def hashEntries(
+        xs: PList[(Data, Data)],
+        h: Int,
+        n: Int,
+        depth: Int,
+        deferred: Deferred
+    ): Int = xs match
+        case PList.Cons((k, v), xt) =>
+            val withKey = mix(h, hashUpTo(k, h, depth, deferred))
+            hashEntries(
+              xt,
+              mix(withKey, hashUpTo(v, withKey, depth, deferred)),
+              n + 2,
+              depth,
+              deferred
+            )
+        case PList.Nil => finalizeHash(h, n)
