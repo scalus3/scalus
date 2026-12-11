@@ -421,6 +421,24 @@ model names.
   (`LeanProofs.heldToTheCode`) go with it. The Lean-Proofs workflow's check that the kept results
   are current covers `Generated/` too. One pull request, after #531 and #532, for every writer:
   the statements' modules, their checks, and the modules of the proofs by hand.
+- **A module for a premise named by its content** (to be discussed before it is built). The
+  module of a proof with calls as unknowns cites each premise that is proved by that premise's
+  module, and a statement named by its content (`verifier.statement(prop)`, named
+  `#<identity>`) has none: the export refuses such a proof, and says to name the premise. It
+  could have a generated name instead: `content_<the formula's show, as a Lean name may have it,
+  cut to about 40 characters>_<the 16 hex digits of its identity>`, as
+  `content_forAll_x_ninefold_x_x_x_8_3f2a9c01b7e4d2a6`.
+  - The identity (`PropIdentity`) is already of the formula without where it is written and
+    without the numbers the compiler makes names unique with, so the name changes only where the
+    statement is written otherwise.
+  - The hash keeps apart two formulas that read the same once made a Lean name (`a + b`,
+    `a * b`), and keeps a statement whose variable is renamed another statement, as it is now:
+    a counterexample's values are kept under the variable's name. Variables numbered by their
+    place would give two statements one module.
+  - The module is written only where a proof cites the statement, of its theorem's budget and
+    programs, and not for every statement named by its content.
+  - A module whose statement is written otherwise is left behind, until a cleanup of the modules
+    that no statement claims, which neither the export nor the setting above has yet.
 
 ## 5. Upstream
 
