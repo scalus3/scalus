@@ -316,39 +316,57 @@ object Data extends DataApi:
       * equal until it is compared. Returns `Unequal`, or what is deferred so far: `deferred`, or a
       * new holder when this call deferred the first pair.
       *
-      * Each side is matched on its own: matching the tuple `(a, b)` would allocate it for every
-      * node. A `BigInt` is compared with its typed `equals`, as `==` goes through `BoxesRunTime`.
+      * The comparison methods are kept under 325 bytes of bytecode, the most that HotSpot's C2
+      * inlines into a hot caller: inlined, a small value is compared without calls. So each side is
+      * matched by its type and read by its fields, as an extractor pattern calls `unapply` and
+      * copies its results; a list that is not a `Cons` is `Nil` (`case _`), as `case PList.Nil`
+      * calls `Nil.equals`; and leaves are compared in `equalLeaf`. Matching the tuple `(a, b)`
+      * would also allocate it for every node.
       */
     private def equalUpTo(a: Data, b: Data, depth: Int, deferred: Deferred): Deferred =
         if a eq b then deferred
-        else if depth == MaxRecursionDepth then
-            val holder = if deferred eq NothingDeferred then Deferred() else deferred
-            holder.push(a, b)
-            holder
+        else if depth == MaxRecursionDepth then defer(a, b, deferred)
         else
             a match
-                case Constr(i, xs) =>
+                case a: Constr =>
                     b match
-                        case Constr(j, ys) =>
-                            if i.equals(j) then equalItems(xs, ys, depth + 1, deferred)
+                        case b: Constr =>
+                            if equalInts(a.constr, b.constr) then
+                                equalItems(a.args, b.args, depth + 1, deferred)
                             else Unequal
                         case _ => Unequal
-                case Map(xs) =>
+                case a: Map =>
                     b match
-                        case Map(ys) => equalEntries(xs, ys, depth + 1, deferred)
+                        case b: Map => equalEntries(a.values, b.values, depth + 1, deferred)
+                        case _      => Unequal
+                case a: List =>
+                    b match
+                        case b: List => equalItems(a.values, b.values, depth + 1, deferred)
                         case _       => Unequal
-                case List(xs) =>
-                    b match
-                        case List(ys) => equalItems(xs, ys, depth + 1, deferred)
-                        case _        => Unequal
-                case I(x) =>
-                    b match
-                        case I(y) => if x.equals(y) then deferred else Unequal
-                        case _    => Unequal
-                case B(x) =>
-                    b match
-                        case B(y) => if x == y then deferred else Unequal
-                        case _    => Unequal
+                case _ => if equalLeaf(a, b) then deferred else Unequal
+
+    private def defer(a: Data, b: Data, deferred: Deferred): Deferred = {
+        val holder = if deferred eq NothingDeferred then Deferred() else deferred
+        holder.push(a, b)
+        holder
+    }
+
+    private def equalLeaf(a: Data, b: Data): Boolean = a match
+        case a: I =>
+            b match
+                case b: I => equalInts(a.value, b.value)
+                case _    => false
+        case a: B =>
+            b match
+                case b: B => a.value.equals(b.value)
+                case _    => false
+        case _ => false
+
+    /** `BigInt` keeps one instance of each value from -1024 to 1024, which decoding and arithmetic
+      * return, so equal small values are mostly the same object. The typed `equals` is used, as
+      * `==` goes through `BoxesRunTime`.
+      */
+    private inline def equalInts(x: BigInt, y: BigInt): Boolean = (x eq y) || x.equals(y)
 
     @tailrec
     private def equalItems(
@@ -357,16 +375,16 @@ object Data extends DataApi:
         depth: Int,
         deferred: Deferred
     ): Deferred = xs match
-        case PList.Cons(x, xt) =>
+        case xs: PList.Cons[Data] =>
             ys match
-                case PList.Cons(y, yt) =>
-                    val next = equalUpTo(x, y, depth, deferred)
-                    if next eq Unequal then Unequal else equalItems(xt, yt, depth, next)
-                case PList.Nil => Unequal
-        case PList.Nil =>
+                case ys: PList.Cons[Data] =>
+                    val next = equalUpTo(xs.head, ys.head, depth, deferred)
+                    if next eq Unequal then Unequal else equalItems(xs.tail, ys.tail, depth, next)
+                case _ => Unequal
+        case _ =>
             ys match
-                case PList.Cons(_, _) => Unequal
-                case PList.Nil        => deferred
+                case _: PList.Cons[?] => Unequal
+                case _                => deferred
 
     @tailrec
     private def equalEntries(
@@ -375,20 +393,22 @@ object Data extends DataApi:
         depth: Int,
         deferred: Deferred
     ): Deferred = xs match
-        case PList.Cons((xk, xv), xt) =>
+        case xs: PList.Cons[(Data, Data)] =>
             ys match
-                case PList.Cons((yk, yv), yt) =>
-                    val afterKey = equalUpTo(xk, yk, depth, deferred)
+                case ys: PList.Cons[(Data, Data)] =>
+                    val x = xs.head
+                    val y = ys.head
+                    val afterKey = equalUpTo(x._1, y._1, depth, deferred)
                     if afterKey eq Unequal then Unequal
                     else
-                        val afterValue = equalUpTo(xv, yv, depth, afterKey)
+                        val afterValue = equalUpTo(x._2, y._2, depth, afterKey)
                         if afterValue eq Unequal then Unequal
-                        else equalEntries(xt, yt, depth, afterValue)
-                case PList.Nil => Unequal
-        case PList.Nil =>
+                        else equalEntries(xs.tail, ys.tail, depth, afterValue)
+                case _ => Unequal
+        case _ =>
             ys match
-                case PList.Cons(_, _) => Unequal
-                case PList.Nil        => deferred
+                case _: PList.Cons[?] => Unequal
+                case _                => deferred
 
     /** The sum of the hashes of the chunks: the first from the root, then one for each node
       * deferred at `MaxRecursionDepth`. A deferred node is hashed from the hash of what precedes
