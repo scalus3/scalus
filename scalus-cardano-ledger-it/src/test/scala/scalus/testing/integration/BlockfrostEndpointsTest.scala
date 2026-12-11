@@ -1,7 +1,9 @@
 package scalus.testing.integration
 
 import org.scalatest.funsuite.AnyFunSuite
+import scalus.cardano.address.Network
 import scalus.cardano.blockfrost.*
+import scalus.cardano.ledger.SlotConfig
 import scalus.cardano.node.BlockfrostProvider
 import scalus.utils.await
 
@@ -14,6 +16,9 @@ import scala.concurrent.duration.*
   *
   * Run with: {{{
   *   BLOCKFROST_API_KEY=preprodXXX sbt "scalusCardanoLedgerIt/testOnly *BlockfrostEndpointsTest"
+  *
+  * Against Demeter, with the key of a preprod port:
+  *   BLOCKFROST_URL=https://cardano-preprod.blockfrost-m1.dmtr.host BLOCKFROST_API_KEY=...
   * }}}
   */
 class BlockfrostEndpointsTest extends AnyFunSuite {
@@ -26,8 +31,16 @@ class BlockfrostEndpointsTest extends AnyFunSuite {
         key
     }
 
-    private lazy val provider: BlockfrostProvider =
-        BlockfrostProvider.preprod(apiKey).await(timeout)
+    // BLOCKFROST_URL selects another host of the Blockfrost API, for example Demeter
+    private lazy val provider: BlockfrostProvider = {
+        val baseUrl = sys.env
+            .get("BLOCKFROST_URL")
+            .filter(_.nonEmpty)
+            .getOrElse(BlockfrostProvider.preprodUrl)
+        BlockfrostProvider
+            .create(apiKey, baseUrl, Network.Testnet, SlotConfig.preprod)
+            .await(timeout)
+    }
 
     // Dynamically discover test data from the chain
     // Fetch a recent block that has transactions, then use its data for all tests
@@ -87,7 +100,7 @@ class BlockfrostEndpointsTest extends AnyFunSuite {
 
     test("GET / — fetchApiRoot") {
         val result = provider.fetchApiRoot.await(timeout)
-        assert(result.url.nonEmpty, "url should be non-empty")
+        // No check of `url`: Demeter does not send it.
         assert(result.version.nonEmpty, "version should be non-empty")
         println(s"  API root: url=${result.url}, version=${result.version}")
     }

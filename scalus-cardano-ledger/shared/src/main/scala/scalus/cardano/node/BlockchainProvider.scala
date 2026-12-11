@@ -509,7 +509,7 @@ object SubmitError {
       */
     def fromHttpResponse(statusCode: Int, message: String): SubmitError = statusCode match
         case 402 | 429 => RateLimited(message)
-        case 403       => AuthenticationError(message)
+        case 401 | 403 => AuthenticationError(message)
         case 418       => Banned(message)
         case 425       => MempoolFull(message)
         case c if c >= 500 =>

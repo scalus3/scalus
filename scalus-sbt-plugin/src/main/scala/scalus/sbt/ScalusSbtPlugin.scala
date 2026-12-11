@@ -37,6 +37,8 @@ import sbtcompat.PluginCompat.*
   * Environment variables can substitute deploy CLI flags:
   *   - `CARDANO_NETWORK` for `--network` (default: "preview")
   *   - `BLOCKFROST_API_KEY` for `--blockfrost-key`
+  *   - `BLOCKFROST_URL` for `--blockfrost-url`, the base URL of a Blockfrost-compatible API such
+  *     as Demeter (default: the Blockfrost host of the network). A URL needs an explicit network.
   *   - `CARDANO_MNEMONIC` for `--mnemonic`
   *
   * Proofs with `scalus-verification` run their checks in a Lean workspace of the project, the
@@ -264,7 +266,8 @@ object ScalusSbtPlugin extends AutoPlugin {
         val log = streams.value.log
         val args = spaceDelimited("<args>").parsed
 
-        val (contractName, network, blockfrostKey, mnemonicStr) = parseDeployArgs(args)
+        val deployArgs = parseDeployArgs(args, sys.env)
+        import deployArgs.{contractName, network}
 
         val classNames = BlueprintLayout.readManifestClassNames(classesDir)
         if (classNames.isEmpty) sys.error("No Contract implementations found. Run `compile` first.")
@@ -289,16 +292,29 @@ object ScalusSbtPlugin extends AutoPlugin {
                                 "Add: libraryDependencies += \"org.scalus\" %% \"scalus-cardano-ledger\" % scalusVersion"
                         )
                 }
-            val deployMethod = deployerClass.getMethod(
-                "deploy",
-                classOf[String],
-                classOf[String],
-                classOf[String],
-                classOf[String]
-            )
-            val txHash = deployMethod
-                .invoke(null, className, network, blockfrostKey, mnemonicStr)
-                .asInstanceOf[String]
+            // No vararg splice here: Scala 3.8 warns on `x: _*`, and Scala 2.12 has no `x*`.
+            val str = classOf[String]
+            import deployArgs.{blockfrostKey, mnemonic}
+            val txHash = (deployArgs.blockfrostUrl match {
+                case None =>
+                    deployerClass
+                        .getMethod("deploy", str, str, str, str)
+                        .invoke(null, className, network, blockfrostKey, mnemonic)
+                case Some(url) =>
+                    // An older scalus-cardano-ledger has no `deploy` that takes a URL.
+                    val withUrl =
+                        try {
+                            deployerClass.getMethod("deploy", str, str, str, str, str)
+                        }
+                        catch {
+                            case _: NoSuchMethodException =>
+                                sys.error(
+                                    "--blockfrost-url needs a later scalus-cardano-ledger: " +
+                                        "this version deploys through blockfrost.io only"
+                                )
+                        }
+                    withUrl.invoke(null, className, network, blockfrostKey, mnemonic, url)
+            }).asInstanceOf[String]
             log.info(s"Deployed successfully! Transaction hash: $txHash")
         } catch {
             case e: java.lang.reflect.InvocationTargetException =>
@@ -797,10 +813,20 @@ object ScalusSbtPlugin extends AutoPlugin {
             )
     }
 
-    private def parseDeployArgs(args: Seq[String]): (String, String, String, String) = {
+    private[sbt] case class DeployArgs(
+        contractName: String,
+        network: String,
+        blockfrostKey: String,
+        mnemonic: String,
+        blockfrostUrl: Option[String]
+    )
+
+    /** The arguments of `deploy`. A flag wins over its variable in `env`. */
+    private[sbt] def parseDeployArgs(args: Seq[String], env: Map[String, String]): DeployArgs = {
         var contractName: Option[String] = None
         var network: Option[String] = None
         var blockfrostKey: Option[String] = None
+        var blockfrostUrl: Option[String] = None
         var mnemonic: Option[String] = None
 
         val iter = args.iterator
@@ -812,6 +838,9 @@ object ScalusSbtPlugin extends AutoPlugin {
                 case "--blockfrost-key" =>
                     if (!iter.hasNext) sys.error("--blockfrost-key requires a value")
                     blockfrostKey = Some(iter.next())
+                case "--blockfrost-url" =>
+                    if (!iter.hasNext) sys.error("--blockfrost-url requires a value")
+                    blockfrostUrl = Some(iter.next())
                 case "--mnemonic" =>
                     if (!iter.hasNext) sys.error("--mnemonic requires a value")
                     mnemonic = Some(iter.next())
@@ -822,17 +851,23 @@ object ScalusSbtPlugin extends AutoPlugin {
             }
         }
 
-        (
+        // CI sets a variable that has no value to the empty string
+        val url = blockfrostUrl.orElse(env.get("BLOCKFROST_URL")).filter(_.nonEmpty)
+        val networkName = network.orElse(env.get("CARDANO_NETWORK")).filter(_.nonEmpty)
+        // The URL selects the chain, so the default network must not describe it
+        if (url.nonEmpty && networkName.isEmpty)
+            sys.error("--network or CARDANO_NETWORK is required with a Blockfrost URL")
+
+        DeployArgs(
           contractName.getOrElse(sys.error("Contract name is required as the first argument")),
-          network
-              .orElse(sys.env.get("CARDANO_NETWORK"))
-              .getOrElse("preview"),
+          networkName.getOrElse("preview"),
           blockfrostKey
-              .orElse(sys.env.get("BLOCKFROST_API_KEY"))
+              .orElse(env.get("BLOCKFROST_API_KEY"))
               .getOrElse(sys.error("--blockfrost-key or BLOCKFROST_API_KEY env var is required")),
           mnemonic
-              .orElse(sys.env.get("CARDANO_MNEMONIC"))
-              .getOrElse(sys.error("--mnemonic or CARDANO_MNEMONIC env var is required"))
+              .orElse(env.get("CARDANO_MNEMONIC"))
+              .getOrElse(sys.error("--mnemonic or CARDANO_MNEMONIC env var is required")),
+          url
         )
     }
 }

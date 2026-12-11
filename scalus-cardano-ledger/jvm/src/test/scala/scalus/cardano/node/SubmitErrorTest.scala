@@ -27,6 +27,12 @@ class SubmitErrorTest extends AnyFunSuite {
         assert(error.isInstanceOf[SubmitError.AuthenticationError])
     }
 
+    // Demeter answers 401, with an empty body, where Blockfrost answers 403
+    test("fromHttpResponse classifies HTTP 401 as AuthenticationError") {
+        val error = SubmitError.fromHttpResponse(401, "")
+        assert(error.isInstanceOf[SubmitError.AuthenticationError])
+    }
+
     test("fromHttpResponse classifies HTTP 418 as Banned") {
         val error = SubmitError.fromHttpResponse(418, "IP auto-banned")
         assert(error.isInstanceOf[SubmitError.Banned])

@@ -61,6 +61,38 @@ val provider = BlockfrostProvider.preprod("your-api-key").await(30.seconds)
 
 The same API works on both JVM and JavaScript platforms.
 
+**Demeter:**
+
+Blockfrost shuts down: preview on 15 December 2026, preprod on 30 December 2026, mainnet on
+31 January 2027. [Demeter](https://demeter.run/docs/blockfrost) serves the same API. Create a
+Blockfrost port for one network in the Demeter console and use its key:
+
+```scala
+val provider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
+
+// Other networks:
+// BlockfrostProvider.demeterMainnet("your-demeter-key").await(30.seconds)
+// BlockfrostProvider.demeterPreview("your-demeter-key").await(30.seconds)
+```
+
+Demeter differs from Blockfrost in a few places:
+- It answers HTTP 429 when you are over the request limit of your plan. The provider waits and
+  sends the request again. It sends a request 7 times at most, over about one minute.
+- `GET /` gives the version only. `fetchApiRoot` returns an empty `url`.
+- A host with an older Dolos can have no mempool endpoints. `checkTransaction` then reports a
+  submitted transaction as `NotFound`, not `Pending`, until a block contains it.
+
+For any other Blockfrost-compatible host, pass its base URL:
+
+```scala
+import scalus.cardano.address.Network
+import scalus.cardano.ledger.SlotConfig
+
+val provider = BlockfrostProvider
+    .create("your-api-key", "https://your-host.example", Network.Testnet, SlotConfig.preprod)
+    .await(30.seconds)
+```
+
 Interacting with remote APIs incurs network delays, making them less suitable for rapid development cycles or unit tests. For fast local testing, use the Emulator or Yaci DevKit.
 
 ## Example Usage

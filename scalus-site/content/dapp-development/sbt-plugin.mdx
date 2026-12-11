@@ -173,7 +173,8 @@ The first argument is the simple name of your `Contract` object. Named flags:
 | Flag | Env Variable | Default | Description |
 |------|-------------|---------|-------------|
 | `--network` | `CARDANO_NETWORK` | `preview` | `preview`, `preprod`, or `mainnet` |
-| `--blockfrost-key` | `BLOCKFROST_API_KEY` | — | Blockfrost API key |
+| `--blockfrost-key` | `BLOCKFROST_API_KEY` | — | API key of Blockfrost or of a Blockfrost-compatible host |
+| `--blockfrost-url` | `BLOCKFROST_URL` | Blockfrost host of the network | Base URL of a Blockfrost-compatible API, for example Demeter |
 | `--mnemonic` | `CARDANO_MNEMONIC` | — | BIP-39 mnemonic phrase |
 | `--address` | — | — | Bech32 address for the reference script UTXO |
 
@@ -186,6 +187,16 @@ export CARDANO_MNEMONIC="word1 word2 ... word24"
 export CARDANO_NETWORK=preprod
 
 sbt "deploy MyContract --address addr_test1q..."
+```
+
+Blockfrost shuts down between December 2026 and January 2027. To deploy through
+[Demeter](https://demeter.run/docs/blockfrost), which serves the same API, set the URL of your
+Demeter port. A Demeter key belongs to one network, so `deploy` needs the network with the URL.
+
+```sh copy
+export CARDANO_NETWORK=preprod
+export BLOCKFROST_URL=https://cardano-preprod.blockfrost-m1.dmtr.host
+export BLOCKFROST_API_KEY=<demeter-key>
 ```
 
 Example output:

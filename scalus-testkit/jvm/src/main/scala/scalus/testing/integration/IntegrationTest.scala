@@ -136,6 +136,8 @@ trait IntegrationTest extends BeforeAndAfterAll with ScalusTest { self: Suite =>
       *
       * Requires environment variables:
       *   - BLOCKFROST_API_KEY: Blockfrost API key
+      *   - BLOCKFROST_URL (optional): base URL of a Blockfrost-compatible API, for example
+      *     `BlockfrostProvider.demeterPreprodUrl`
       *   - WALLET_MNEMONIC_PREPROD or WALLET_MNEMONIC_MAINNET: HD wallet mnemonic
       */
     protected def createBlockfrostContext(
@@ -147,10 +149,12 @@ trait IntegrationTest extends BeforeAndAfterAll with ScalusTest { self: Suite =>
         val suffix = name.toUpperCase
         val mnemonic = requireEnv(s"WALLET_MNEMONIC_$suffix")
 
-        val provider = network match
-            case Network.Mainnet => BlockfrostProvider.mainnet(apiKey).await()
-            case Network.Testnet => BlockfrostProvider.preprod(apiKey).await()
+        val defaultUrl = network match
+            case Network.Mainnet => BlockfrostProvider.mainnetUrl
+            case Network.Testnet => BlockfrostProvider.preprodUrl
             case _ => throw new IllegalArgumentException(s"Unsupported network: $network")
+        val baseUrl = sys.env.get("BLOCKFROST_URL").filter(_.nonEmpty).getOrElse(defaultUrl)
+        val provider = BlockfrostProvider.create(apiKey, baseUrl, network, slotConfig).await()
 
         // Create parties from mnemonic - each party gets a different account index
         val parties = Party.values.toIndexedSeq.take(3).map { p =>

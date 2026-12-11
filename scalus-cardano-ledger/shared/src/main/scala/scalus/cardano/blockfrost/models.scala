@@ -375,8 +375,13 @@ case class DrepInfo(
 
 // ── Health ──────────────────────────────────────────────────────────────────
 
+/** The answer to `GET /`.
+  *
+  * @param url
+  *   empty when the host does not send it. Demeter sends the version only.
+  */
 case class ApiRootInfo(
-    url: String,
+    url: String = "",
     version: String
 ) derives ReadWriter
 

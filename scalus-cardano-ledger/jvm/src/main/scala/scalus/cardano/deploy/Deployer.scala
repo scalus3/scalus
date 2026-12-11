@@ -1,5 +1,6 @@
 package scalus.cardano.deploy
 
+import scalus.cardano.address.Network
 import scalus.cardano.blueprint.Contract
 import scalus.cardano.ledger.*
 import scalus.cardano.ledger.utils.MinCoinSizedTransactionOutput
@@ -40,6 +41,24 @@ object Deployer {
         blockfrostApiKey: String,
         mnemonic: String
     ): String = {
+        val blockfrostUrl = network match
+            case "preview" => BlockfrostProvider.previewUrl
+            case "preprod" => BlockfrostProvider.preprodUrl
+            case "mainnet" => BlockfrostProvider.mainnetUrl
+            case other     => throw IllegalArgumentException(s"Unknown network: $other")
+        deploy(contractClassName, network, blockfrostApiKey, mnemonic, blockfrostUrl)
+    }
+
+    /** Deploy through a Blockfrost-compatible API at `blockfrostUrl`, for example
+      * [[BlockfrostProvider.demeterPreprodUrl]]. See the other `deploy` for the parameters.
+      */
+    def deploy(
+        contractClassName: String,
+        network: String,
+        blockfrostApiKey: String,
+        mnemonic: String,
+        blockfrostUrl: String
+    ): String = {
         val cls = Class.forName(contractClassName)
         val contract = cls.getField("MODULE$").get(null).asInstanceOf[Contract]
 
@@ -61,12 +80,14 @@ object Deployer {
             case other => throw IllegalArgumentException(s"Unsupported language: $other")
 
         given ExecutionContext = ExecutionContext.global
-        val provider = (network match
-            case "preview" => BlockfrostProvider.preview(blockfrostApiKey)
-            case "preprod" => BlockfrostProvider.preprod(blockfrostApiKey)
-            case "mainnet" => BlockfrostProvider.mainnet(blockfrostApiKey)
+        val (cardanoNetwork, slotConfig) = network match
+            case "preview" => (Network.Testnet, SlotConfig.preview)
+            case "preprod" => (Network.Testnet, SlotConfig.preprod)
+            case "mainnet" => (Network.Mainnet, SlotConfig.mainnet)
             case other     => throw IllegalArgumentException(s"Unknown network: $other")
-        ).await(Timeout)
+        val provider = BlockfrostProvider
+            .create(blockfrostApiKey, blockfrostUrl, cardanoNetwork, slotConfig)
+            .await(Timeout)
 
         given scalus.crypto.ed25519.Ed25519Signer = JvmEd25519Signer
         val account = HdAccount.fromMnemonic(mnemonic)

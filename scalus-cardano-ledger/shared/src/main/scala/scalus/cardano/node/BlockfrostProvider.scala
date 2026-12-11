@@ -15,7 +15,7 @@ import io.bullet.borer.Cbor
 import scala.collection.concurrent.TrieMap
 import scala.collection.immutable.SortedMap
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
+import scala.util.{Random, Try}
 
 /** Blockfrost-based Provider for Cardano blockchain operations.
   *
@@ -55,6 +55,9 @@ class BlockfrostProvider(
 
     private val limiter = new ConcurrencyLimiter(maxConcurrentRequests)
 
+    // A base URL with a trailing slash would give request paths that start with "//"
+    private val apiUrl = baseUrl.stripSuffix("/")
+
     private def headers = Map("project_id" -> apiKey)
 
     /** Force refresh of cached CardanoInfo from the network.
@@ -69,14 +72,27 @@ class BlockfrostProvider(
             info
         }
 
-    /** Wrap an HTTP request with rate limiting */
-    private def rateLimited[T](request: => Future[T]): Future[T] = limiter(request)
+    /** Send an HTTP request under the concurrency limit, again while the host answers HTTP 429. See
+      * [[BlockfrostProvider.retryOnTooManyRequests]]. A request that waits holds no slot of the
+      * limit.
+      */
+    private def rateLimited[T](request: => Future[Response[T]]): Future[Response[T]] =
+        BlockfrostProvider.retryOnTooManyRequests(retryWaitMs)(limiter(request))
+
+    /** The wait after attempt `attempt`. A test replaces it. */
+    private[node] def retryWaitMs(attempt: Int): Long =
+        BlockfrostProvider.jitteredRetryDelayMs(attempt)
+
+    /** False after the host answered HTTP 400 to a mempool request. A Dolos host without mempool
+      * routes answers so, and counts each such request toward the limit of the caller.
+      */
+    @volatile private var hasMempoolRoutes = true
 
     // ── Generic fetch helpers ───────────────────────────────────────────────
 
     /** Fetch a single JSON value from a path. Throws on non-success. */
     private def fetchJson(path: String): Future[ujson.Value] = {
-        val url = s"$baseUrl$path"
+        val url = s"$apiUrl$path"
         rateLimited(basicRequest.get(uri"$url").headers(headers).send(backend)).map { response =>
             if response.code.isSuccess then
                 response.body match
@@ -92,7 +108,7 @@ class BlockfrostProvider(
 
     /** Fetch a single JSON value, returning None on 404. */
     private def fetchJsonOpt(path: String): Future[Option[ujson.Value]] = {
-        val url = s"$baseUrl$path"
+        val url = s"$apiUrl$path"
         rateLimited(basicRequest.get(uri"$url").headers(headers).send(backend)).map { response =>
             if response.code.isSuccess then
                 response.body match
@@ -114,7 +130,7 @@ class BlockfrostProvider(
         order: String = "asc"
     ): Future[Seq[ujson.Value]] = {
         val separator = if path.contains('?') then '&' else '?'
-        val url = s"$baseUrl$path${separator}page=$page&count=$count&order=$order"
+        val url = s"$apiUrl$path${separator}page=$page&count=$count&order=$order"
         rateLimited(basicRequest.get(uri"$url").headers(headers).send(backend)).map { response =>
             if response.code.isSuccess then
                 response.body match
@@ -572,10 +588,10 @@ class BlockfrostProvider(
         }
 
     def fetchLatestParams: Future[ProtocolParams] =
-        fetchProtocolParamsFromUrl(s"$baseUrl/epochs/latest/parameters")
+        fetchProtocolParamsFromUrl(s"$apiUrl/epochs/latest/parameters")
 
     def fetchParamsOfEpoch(epoch: Long): Future[ProtocolParams] =
-        fetchProtocolParamsFromUrl(s"$baseUrl/epochs/$epoch/parameters")
+        fetchProtocolParamsFromUrl(s"$apiUrl/epochs/$epoch/parameters")
 
     private def fetchProtocolParamsFromUrl(url: String): Future[ProtocolParams] =
         rateLimited(basicRequest.get(uri"$url").headers(headers).send(backend))
@@ -584,7 +600,7 @@ class BlockfrostProvider(
     override def submit(
         tx: Transaction
     ): Future[Either[SubmitError, TransactionHash]] = {
-        val url = s"$baseUrl/tx/submit"
+        val url = s"$apiUrl/tx/submit"
         val txCbor = tx.toCbor
         log.info(s"Submitting tx ${tx.id.toHex} (${txCbor.length} bytes CBOR)")
 
@@ -626,16 +642,16 @@ class BlockfrostProvider(
       * polling.
       */
     private def checkTransactionHex(hexHash: String): Future[TransactionStatus] = {
-        val txUrl = s"$baseUrl/txs/$hexHash"
+        val txUrl = s"$apiUrl/txs/$hexHash"
         rateLimited(
           basicRequest.get(uri"$txUrl").headers(headers).send(backend)
         ).flatMap { response =>
             if response.code.isSuccess then {
                 log.debug(s"checkTransaction($hexHash): Confirmed")
                 Future.successful(TransactionStatus.Confirmed)
-            } else if response.code == StatusCode.NotFound then {
+            } else if response.code == StatusCode.NotFound && hasMempoolRoutes then {
                 // Not confirmed yet — check mempool
-                val mempoolUrl = s"$baseUrl/mempool/$hexHash"
+                val mempoolUrl = s"$apiUrl/mempool/$hexHash"
                 rateLimited(
                   basicRequest.get(uri"$mempoolUrl").headers(headers).send(backend)
                 ).map { mempoolResponse =>
@@ -643,6 +659,11 @@ class BlockfrostProvider(
                         log.debug(s"checkTransaction($hexHash): Pending (in mempool)")
                         TransactionStatus.Pending
                     } else {
+                        if mempoolResponse.code == StatusCode.BadRequest then
+                            hasMempoolRoutes = false
+                            log.info(
+                              "The host has no mempool routes: a submitted transaction is NotFound, not Pending, until a block contains it"
+                            )
                         log.debug(s"checkTransaction($hexHash): NotFound")
                         TransactionStatus.NotFound
                     }
@@ -972,7 +993,7 @@ class BlockfrostProvider(
     private def fetchUtxosFromTransaction(
         txId: TransactionHash
     ): Future[Either[UtxoQueryError, Utxos]] = {
-        val url = s"$baseUrl/txs/${txId.toHex}/utxos"
+        val url = s"$apiUrl/txs/${txId.toHex}/utxos"
         rateLimited(
           basicRequest
               .get(uri"$url")
@@ -1029,6 +1050,46 @@ class BlockfrostProvider(
 
 /** Companion object for BlockfrostProvider with factory methods and utilities. */
 object BlockfrostProvider {
+
+    /** How many times a request is sent before HTTP 429 becomes its result. */
+    private[node] val maxRequestAttempts = 7
+
+    /** The wait after attempt `attempt`, before jitter: 1 second, then twice the wait before. The
+      * waits of one request add up to 63 seconds, because Demeter counts its limit per minute.
+      */
+    private[node] def retryDelayMs(attempt: Int): Long = 1000L << (attempt - 1)
+
+    /** [[retryDelayMs]] plus up to a quarter of it, so that requests which failed together do not
+      * come back together.
+      */
+    private def jitteredRetryDelayMs(attempt: Int): Long = {
+        val delayMs = retryDelayMs(attempt)
+        delayMs + Random.nextLong(delayMs / 4)
+    }
+
+    private val log = scribe.Logger[BlockfrostProvider]
+
+    /** Send `request` again while the host answers HTTP 429, [[maxRequestAttempts]] times at most.
+      * HTTP 429 means the host did not process the request. `retryWaitMs` gives the wait after an
+      * attempt: Demeter sends no `Retry-After` header.
+      */
+    private def retryOnTooManyRequests[T](retryWaitMs: Int => Long)(
+        request: => Future[Response[T]]
+    )(using ec: ExecutionContext): Future[Response[T]] = {
+        def attempt(number: Int): Future[Response[T]] =
+            request.flatMap { response =>
+                if response.code == StatusCode.TooManyRequests && number < maxRequestAttempts then
+                    val waitMs = retryWaitMs(number)
+                    // The first wait of a request is a warning: the caller is over its limit and
+                    // every call is slow. The later waits of the same request add nothing.
+                    val message =
+                        s"HTTP 429 from ${response.request.uri.host.getOrElse("")}: over the request limit, attempt $number of $maxRequestAttempts, next attempt in $waitMs ms"
+                    if number == 1 then log.warn(message) else log.debug(message)
+                    BlockfrostProviderPlatform.delayFuture(waitMs).flatMap(_ => attempt(number + 1))
+                else Future.successful(response)
+            }
+        attempt(1)
+    }
 
     /** Blockfrost API URL for Cardano mainnet */
     val mainnetUrl = "https://cardano-mainnet.blockfrost.io/api/v0"
@@ -1127,6 +1188,17 @@ object BlockfrostProvider {
 
     /** Blockfrost API URL for Cardano preprod testnet */
     val preprodUrl = "https://cardano-preprod.blockfrost.io/api/v0"
+
+    /** Demeter API URL for Cardano mainnet. Demeter serves the Blockfrost API. A Demeter key
+      * belongs to one network.
+      */
+    val demeterMainnetUrl = "https://cardano-mainnet.blockfrost-m1.dmtr.host"
+
+    /** Demeter API URL for Cardano preview testnet */
+    val demeterPreviewUrl = "https://cardano-preview.blockfrost-m1.dmtr.host"
+
+    /** Demeter API URL for Cardano preprod testnet */
+    val demeterPreprodUrl = "https://cardano-preprod.blockfrost-m1.dmtr.host"
 
     /** Local Yaci DevKit API URL */
     val localUrl = "http://localhost:8080/api/v1"
@@ -1305,6 +1377,66 @@ object BlockfrostProvider {
     ): Future[BlockfrostProvider] =
         create(apiKey, preprodUrl, Network.Testnet, SlotConfig.preprod, maxConcurrentRequests)
 
+    /** Create a BlockfrostProvider for Cardano mainnet on Demeter.
+      *
+      * @param apiKey
+      *   key of a Demeter Blockfrost port for mainnet
+      */
+    def demeterMainnet(apiKey: String)(using ec: ExecutionContext): Future[BlockfrostProvider] =
+        demeterMainnet(apiKey, 5)
+
+    /** As `demeterMainnet(apiKey)`, with a limit of concurrent HTTP requests other than 5. */
+    def demeterMainnet(apiKey: String, maxConcurrentRequests: Int)(using
+        ec: ExecutionContext
+    ): Future[BlockfrostProvider] =
+        create(
+          apiKey,
+          demeterMainnetUrl,
+          Network.Mainnet,
+          SlotConfig.mainnet,
+          maxConcurrentRequests
+        )
+
+    /** Create a BlockfrostProvider for Cardano preview testnet on Demeter.
+      *
+      * @param apiKey
+      *   key of a Demeter Blockfrost port for preview
+      */
+    def demeterPreview(apiKey: String)(using ec: ExecutionContext): Future[BlockfrostProvider] =
+        demeterPreview(apiKey, 5)
+
+    /** As `demeterPreview(apiKey)`, with a limit of concurrent HTTP requests other than 5. */
+    def demeterPreview(apiKey: String, maxConcurrentRequests: Int)(using
+        ec: ExecutionContext
+    ): Future[BlockfrostProvider] =
+        create(
+          apiKey,
+          demeterPreviewUrl,
+          Network.Testnet,
+          SlotConfig.preview,
+          maxConcurrentRequests
+        )
+
+    /** Create a BlockfrostProvider for Cardano preprod testnet on Demeter.
+      *
+      * @param apiKey
+      *   key of a Demeter Blockfrost port for preprod
+      */
+    def demeterPreprod(apiKey: String)(using ec: ExecutionContext): Future[BlockfrostProvider] =
+        demeterPreprod(apiKey, 5)
+
+    /** As `demeterPreprod(apiKey)`, with a limit of concurrent HTTP requests other than 5. */
+    def demeterPreprod(apiKey: String, maxConcurrentRequests: Int)(using
+        ec: ExecutionContext
+    ): Future[BlockfrostProvider] =
+        create(
+          apiKey,
+          demeterPreprodUrl,
+          Network.Testnet,
+          SlotConfig.preprod,
+          maxConcurrentRequests
+        )
+
     /** Create a BlockfrostProvider for local Yaci DevKit.
       *
       * Fetches protocol parameters and slot configuration during construction. The slot config is
@@ -1434,7 +1566,7 @@ object BlockfrostProvider {
         maxConcurrentRequests: Int = 5
     )(using ec: ExecutionContext): Future[BlockfrostProvider] = {
         given backend: Backend[Future] = BlockfrostProviderPlatform.defaultBackend
-        fetchProtocolParams(apiKey, baseUrl).map { params =>
+        fetchProtocolParams(apiKey, baseUrl.stripSuffix("/")).map { params =>
             new BlockfrostProvider(
               apiKey,
               baseUrl,
@@ -1448,9 +1580,20 @@ object BlockfrostProvider {
     private def fetchProtocolParams(apiKey: String, baseUrl: String)(using
         backend: Backend[Future],
         ec: ExecutionContext
+    ): Future[ProtocolParams] = fetchProtocolParams(apiKey, baseUrl, jitteredRetryDelayMs)
+
+    private[node] def fetchProtocolParams(
+        apiKey: String,
+        baseUrl: String,
+        retryWaitMs: Int => Long
+    )(using
+        backend: Backend[Future],
+        ec: ExecutionContext
     ): Future[ProtocolParams] = {
         val url = s"$baseUrl/epochs/latest/parameters"
         val headers = Map("project_id" -> apiKey)
-        basicRequest.get(uri"$url").headers(headers).send(backend).map(parseProtocolParamsResponse)
+        retryOnTooManyRequests(retryWaitMs)(
+          basicRequest.get(uri"$url").headers(headers).send(backend)
+        ).map(parseProtocolParamsResponse)
     }
 }
