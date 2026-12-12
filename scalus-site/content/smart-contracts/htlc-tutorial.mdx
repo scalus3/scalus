@@ -542,9 +542,10 @@ sbtn scalusCardanoLedgerIt/testOnly *HtlcIntegrationTest
 # YaciDevKit (local devnet with Docker)
 SCALUS_TEST_ENV=yaci sbtn scalusCardanoLedgerIt/testOnly *HtlcIntegrationTest
 
-# Preprod (real testnet via Blockfrost)
+# Preprod (real testnet via Demeter, which serves the Blockfrost API)
 SCALUS_TEST_ENV=preprod \
-  BLOCKFROST_API_KEY=your_key \
+  BLOCKFROST_URL=https://cardano-preprod.blockfrost-m1.dmtr.host \
+  BLOCKFROST_API_KEY=your_demeter_key \
   WALLET_MNEMONIC_PREPROD="your mnemonic words..." \
   sbtn scalusCardanoLedgerIt/testOnly *HtlcIntegrationTest
 ```

@@ -9,7 +9,7 @@ description: Embed CIP-57 blueprints in JARs and deploy contracts as reference s
 The `ScalusSbtPlugin` adds sbt tasks to your project: `blueprint` for embedding
 [CIP-57](https://cips.cardano.org/cip/CIP-57) blueprint JSON files into JARs,
 `blueprintPin`/`blueprintCheck` for committing pinned blueprints to git, and `deploy`
-for publishing a contract as a reference script UTxO via Blockfrost. For
+for publishing a contract as a reference script UTxO via a Blockfrost-compatible API. For
 [formal verification](/docs/formal-verification) it adds `verify` and the tasks of the Lean
 workspace; see [Formal Verification sbt Commands](/docs/formal-verification/sbt-commands).
 
@@ -162,10 +162,10 @@ JARs.
 
 The `deploy` task creates a reference script UTxO from a `Contract` object. It extracts the
 compiled script, attaches it to a new UTxO, builds and signs the transaction, and submits it
-via Blockfrost.
+via a Blockfrost-compatible API such as [Demeter](https://demeter.run/docs/blockfrost).
 
 ```sh copy
-sbt "deploy MyContract --network preprod --blockfrost-key <key> --mnemonic '<24 words>' --address <bech32-address>"
+sbt "deploy MyContract --network preprod --blockfrost-url https://cardano-preprod.blockfrost-m1.dmtr.host --blockfrost-key <demeter-key> --mnemonic '<24 words>'"
 ```
 
 The first argument is the simple name of your `Contract` object. Named flags:
@@ -173,31 +173,29 @@ The first argument is the simple name of your `Contract` object. Named flags:
 | Flag | Env Variable | Default | Description |
 |------|-------------|---------|-------------|
 | `--network` | `CARDANO_NETWORK` | `preview` | `preview`, `preprod`, or `mainnet` |
-| `--blockfrost-key` | `BLOCKFROST_API_KEY` | — | API key of Blockfrost or of a Blockfrost-compatible host |
-| `--blockfrost-url` | `BLOCKFROST_URL` | Blockfrost host of the network | Base URL of a Blockfrost-compatible API, for example Demeter |
+| `--blockfrost-key` | `BLOCKFROST_API_KEY` | — | Key of your Demeter port, or of another Blockfrost-compatible host |
+| `--blockfrost-url` | `BLOCKFROST_URL` | blockfrost.io host of the network | Base URL of a Blockfrost-compatible API, for example Demeter |
 | `--mnemonic` | `CARDANO_MNEMONIC` | — | BIP-39 mnemonic phrase |
-| `--address` | — | — | Bech32 address for the reference script UTXO |
+
+The reference script UTxO goes to the base address of the wallet of the mnemonic.
 
 CLI flags take precedence over environment variables. Using env vars avoids secrets in shell
 history:
 
 ```sh copy
-export BLOCKFROST_API_KEY=preprodXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-export CARDANO_MNEMONIC="word1 word2 ... word24"
-export CARDANO_NETWORK=preprod
-
-sbt "deploy MyContract --address addr_test1q..."
-```
-
-Blockfrost shuts down between December 2026 and January 2027. To deploy through
-[Demeter](https://demeter.run/docs/blockfrost), which serves the same API, set the URL of your
-Demeter port. A Demeter key belongs to one network, so `deploy` needs the network with the URL.
-
-```sh copy
 export CARDANO_NETWORK=preprod
 export BLOCKFROST_URL=https://cardano-preprod.blockfrost-m1.dmtr.host
 export BLOCKFROST_API_KEY=<demeter-key>
+export CARDANO_MNEMONIC="word1 word2 ... word24"
+
+sbt "deploy MyContract"
 ```
+
+A Demeter key belongs to one network, so `deploy` needs the network with the URL. The Demeter
+hosts are `cardano-mainnet`, `cardano-preprod` and `cardano-preview` at `.blockfrost-m1.dmtr.host`.
+
+Without `--blockfrost-url`, `deploy` connects to blockfrost.io, which shuts down between
+December 2026 and January 2027.
 
 Example output:
 

@@ -118,7 +118,7 @@ Claude Code users: the same `scalus` plugin routes TypeScript projects to its `s
 ### DApp Development
 - /docs/dapp-development - Building complete DApps
 - /docs/dapp-development/dapp-starter-tutorial - Token minting service tutorial
-- /docs/dapp-development/blockchain-providers - Blockfrost, Koios, custom providers
+- /docs/dapp-development/blockchain-providers - Demeter, Blockfrost-compatible APIs, custom providers
 - /docs/dapp-development/protocol-parameters - Network parameters
 
 ### Multiplatform

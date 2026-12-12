@@ -150,7 +150,8 @@ object in your project:
 sbt blueprint
 
 # Deploy the validator as a reference-script UTxO
-# (needs a Blockfrost key and a funded wallet)
+# (needs the key of a Demeter Blockfrost port and a funded wallet)
+export BLOCKFROST_URL=https://cardano-preview.blockfrost-m1.dmtr.host  # or pass --blockfrost-url
 export BLOCKFROST_API_KEY=...        # or pass --blockfrost-key
 export CARDANO_MNEMONIC="word1 ..."  # or pass --mnemonic
 sbt "deploy MyValidatorContract --network preview"

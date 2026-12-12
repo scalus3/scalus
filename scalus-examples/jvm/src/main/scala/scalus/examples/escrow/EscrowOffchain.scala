@@ -25,7 +25,8 @@ import scala.concurrent.ExecutionContext.Implicits.global
   * Refund (seller returns funds to buyer) is available as [[refund]] but left out of the main flow.
   *
   * Required environment variables:
-  *   - `BLOCKFROST_API_KEY` — Blockfrost project id for the preview network
+  *   - `BLOCKFROST_API_KEY` — key of a Demeter Blockfrost port for the preview network (see
+  *     https://demeter.run/docs/blockfrost)
   *   - `SELLER_MNEMONIC` — BIP-39 mnemonic for the seller wallet
   *   - `BUYER_MNEMONIC` — BIP-39 mnemonic for the buyer wallet
   */
@@ -42,9 +43,11 @@ object EscrowOffChain {
     private val sellerSigner = new TransactionSigner(Set(seller.paymentKeyPair))
     private val buyerSigner = new TransactionSigner(Set(buyer.paymentKeyPair))
 
-    // Blockfrost provider for the preview testnet. Its `cardanoInfo` carries the preview
-    // protocol params and SlotConfig, so we reuse it as the build environment.
-    private val provider: BlockfrostProvider = BlockfrostProvider.preview(blockfrostApiKey).await()
+    // Demeter serves the Blockfrost API for the preview testnet. The `cardanoInfo` of the
+    // provider carries the preview protocol params and SlotConfig, so we reuse it as the build
+    // environment.
+    private val provider: BlockfrostProvider =
+        BlockfrostProvider.demeterPreview(blockfrostApiKey).await()
     private given env: CardanoInfo = provider.cardanoInfo
 
     private val contract = EscrowContract.compiled

@@ -96,8 +96,9 @@ import scalus.utils.await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 
-// Connect to preprod testnet (get API key at blockfrost.io)
-val provider = BlockfrostProvider.preprod("your-blockfrost-api-key").await(30.seconds)
+// Connect to preprod testnet through Demeter, which serves the Blockfrost API.
+// Create a Blockfrost port for preprod at demeter.run and use its key.
+val provider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
 
 // Query UTXOs at your address
 val myAddress = addr"addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer..."

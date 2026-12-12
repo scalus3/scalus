@@ -27,7 +27,8 @@ import scala.concurrent.ExecutionContext.Implicits.global
   *   2. Spend: reveal the preimage and claim the funds back.
   *
   * Required environment variables:
-  *   - `BLOCKFROST_API_KEY` — Blockfrost project id for the preview network
+  *   - `BLOCKFROST_API_KEY` — key of a Demeter Blockfrost port for the preview network (see
+  *     https://demeter.run/docs/blockfrost)
   *   - `MNEMONIC` — BIP-39 mnemonic for the wallet that locks and claims the funds
   */
 object SendTx {
@@ -39,9 +40,11 @@ object SendTx {
     private val sender: HdAccount = HdAccount.fromMnemonic(mnemonic, "", 0)
     private val senderSigner = new TransactionSigner(Set(sender.paymentKeyPair))
 
-    // Blockfrost provider for the preview testnet. Its `cardanoInfo` carries the preview
-    // protocol params and SlotConfig, so we reuse it as the build environment.
-    private val provider: BlockfrostProvider = BlockfrostProvider.preview(blockfrostApiKey).await()
+    // Demeter serves the Blockfrost API for the preview testnet. The `cardanoInfo` of the
+    // provider carries the preview protocol params and SlotConfig, so we reuse it as the build
+    // environment.
+    private val provider: BlockfrostProvider =
+        BlockfrostProvider.demeterPreview(blockfrostApiKey).await()
     private given env: CardanoInfo = provider.cardanoInfo
 
     private val contract = PreimageValidatorContract

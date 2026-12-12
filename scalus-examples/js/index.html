@@ -18,7 +18,7 @@
     }
     console.log("API Key: " + apiKey)
     const lucid = await Lucid.new(
-      new Blockfrost("https://cardano-preview.blockfrost.io/api/v0", apiKey),
+      new Blockfrost("https://cardano-preview.blockfrost-m1.dmtr.host", apiKey),
       "Preview",
     );
     // Nami wallet integration
@@ -178,7 +178,7 @@
 </head>
 
 <body class="container">
-  <h1>Blockfrost.io API Key for Preview network</h1>
+  <h1>Demeter Blockfrost API Key for Preview network</h1>
   <form action="" method="get" onsubmit="return false">
     <input type="password" id="apiKey" placeholder="API Key" />
     <button class="btn btn-primary" onclick="saveApiKey(); return false">Save</button>

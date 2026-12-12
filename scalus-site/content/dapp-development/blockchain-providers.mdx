@@ -1,7 +1,7 @@
 ---
 title: Blockchain Providers
 sidebarTitle: Blockchain Providers
-description: Interact with the Cardano blockchain using the Provider interface. Connect to Blockfrost, Koios, or implement custom providers.
+description: Interact with the Cardano blockchain using the Provider interface. Connect to Demeter or another Blockfrost-compatible API, or implement custom providers.
 ---
 
 # Blockchain Providers
@@ -35,7 +35,7 @@ Learn more about the Emulator in the [Emulator documentation](/docs/testing/emul
 
 ### BlockfrostProvider
 
-`BlockfrostProvider` connects to the Cardano blockchain via any Blockfrost-compatible API. The Blockfrost API has become a de-facto standard implemented by multiple providers including [Blockfrost](https://blockfrost.io), [Yaci DevKit](https://github.com/bloxbean/yaci-devkit), and others.
+`BlockfrostProvider` connects to the Cardano blockchain via any Blockfrost-compatible API. The Blockfrost API has become a de-facto standard implemented by multiple providers including [Demeter](https://demeter.run/docs/blockfrost), [Yaci DevKit](https://github.com/bloxbean/yaci-devkit), and others.
 
 This provider is useful for:
 - Verifying transactions and scripts against a real blockchain
@@ -50,12 +50,12 @@ import scalus.utils.await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 
-// Connect to preprod testnet
-val provider = BlockfrostProvider.preprod("your-api-key").await(30.seconds)
+// Connect to preprod testnet through Demeter
+val provider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
 
 // Other networks:
-// BlockfrostProvider.mainnet("your-api-key").await(30.seconds)
-// BlockfrostProvider.preview("your-api-key").await(30.seconds)
+// BlockfrostProvider.demeterMainnet("your-demeter-key").await(30.seconds)
+// BlockfrostProvider.demeterPreview("your-demeter-key").await(30.seconds)
 // BlockfrostProvider.localYaci().await(30.seconds)
 ```
 
@@ -63,17 +63,14 @@ The same API works on both JVM and JavaScript platforms.
 
 **Demeter:**
 
+[Demeter](https://demeter.run/docs/blockfrost) serves the Blockfrost API. Create a Blockfrost
+port for one network in the Demeter console and use its key. A key works for one network only.
+
+**blockfrost.io:**
+
 Blockfrost shuts down: preview on 15 December 2026, preprod on 30 December 2026, mainnet on
-31 January 2027. [Demeter](https://demeter.run/docs/blockfrost) serves the same API. Create a
-Blockfrost port for one network in the Demeter console and use its key:
-
-```scala
-val provider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
-
-// Other networks:
-// BlockfrostProvider.demeterMainnet("your-demeter-key").await(30.seconds)
-// BlockfrostProvider.demeterPreview("your-demeter-key").await(30.seconds)
-```
+31 January 2027. Until then `BlockfrostProvider.mainnet`, `preprod` and `preview` connect to
+blockfrost.io with a Blockfrost project id.
 
 Demeter differs from Blockfrost in a few places:
 - It answers HTTP 429 when you are over the request limit of your plan. The provider waits and
@@ -107,8 +104,8 @@ import scalus.utils.await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 
-// Using Blockfrost-compatible API for production/testnet
-val blockfrostProvider = BlockfrostProvider.preprod("your-api-key").await(30.seconds)
+// Using Demeter, a Blockfrost-compatible API, for production/testnet
+val blockfrostProvider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
 
 // Using Emulator for fast local testing
 val emulatorProvider = Emulator(
@@ -128,7 +125,7 @@ def buildAndSubmit(provider: BlockchainProvider) = {
   provider.submit(tx).await(30.seconds)
 }
 
-// Works with Blockfrost
+// Works with Demeter
 buildAndSubmit(blockfrostProvider)
 
 // Works with Emulator

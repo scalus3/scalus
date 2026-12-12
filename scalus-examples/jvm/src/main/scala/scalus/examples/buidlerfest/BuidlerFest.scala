@@ -30,7 +30,7 @@ import scala.concurrent.Future
   * ==Usage==
   *
   * {{{
-  * // Set BLOCKFROST_API_KEY environment variable, then:
+  * // Set BLOCKFROST_API_KEY to the key of a Demeter Blockfrost port for mainnet, then:
   * sbt "scalusExamplesJVM/runMain scalus.examples.buidlerfest.main addr1..."
   * }}}
   *
@@ -144,7 +144,7 @@ object BuidlerFest {
       * transaction size and fees.
       *
       * @param provider
-      *   Blockfrost provider for fetching UTxOs and protocol parameters
+      *   provider for fetching UTxOs and protocol parameters
       * @param buyerAddress
       *   Address of the ticket buyer (receives the ticket NFT and pays for the transaction)
       * @return
@@ -224,7 +224,8 @@ object BuidlerFest {
 
     /** Entry point for building a ticket registration transaction.
       *
-      * Requires `BLOCKFROST_API_KEY` environment variable to be set. Prints the unsigned
+      * Requires `BLOCKFROST_API_KEY` environment variable to be set to the key of a Demeter
+      * Blockfrost port for mainnet (see https://demeter.run/docs/blockfrost). Prints the unsigned
       * transaction in both human-readable and CBOR hex format.
       *
       * @param buyerAddress
@@ -235,7 +236,7 @@ object BuidlerFest {
         val apiKey = Option(System.getenv("BLOCKFROST_API_KEY")).getOrElse(
           sys.error("BLOCKFROST_API_KEY is not set, please set it before running the test")
         )
-        val provider = BlockfrostProvider.mainnet(apiKey).await()
+        val provider = BlockfrostProvider.demeterMainnet(apiKey).await()
 
         // Print loaded constants for verification
         println(s"Issuer Beacon Policy: ${issuerBeaconPolicy.toHex}")

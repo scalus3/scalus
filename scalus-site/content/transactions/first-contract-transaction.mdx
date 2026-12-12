@@ -122,7 +122,7 @@ val compiled = PlutusV3.compile(compile {
 
 // 2. Setup
 given CardanoInfo = CardanoInfo.preprod
-val provider = BlockfrostProvider.preprod("your-api-key").await(30.seconds)
+val provider = BlockfrostProvider.demeterPreprod("your-demeter-key").await(30.seconds)
 val sponsorAddress = addr"addr_test1qz..."
 val ownerPkh: PubKeyHash = // ... owner's public key hash
 
