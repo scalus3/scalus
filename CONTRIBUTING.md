@@ -317,7 +317,7 @@ retired: the templates enable the plugin instead (`.claude/settings.json`).
 Measurement of throughput:
 
 ```bash
-sbtn 'bench/jmh:run -i 1 -wi 1 -f 1 -t 1 .*'
+sbtn 'bench/Jmh/run -i 1 -wi 1 -f 1 -t 1 .*'
 ```
 
 Where `.*` is a regexp for benchmark names.
@@ -329,13 +329,13 @@ to some directory,
 like `/opt/async-profiler` for Linux in the command bellow:
 
 ```bash
-sbtn 'bench/jmh:run -prof "async:event=cycles;=dir=target/async-reports;interval=1000000;output=flamegraph;libPath=/opt/async-profiler/lib/libasyncProfiler.so" -jvmArgsAppend "-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints" -f 1 -wi 1 -i 1 -t 1 .*'
+sbtn 'bench/Jmh/run -prof "async:event=cycles;=dir=target/async-reports;interval=1000000;output=flamegraph;libPath=/opt/async-profiler/lib/libasyncProfiler.so" -jvmArgsAppend "-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints" -f 1 -wi 1 -i 1 -t 1 .*'
 ```
 
 On MacOS use this command in sbt shell:
 
 ```bash
-bench/jmh:run -prof "async:event=itimer;dir=target/async-reports;interval=1000000;output=flamegraph;libPath=/nix/store/w1pihmrx6ivkk4njx85m659gh55cjbck-async-profiler-4.0/lib/libasyncProfiler.dylib" -jvmArgsAppend "-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints"   -f 1 -wi 1 -i 1 -t 1 .*
+bench/Jmh/run -prof "async:event=itimer;dir=target/async-reports;interval=1000000;output=flamegraph;libPath=/nix/store/w1pihmrx6ivkk4njx85m659gh55cjbck-async-profiler-4.0/lib/libasyncProfiler.dylib" -jvmArgsAppend "-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints"   -f 1 -wi 1 -i 1 -t 1 .*
 ```
 
 Resulting interactive flame graphs will be stored in the `bench/target/async-reports` subdirectory

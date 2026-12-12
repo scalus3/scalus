@@ -1168,7 +1168,17 @@ lazy val bench = project
       ),
       // Fix JMH compilation issues - disable incremental compilation
       Jmh / incOptions ~= (_.withEnabled(false)),
+      // sbt-jmh gives Jmh the class directory of Compile, where its generator reads the
+      // benchmark classes. sbt 2 empties the output directory of a compile, so the compile of the
+      // generated Java deleted those classes and javac did not find them. Jmh compiles to its own
+      // directory; the generator still reads `Jmh / classDirectory`.
+      Jmh / backendOutput := fileConverter.value.toVirtualFile(
+        (crossTarget.value / "jmh-classes").toPath
+      ),
       run / fork := true,
+      // BenchData reads `src/main/resources/data` relative to `bench`. sbt 2 runs a fork in the
+      // root of the build, where sbt 1 ran it in the directory of the project.
+      Jmh / run / baseDirectory := baseDirectory.value,
       libraryDependencies += "org.slf4j" % "slf4j-simple" % slf4jVersion,
       libraryDependencies += "com.bloxbean.cardano" % "cardano-client-lib" % cardanoClientLibVersion,
       libraryDependencies += "com.fasterxml.jackson.core" % "jackson-databind" % "2.22.4",
