@@ -128,7 +128,8 @@
   protocol version they are given, where they decoded it at 9, so a transaction with V4 scripts
   decodes from 12. A `protocolMajorVersion` below 1 is a `TypeError`.
 - `MachineParams.fromCostModels` reads the cost model parameters by name, from one list of names
-  for each Plutus language. It builds the machine parameters about three times faster.
+  for each Plutus language. It builds the machine parameters about three times faster, and
+  `scalus.js` is 222 kB smaller (2,329 kB minified, 597 kB gzip).
 - From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
   as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
   `DeBruijn.checkScope(term, protocolVersion)` makes the check of a protocol version.
