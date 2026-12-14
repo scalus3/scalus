@@ -3,8 +3,10 @@ package scalus.verify.lean
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import com.github.plokhotnyuk.jsoniter_scala.macros.JsonCodecMaker
 
+import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.{DirectoryNotEmptyException, FileVisitResult, Files, NoSuchFileException, Path, SimpleFileVisitor, StandardCopyOption}
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
@@ -227,11 +229,14 @@ object LeanWorkspaceTool {
         Using.resource(stream)(_.readAllBytes())
     }
 
-    /** Writes the library into `library` as the jar has it, and returns the files that changed. A
-      * file that is as the jar has it is not written, so Lake builds nothing again for it. A
-      * module, or a program of an earlier version (`.flat`), that the jar does not have is removed,
-      * and so is a directory that leaves empty. What Lake built there, in `.lake`, stays. The
-      * directory above is `.scalus`, which git is told to leave out.
+    /** Writes the library into `library` as the jar has it, and returns the files it wrote. A file
+      * that is as the jar has it is not written, so Lake builds nothing again for it. A module, or
+      * a program of an earlier version (`.flat`), that the jar does not have is removed, and so is
+      * a directory that its removal leaves empty, where the jar has no file. What Lake built there,
+      * in `.lake`, stays. The directory above is `.scalus`, which git is told to leave out.
+      *
+      * The suites of a build may unpack the library at the same time, each from a JVM or a class
+      * loader of its own, so another may remove a file or a directory while this one reads them.
       */
     private def unpack(library: Path): List[Path] = {
         val ignored = library.getParent.resolve(".gitignore")
@@ -251,24 +256,59 @@ object LeanWorkspaceTool {
         val modules = library.resolve(libraryName)
         if Files.isDirectory(modules) then
             val kept = names.map(library.resolve(_)).toSet
-            val there = Using.resource(Files.walk(modules))(_.iterator().asScala.toList)
-            there
-                .filter(file =>
-                    Files.isRegularFile(file) && unpacked.exists(file.toString.endsWith(_))
-                )
-                .filterNot(kept.contains)
-                .foreach(Files.deleteIfExists)
-            // A directory those files leave empty, as one of an earlier statement's programs,
-            // goes too: the deepest first, so that its parent may be empty after it.
-            there
-                .filter(directory => directory != modules && Files.isDirectory(directory))
-                .sortBy(-_.getNameCount)
+            // The directories the jar has files in, which stay: another suite may be writing
+            // into one.
+            val keptDirectories = kept.flatMap(file =>
+                Iterator.iterate(file.getParent)(_.getParent).takeWhile(_ != library)
+            )
+            // A directory that the files this call removed leave empty, as one of an earlier
+            // statement's programs, goes too, and then its parent where that is empty after it.
+            stale(modules, kept)
+                .filter(Files.deleteIfExists)
+                .map(_.getParent)
+                .distinct
                 .foreach(directory =>
-                    if Using.resource(Files.list(directory))(_.findAny().isEmpty) then
-                        Files.delete(directory)
+                    Iterator
+                        .iterate(directory)(_.getParent)
+                        .takeWhile(above => above != modules && !keptDirectories.contains(above))
+                        .takeWhile(removeIfEmpty)
+                        .foreach(_ => ())
                 )
         ignoring ::: written
     }
+
+    /** The files under `modules` of the kinds [[unpacked]] that the jar does not have, `kept`. One
+      * that another suite removes as they are read is not among them.
+      */
+    private def stale(modules: Path, kept: Set[Path]): List[Path] = {
+        val found = List.newBuilder[Path]
+        Files.walkFileTree(
+          modules,
+          new SimpleFileVisitor[Path] {
+              override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult =
+                  if attributes.isRegularFile && unpacked.exists(file.toString.endsWith(_)) &&
+                      !kept.contains(file)
+                  then found += file
+                  FileVisitResult.CONTINUE
+
+              override def visitFileFailed(file: Path, failure: IOException): FileVisitResult =
+                  failure match
+                      case _: NoSuchFileException => FileVisitResult.CONTINUE
+                      case _                      => throw failure
+          }
+        )
+        found.result()
+    }
+
+    /** Removes `directory` where it is empty, and says whether it is gone, as it is where another
+      * suite removed it first. Java has no removal of a directory only where it is empty that does
+      * not throw where it is not, so that exception is the answer that it stays.
+      */
+    private def removeIfEmpty(directory: Path): Boolean =
+        try
+            Files.deleteIfExists(directory)
+            true
+        catch case _: DirectoryNotEmptyException => false
 
     /** Writes `bytes` as `file` at once: into a file beside it, which then takes its place. */
     private def write(file: Path, bytes: Array[Byte]): Unit = {

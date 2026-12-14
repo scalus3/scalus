@@ -218,6 +218,27 @@ class LeanTypesTest extends AnyFunSuite with LeanProofsSuite {
                   messages.map((m: Message) => s"${m.line}: ${m.text}")
                 )
             case other => fail(s"Lean did not check the statement: $other")
+
+        // A module of Scalus's Lean library has its programs in its text, read by the decoder
+        // that `#import_uplc` reads a file with, and Lean proves its statement as it proves the
+        // one whose programs are files.
+        val library = "ScalusProofs.Generated.clamp_in_range"
+        val inText = UplcBlaster.statementModule(
+          lowered,
+          120,
+          Some(ProofKind.Blaster),
+          400000,
+          library,
+          "ScalusProofs/Generated/clamp_in_range"
+        )
+        assert(inText.programs.isEmpty && !inText.text.contains("#import_uplc"), inText.text)
+        val inTextProof = s"theorem clamp_in_range : $library.statement := by\n" +
+            s"  unfold $library.statement\n  blaster\n"
+        leanServer.check(inText.text + "\n" + inTextProof, Some(5.minutes)) match
+            case Result.Finished(messages) =>
+                val errors = messages.filter(_.severity == Severity.Error)
+                assert(errors.isEmpty, errors.map((m: Message) => s"${m.line}: ${m.text}"))
+            case other => fail(s"Lean did not check the library's statement: $other")
     }
 
     test("Lean takes the types, and encodes values as Scalus does") {

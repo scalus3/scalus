@@ -5,7 +5,9 @@ import scalus.uplc.{DeBruijn, Program, Term}
 /** A compiled program written as a term of PlutusCore's Lean model, `Program.Program
   * (Version.Version 1 1 0) (...)`: what a lemma of Scalus's Lean library about a compiled function
   * is of (`ScalusProofs.Mappings`). The library is the Lean source alone, so a program is written
-  * into a module as a term, where a statement's module imports one from a file (`#import_uplc`).
+  * into a module as a term. A statement's module has its programs otherwise: a project's reads each
+  * from a file (`#import_uplc`), and one of the library has each in its text as CBOR, read by the
+  * decoder `#import_uplc` reads a file with ([[UplcBlaster.statementModule]]).
   *
   * A lemma about a compiled function holds of the program the compiler gave when it was proved. The
   * test of a mapping writes the program the compiler gives now, and fails where it is another: the
