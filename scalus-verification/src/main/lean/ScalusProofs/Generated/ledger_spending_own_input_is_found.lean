@@ -23,7 +23,8 @@ open PlutusCore.UPLC.Term
 open PlutusCore.UPLC.Utils
 open ScalusProofs.Run
 
-#import_uplc ScalusProofs_Generated_ledger_spending_own_input_is_found_leaf0 PlutusV3 single_cbor_hex "ScalusProofs/Generated/ledger_spending_own_input_is_found/Leaf0.flat"
+def _root_.ScalusProofs_Generated_ledger_spending_own_input_is_found_leaf0 : PlutusCore.UPLC.PlutusScript.PlutusScript :=
+  ⟨.PlutusV3, singleCborEncodedScriptFromHexM "58920101009800aba1aab9eaba248888c8ca4d55ce800d28cc8c8ca4cdc79bae3009002375c60120034a13370e6eb4c024c01c008dd6980498038008c01cdd500118031baa300733230010012290019118051baa93375e601660146ea800801666e952000330040040018012c3758600e600c6ea8c01c00cc018c0140069469469469446ea8c014cd5ec2400800260066ea80041"⟩
 
 def arguments0 (x0 : CardanoLedgerApi.V3.Contexts.ScriptContext) : List Term := [Term.Const (Const.Data (CardanoLedgerApi.IsData.Class.IsData.toData x0))]
 

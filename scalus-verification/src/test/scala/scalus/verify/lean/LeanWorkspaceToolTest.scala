@@ -42,6 +42,15 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
     private def libraryResource(name: String): String =
         new String(libraryBytes(name), StandardCharsets.UTF_8)
 
+    /** The modules of the library's statements, as the jar has them: those under `Generated` that
+      * define a statement.
+      */
+    private def libraryStatementModules: List[String] =
+        libraryResource("index").linesIterator
+            .filter(name => name.startsWith("ScalusProofs/Generated/") && name.endsWith(".lean"))
+            .filter(name => libraryResource(name).contains("\ndef statement"))
+            .toList
+
     private val sources = LeanProofs.librarySources
 
     test("a workspace is created, with Scalus's Lean library in `.scalus` of the project") {
@@ -87,17 +96,19 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             files.foreach(file =>
                 assert(text(unpacked.resolve(file)) == text(sources.resolve(file)))
             )
-            // The jar has the programs that the modules of the library's statements read with
-            // `#import_uplc`, without which those modules do not build, and they are unpacked as
-            // the jar has them. They are compared with the jar's, and not with the sources': a
-            // suite that exports its statements rewrites those as it runs.
-            val programs = libraryResource("index").linesIterator.filter(_.endsWith(".flat")).toList
-            assert(programs.nonEmpty)
-            programs.foreach { program =>
-                val copy = unpacked.resolve(program)
-                assert(Files.isRegularFile(copy), copy)
-                assert(Files.readAllBytes(copy).sameElements(libraryBytes(program)), copy)
+            // The modules of the library's statements have their programs in their text: the
+            // workspace builds them, to cite their statements, where `#import_uplc` would read a
+            // program from the workspace's directory, and not from the library's. They are read
+            // as the jar has them, and not as the sources do: a suite that exports its statements
+            // rewrites those as it runs.
+            val statements = libraryStatementModules
+            assert(statements.nonEmpty)
+            statements.foreach { module =>
+                val unpackedText = text(unpacked.resolve(module))
+                assert(unpackedText == libraryResource(module), module)
+                assert(!unpackedText.contains("#import_uplc"), module)
             }
+            assert(!libraryResource("index").linesIterator.exists(_.endsWith(".flat")))
             assert(LeanWorkspace.toolchain(workspace) == LeanWorkspace.toolchain(sources))
             assert(
               LeanWorkspace.environment(unpacked)("ScalusProofs") ==
@@ -284,6 +295,9 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             assert(text(run) == text(sources.resolve("ScalusProofs/Run.lean")))
             assert(!Files.exists(gone))
             assert(!Files.exists(goneProgram))
+            // The directory of the program goes with it, and its parent stays: it has modules.
+            assert(!Files.exists(goneProgram.getParent))
+            assert(Files.isDirectory(goneProgram.getParent.getParent))
             assert(Files.exists(built))
         }
     }
@@ -415,6 +429,24 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             assert(Files.isRegularFile(proofOlean), output)
             assert(LeanWorkspace.pinned(workspace) == LeanWorkspace.pinned(sources))
             assert(LeanWorkspaceTool.init(workspace).notes.isEmpty)
+            // The modules of the library's statements are elaborated here, where Lean runs in the
+            // workspace's directory, as a proof of the project's that cites one builds them: they
+            // have their programs in their text, and read none from a path.
+            assert(libraryStatementModules.nonEmpty)
+            libraryStatementModules.foreach { module =>
+                val lean =
+                    new ProcessBuilder(
+                      "lake",
+                      "env",
+                      "lean",
+                      library(root).resolve(module).toString
+                    )
+                        .directory(workspace.toFile)
+                        .redirectErrorStream(true)
+                        .start()
+                val output = new String(lean.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+                assert(lean.waitFor() == 0, s"$module: $output")
+            }
 
             val servers = LeanServers.in(workspace)
             try

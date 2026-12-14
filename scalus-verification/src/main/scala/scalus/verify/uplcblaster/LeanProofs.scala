@@ -752,15 +752,18 @@ final class LeanProofs private (
               "*.uplc\n"
         )
         LeanWorkspace.write(file, written.text)
-        written.programs.zipWithIndex.foreach { case ((path, program), index) =>
+        written.programs.foreach((path, program) =>
             LeanWorkspace.write(workspace.resolve(path), UplcBlaster.programHex(program))
+        )
+        written.leaves.zipWithIndex.foreach((program, index) =>
             LeanWorkspace.write(
               workspace.resolve(directory).resolve(s"Leaf$index.uplc"),
               program.show
             )
-        }
-        // The programs of an earlier module that had more of them: nothing reads them, and they
-        // would stay committed beside the module.
+        )
+        // The programs of an earlier module that had more of them, or that read them from files
+        // where this one has them in its text: nothing reads them, and they would stay committed
+        // beside the module.
         val programs = workspace.resolve(directory)
         val leaf = """Leaf(\d+)\.(flat|uplc)""".r
         if Files.isDirectory(programs) then
@@ -768,8 +771,9 @@ final class LeanProofs private (
                 .resource(Files.list(programs))(_.iterator().asScala.toList)
                 .filter(path =>
                     path.getFileName.toString match
-                        case leaf(index, _) => index.toInt >= written.programs.size
-                        case _              => false
+                        case leaf(index, "flat") => index.toInt >= written.programs.size
+                        case leaf(index, _)      => index.toInt >= written.leaves.size
+                        case _                   => false
                 )
                 .foreach(Files.delete)
     }

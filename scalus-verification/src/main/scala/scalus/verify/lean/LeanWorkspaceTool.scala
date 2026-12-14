@@ -211,8 +211,10 @@ object LeanWorkspaceTool {
 
     private val resources = "/scalus/verify/lean/library/"
 
-    /** The kinds of the library's files under its modules' directory that the jar has: its modules,
-      * and the programs its statements' modules read.
+    /** The kinds of the library's files under its modules' directory that [[unpack]] removes where
+      * the jar does not have them: its modules, and the programs that the modules of its statements
+      * read from files until they had them in their text (`.flat`), which a library unpacked by an
+      * earlier version of Scalus has.
       */
     private val unpacked = List(".lean", ".flat")
 
@@ -227,9 +229,9 @@ object LeanWorkspaceTool {
 
     /** Writes the library into `library` as the jar has it, and returns the files that changed. A
       * file that is as the jar has it is not written, so Lake builds nothing again for it. A
-      * module, or a program a module reads (`.flat`), that the jar no longer has is removed. What
-      * Lake built there, in `.lake`, stays. The directory above is `.scalus`, which git is told to
-      * leave out.
+      * module, or a program of an earlier version (`.flat`), that the jar does not have is removed,
+      * and so is a directory that leaves empty. What Lake built there, in `.lake`, stays. The
+      * directory above is `.scalus`, which git is told to leave out.
       */
     private def unpack(library: Path): List[Path] = {
         val ignored = library.getParent.resolve(".gitignore")
@@ -256,6 +258,15 @@ object LeanWorkspaceTool {
                 )
                 .filterNot(kept.contains)
                 .foreach(Files.deleteIfExists)
+            // A directory those files leave empty, as one of an earlier statement's programs,
+            // goes too: the deepest first, so that its parent may be empty after it.
+            there
+                .filter(directory => directory != modules && Files.isDirectory(directory))
+                .sortBy(-_.getNameCount)
+                .foreach(directory =>
+                    if Using.resource(Files.list(directory))(_.findAny().isEmpty) then
+                        Files.delete(directory)
+                )
         ignoring ::: written
     }
 

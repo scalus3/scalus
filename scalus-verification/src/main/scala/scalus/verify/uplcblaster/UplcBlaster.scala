@@ -16,7 +16,7 @@ import scalus.uplc.eval.{MachineError, NoLogger, OutOfExBudgetError, PlutusVM, R
 import scalus.utils.{Hex, Utils}
 import scalus.verify.*
 import scalus.verify.SirTypes.*
-import scalus.verify.lean.{Directories, LeanServer, LeanServerProvider, LeanTypeBinding, LeanWorkspace}
+import scalus.verify.lean.{Directories, LeanServer, LeanServerProvider, LeanTypeBinding, LeanWorkspace, LeanWorkspaceTool}
 import scalus.verify.uplcblaster.MappingPlan.Quantifier
 
 import java.nio.file.{Files, Path}
@@ -5509,7 +5509,7 @@ object UplcBlaster {
         modules: List[String] = Nil
     ): String =
         document(
-          flats.map(_.toAbsolutePath.toString),
+          flats.map(flat => LeafProgram.Read(flat.toAbsolutePath.toString)),
           body,
           maxHeartbeats,
           "ScalusProofs.Runtime",
@@ -5518,13 +5518,27 @@ object UplcBlaster {
           modules
         )
 
-    /** [[document]] in the namespace `namespace`, with the programs at the paths `flats` as they
-      * are written, and `header` after the imports: a comment, or nothing. `modules` are imported
-      * besides the library's `ScalusProofs.Run`: those of the Lean predicates of the statement
-      * ([[leanImports]]).
+    /** Where a module has the program of a test: in a file that `#import_uplc` reads, at an
+      * absolute path or one from the directory Lean runs in, or in its own text, as the CBOR in
+      * hexadecimal that such a file has.
+      */
+    private enum LeafProgram {
+        case Read(path: String)
+        case InText(program: Program)
+    }
+
+    /** [[document]] in the namespace `namespace`, with the programs `leaves`, and `header` after
+      * the imports: a comment, or nothing. `modules` are imported besides the library's
+      * `ScalusProofs.Run`: those of the Lean predicates of the statement ([[leanImports]]).
+      *
+      * A program in the text is read by PlutusCore's `singleCborEncodedScriptFromHexM`, the decoder
+      * that `#import_uplc` reads a file with, so it is the same program. It is declared under the
+      * name `#import_uplc` gives it, `<prefix>leaf<n>` at the top level, as a `PlutusScript`, so a
+      * proof that reads it reads it either way; as a `def`, where `#import_uplc` gives the
+      * declaration the hints of an `abbrev`.
       */
     private def document(
-        flats: Vector[String],
+        leaves: Vector[LeafProgram],
         body: String,
         maxHeartbeats: Int,
         namespace: String,
@@ -5532,8 +5546,16 @@ object UplcBlaster {
         prefix: String,
         modules: List[String]
     ): String = {
-        val imports = flats.zipWithIndex.map { (flat, index) =>
-            s"""#import_uplc ${prefix}leaf$index PlutusV3 single_cbor_hex "${leanString(flat)}""""
+        val imports = leaves.zipWithIndex.map {
+            case (LeafProgram.Read(path), index) =>
+                s"""#import_uplc ${prefix}leaf$index PlutusV3 single_cbor_hex "${leanString(
+                      path
+                    )}""""
+            case (LeafProgram.InText(program), index) =>
+                s"""def _root_.${prefix}leaf$index : PlutusCore.UPLC.PlutusScript.PlutusScript :=
+                   |  ⟨.PlutusV3, singleCborEncodedScriptFromHexM "${programHex(
+                    program
+                  )}"⟩""".stripMargin
         }
         // `ScalusProofs.Run` imports the library's ledger module itself: every check has the one
         // header, which a server loads once, whether it reads the ledger's rules or not, and a
@@ -5575,10 +5597,17 @@ object UplcBlaster {
       */
     final case class Assembly(check: String, cited: List[Citation])
 
-    /** A statement as a Lean module of a workspace: its text, and the programs of its tests, each
-      * with the path the text reads it from, from the workspace's directory.
+    /** A statement as a Lean module of a workspace: its text; the programs of its tests that the
+      * text reads from files, each with its path from the workspace's directory; and `leaves`, the
+      * programs of all its tests, in order, which the export writes beside it as text to be read
+      * (`Leaf<n>.uplc`). A module of Scalus's Lean library reads none from files: it has its
+      * programs in its text ([[inText]]).
       */
-    final case class StatementModule(text: String, programs: Vector[(String, Program)]) {
+    final case class StatementModule(
+        text: String,
+        programs: Vector[(String, Program)],
+        leaves: Vector[Program]
+    ) {
 
         /** How `file`, and the programs at their paths in `workspace`, are not this module: nothing
           * where they are. Lake does not see the programs, which `#import_uplc` reads, so a program
@@ -5605,7 +5634,8 @@ object UplcBlaster {
     /** The Lean module `module` that states `goal`, a statement lowered for a check at `budget`
       * steps: `def statement : Prop`, the proposition a check gives Blaster, over the programs of
       * the statement's tests, which the module reads from `directory`, a path from the workspace's
-      * directory, as `Leaf<n>.flat`. A proof written by hand is `theorem … : <module>.statement`.
+      * directory, as `Leaf<n>.flat`, or has in its text where it is a module of Scalus's Lean
+      * library ([[inText]]). A proof written by hand is `theorem … : <module>.statement`.
       *
       * The proposition is that of the check: a test claimed returns `true` within the budget, and
       * one assumed neither returns `false` nor fails within it, so it implies the statement without
@@ -5729,6 +5759,16 @@ object UplcBlaster {
         directory: String
     ): StatementModule = written(goal, None, None, maxHeartbeats, module, directory, None, None)
 
+    /** Whether `module` has its programs in its text: a module of Scalus's Lean library. A
+      * project's workspace imports such a module, to cite its statement, and builds it there, where
+      * Lake runs: a program `#import_uplc` read from a path in the library would not be found. A
+      * module of a project's own reads its programs from files: a validator is large. The library's
+      * name is no project's: Lake does not take two packages of one name, and a workspace requires
+      * the library ([[LeanWorkspaceTool]] refuses to create one of that name).
+      */
+    private[uplcblaster] def inText(module: String): Boolean =
+        module.startsWith(s"${LeanWorkspaceTool.libraryName}.")
+
     /** [[statementModule]] at `budget` steps, or of runs of any number of steps where there is
       * none; where `checkOf` names the module of the statement, [[checkModule]]; and, where the
       * `kind` is a proof with calls as unknowns, [[assembledModule]], which `assembly` is of.
@@ -5747,7 +5787,12 @@ object UplcBlaster {
           kind.contains(ProofKind.BlasterOfUnknowns) == assembly.isDefined,
           "a module is assembled where it is of a proof with calls as unknowns, and only there"
         )
-        val paths = goal.leaves.indices.map(index => s"$directory/Leaf$index.flat").toVector
+        val paths =
+            if inText(module) then Vector.empty
+            else goal.leaves.indices.map(index => s"$directory/Leaf$index.flat").toVector
+        val leaves =
+            if inText(module) then goal.leaves.map(LeafProgram.InText(_))
+            else paths.map(LeafProgram.Read(_))
         val hashes = goal.programHashes.zipWithIndex.map((hash, index) => s"  leaf$index $hash")
         // The module of a check does not say "The statement `…`, at": that is how a statement's own
         // module is known ([[statementModuleName]]).
@@ -5836,7 +5881,7 @@ object UplcBlaster {
         val prefix = module.map(c => if c.isLetterOrDigit then c else '_') + "_"
         StatementModule(
           document(
-            paths,
+            leaves,
             budget.fold(anyRunBody(goal, stated, prefix))(body(goal, _, stated, stated, prefix)),
             maxHeartbeats,
             module,
@@ -5848,7 +5893,8 @@ object UplcBlaster {
                 .flatMap(assembled => assembled.check :: assembled.cited.flatMap(_.modules))
                 .distinct
           ),
-          paths.zip(goal.leaves)
+          paths.zip(goal.leaves),
+          goal.leaves
         )
     }
 

@@ -285,6 +285,49 @@ class LeanManualTest extends AnyFunSuite {
         assert(!proved.text.contains("to be proved by hand"), proved.text)
     }
 
+    test("a statement of Scalus's Lean library has its programs in its text") {
+        val clamp = FunctionDef(Math.clamp)
+        val inRange = forAll[BigInt, BigInt, BigInt]((x, lo, hi) =>
+            (lo <= hi) ==>: callRef(clamp.ref, (x, lo, hi))(r => lo <= r && r <= hi)
+        )
+        val lowered = UplcBlaster.lower(inRange, FunctionTable(clamp)).fold(fail(_), identity)
+        val leaves = lowered.leaves.indices.toVector
+        // A project's module reads its programs from files beside it.
+        val own = UplcBlaster.statementModule(lowered, 120, None, 400000, statementModule, "p")
+        assert(own.programs.map(_._1) == leaves.map(index => s"p/Leaf$index.flat"))
+        assert(own.text.contains("#import_uplc"), own.text)
+        // A module of the library has them in its text, under the names `#import_uplc` declares: a
+        // project's workspace builds it, to cite its statement, where a path in the library would
+        // not be found.
+        val library = UplcBlaster.statementModule(
+          lowered,
+          120,
+          None,
+          400000,
+          "ScalusProofs.Generated.clamp_in_range",
+          "ScalusProofs/Generated/clamp_in_range"
+        )
+        assert(library.programs.isEmpty)
+        assert(!library.text.contains("#import_uplc"), library.text)
+        // Each is the CBOR that a file would have, read by the decoder `#import_uplc` reads a
+        // file with, so it is the same program.
+        leaves.foreach(index =>
+            assert(
+              library.text.contains(
+                s"def _root_.ScalusProofs_Generated_clamp_in_range_leaf$index : " +
+                    "PlutusCore.UPLC.PlutusScript.PlutusScript :=\n" +
+                    "  ⟨.PlutusV3, singleCborEncodedScriptFromHexM \"" +
+                    UplcBlaster.programHex(lowered.leaves(index)) + "\"⟩"
+              ),
+              library.text
+            )
+        )
+        // Both have every program, to be written beside them as text to be read.
+        assert(own.leaves == lowered.leaves && library.leaves == lowered.leaves)
+        // The header says the same programs.
+        assert(UplcBlaster.statementModuleOf(library.text) == Some(120 -> lowered.programHashes))
+    }
+
     test("a statement of runs of any number of steps is written of Lean's runs, with no budget") {
         val clamp = FunctionDef(Math.clamp)
         val inRange = forAll[BigInt, BigInt, BigInt]((x, lo, hi) =>

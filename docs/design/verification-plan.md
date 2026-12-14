@@ -251,14 +251,17 @@ three returns true, so none is vacuous.
       to build the library's statement modules, to cite them, and only the library's own
       directory does: `#import_uplc` reads a program from its path relative to the directory Lake
       runs in, and Lake runs `lean` in the directory it was started in, the workspace's, and not
-      in that of the package a module is of. The jar has the programs
-      (`Generated/<statement>/Leaf<n>.flat`) since 2026-12-14, but a module of
-      `ScalusProofs.Generated` that a workspace imports reads them from the workspace's
-      directory, where they are not. `LeanPrograms` writes a program as a Lean term, as the
-      mappings of `ScalusProofs.Mappings` have it; the module declares the names `#import_uplc`
-      declares, so a proof by hand that reads them does not change. Lake then sees a program
-      that changes, as a change of the module's text. Whether the modules of a project's
-      statements write their programs so too is measured first: a validator is large.
+      in that of the package a module is of. A module of `ScalusProofs.Generated` that a
+      workspace imports would read its programs from the workspace's directory, where they are
+      not. Done (2026-12-14, `UplcBlaster.inText`): a module of the library has each program in
+      its text, as the CBOR in hexadecimal that a file would have, read by PlutusCore's
+      `singleCborEncodedScriptFromHexM`, the decoder `#import_uplc` reads a file with, so it is
+      the same program, under the name `#import_uplc` gives it: the proofs by hand that read
+      them did not change. Lake sees a program that changes, as a change of the module's text.
+      The library has no `.flat` files, and the jar none; `Leaf<n>.uplc`, the programs as text
+      to be read, are written beside the module and not committed, as a project's are. A
+      project's own modules read their programs from files still: whether they have them in
+      their text too is measured first, as a validator is large.
    2. The library's statements in `scalus-verification`'s main code, each with a name that
       begins with `scalus.`, and their kept results in the jar, beside the Lean library. Scalus's
       own suite proves them and writes the file, and the Lean-Proofs workflow holds it to the

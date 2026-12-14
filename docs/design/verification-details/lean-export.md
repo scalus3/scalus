@@ -67,6 +67,13 @@ def statement : Prop :=
   `<Package>/Generated/.gitignore` leaves them out, and `leanExport` writes them again. The
   module's header has the SHA-256 of each program: Lake does not see what `#import_uplc` reads,
   and the header makes a changed program a changed module, which Lake builds again.
+  A module of Scalus's own Lean library (`ScalusProofs.Generated`) has its programs in its text
+  instead: `def <prefix>leaf<n> : PlutusScript := ⟨.PlutusV3, singleCborEncodedScriptFromHexM
+  "<the CBOR in hexadecimal>"⟩`, the decoder that `#import_uplc` reads a file with, under the
+  same name. A project's workspace builds such a module where it cites its statement, and Lean
+  runs there in the workspace's directory, where a path in the library is not found
+  ([the plan](../verification-plan.md), M2 item 4, step 1). Its `Leaf<n>.uplc` are written
+  beside it all the same.
 - **What the proof found is the module's axiom `proved : statement`**: the verdict of the check,
   of which Lean has no proof term. Of a proof with calls as unknowns, `proved` is a theorem from the
   axiom of its check (below). A statement is written where it is proved, and the axiom says so, with the tactic, the budget and the kind of the
