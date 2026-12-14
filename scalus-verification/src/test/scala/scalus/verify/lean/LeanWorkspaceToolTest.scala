@@ -8,6 +8,7 @@ import scalus.verify.uplcblaster.{Budget, LeanProofs, LeanProofsSuite, UplcBlast
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
+import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 
 /** The workspace a project's proofs get from [[LeanWorkspaceTool]]. All but the last test write
@@ -52,6 +53,29 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             .toList
 
     private val sources = LeanProofs.librarySources
+
+    /** Runs `command` in `directory`, and returns what it wrote. It fails where the command exits
+      * with another code than 0, or has not finished in 20 minutes: then it is stopped, and the
+      * failure says what it wrote until then.
+      */
+    private def runIn(directory: Path, command: String*): String = {
+        val log = Files.createTempFile("scalus-lean-workspace-run", ".log")
+        try
+            val process = new ProcessBuilder(command*)
+                .directory(directory.toFile)
+                .redirectErrorStream(true)
+                .redirectOutput(log.toFile)
+                .start()
+            val finished = process.waitFor(20, TimeUnit.MINUTES)
+            if !finished then
+                process.descendants().forEach(child => { child.destroyForcibly(); () })
+                process.destroyForcibly().waitFor()
+            val output = text(log)
+            assert(finished, s"${command.mkString(" ")} did not finish in 20 minutes:\n$output")
+            assert(process.exitValue == 0, s"${command.mkString(" ")}:\n$output")
+            output
+        finally Files.deleteIfExists(log)
+    }
 
     test("a workspace is created, with Scalus's Lean library in `.scalus` of the project") {
         inDirectory { root =>
@@ -282,11 +306,16 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             val run = library(root).resolve("ScalusProofs/Run.lean")
             val gone = library(root).resolve("ScalusProofs/Gone.lean")
             val goneProgram = library(root).resolve("ScalusProofs/Generated/gone/Leaf0.flat")
+            val goneDeeper = library(root).resolve("ScalusProofs/Old/gone/Leaf0.flat")
+            val empty = library(root).resolve("ScalusProofs/Generated/empty")
             val built = library(root).resolve(".lake/build/kept")
             Files.writeString(run, "-- of another version\n")
             Files.writeString(gone, "-- a module the library no longer has\n")
             Files.createDirectories(goneProgram.getParent)
             Files.writeString(goneProgram, "a program the library no longer has\n")
+            Files.createDirectories(goneDeeper.getParent)
+            Files.writeString(goneDeeper, "a program the library no longer has\n")
+            Files.createDirectories(empty)
             Files.createDirectories(built.getParent)
             Files.writeString(built, "what Lake built")
 
@@ -298,6 +327,10 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             // The directory of the program goes with it, and its parent stays: it has modules.
             assert(!Files.exists(goneProgram.getParent))
             assert(Files.isDirectory(goneProgram.getParent.getParent))
+            // Each directory it leaves empty goes, the parent after the child.
+            assert(!Files.exists(goneDeeper.getParent.getParent))
+            // An empty directory that no removed file was in stays.
+            assert(Files.isDirectory(empty))
             assert(Files.exists(built))
         }
     }
@@ -406,15 +439,8 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
               library(root).resolve(".lake"),
               leanWorkspace.resolve(".lake").toRealPath()
             )
-            def lakeBuild(targets: String*): String = {
-                val build = new ProcessBuilder(("lake" :: "build" :: targets.toList)*)
-                    .directory(workspace.toFile)
-                    .redirectErrorStream(true)
-                    .start()
-                val output = new String(build.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
-                assert(build.waitFor() == 0, output)
-                output
-            }
+            def lakeBuild(targets: String*): String =
+                runIn(workspace, ("lake" :: "build" :: targets.toList)*)
             // As it was created, without a module of the project's own.
             lakeBuild()
             // With a proof written by hand, which nothing imports: the library of proofs builds it,
@@ -433,20 +459,9 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             // workspace's directory, as a proof of the project's that cites one builds them: they
             // have their programs in their text, and read none from a path.
             assert(libraryStatementModules.nonEmpty)
-            libraryStatementModules.foreach { module =>
-                val lean =
-                    new ProcessBuilder(
-                      "lake",
-                      "env",
-                      "lean",
-                      library(root).resolve(module).toString
-                    )
-                        .directory(workspace.toFile)
-                        .redirectErrorStream(true)
-                        .start()
-                val output = new String(lean.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
-                assert(lean.waitFor() == 0, s"$module: $output")
-            }
+            libraryStatementModules.foreach(module =>
+                runIn(workspace, "lake", "env", "lean", library(root).resolve(module).toString)
+            )
 
             val servers = LeanServers.in(workspace)
             try
