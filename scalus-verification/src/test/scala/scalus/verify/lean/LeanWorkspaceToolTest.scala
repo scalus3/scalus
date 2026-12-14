@@ -32,6 +32,16 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
 
     private def text(file: Path): String = Files.readString(file, StandardCharsets.UTF_8)
 
+    /** The file `name` of Scalus's Lean library as the jar has it. */
+    private def libraryBytes(name: String): Array[Byte] = {
+        val stream = getClass.getResourceAsStream(s"/scalus/verify/lean/library/$name")
+        assert(stream != null, s"the jar has no $name of the library")
+        scala.util.Using.resource(stream)(_.readAllBytes())
+    }
+
+    private def libraryResource(name: String): String =
+        new String(libraryBytes(name), StandardCharsets.UTF_8)
+
     private val sources = LeanProofs.librarySources
 
     test("a workspace is created, with Scalus's Lean library in `.scalus` of the project") {
@@ -77,16 +87,16 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             files.foreach(file =>
                 assert(text(unpacked.resolve(file)) == text(sources.resolve(file)))
             )
-            // So are the programs that the modules of the library's statements read with
-            // `#import_uplc`, without which those modules do not build.
-            val programs = scala.util.Using.resource(
-              Files.walk(sources.resolve("ScalusProofs").resolve("Generated"))
-            )(_.iterator().asScala.filter(_.toString.endsWith(".flat")).toList)
+            // The jar has the programs that the modules of the library's statements read with
+            // `#import_uplc`, without which those modules do not build, and they are unpacked as
+            // the jar has them. They are compared with the jar's, and not with the sources': a
+            // suite that exports its statements rewrites those as it runs.
+            val programs = libraryResource("index").linesIterator.filter(_.endsWith(".flat")).toList
             assert(programs.nonEmpty)
             programs.foreach { program =>
-                val copy = unpacked.resolve(sources.relativize(program))
+                val copy = unpacked.resolve(program)
                 assert(Files.isRegularFile(copy), copy)
-                assert(Files.readAllBytes(copy).sameElements(Files.readAllBytes(program)), copy)
+                assert(Files.readAllBytes(copy).sameElements(libraryBytes(program)), copy)
             }
             assert(LeanWorkspace.toolchain(workspace) == LeanWorkspace.toolchain(sources))
             assert(

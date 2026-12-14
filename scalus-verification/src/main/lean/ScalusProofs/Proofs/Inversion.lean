@@ -15,10 +15,15 @@ ran, where neither branch computes a function, which the value's fields would be
 
 This module is under `ScalusProofs/Proofs`, as `BigOfRun` is, and not in `ScalusProofs.BigStep`:
 the hash of the library (`LeanWorkspace.environment`) leaves it out, so no check's kept result
-changes with it. A proof by hand that imports it hashes it with its own sources (`LeanManual`), so
-the kept results of such proofs, as `FindUnique`'s, change with it. Its declarations are in a
-namespace of their own, `ScalusProofs.Proofs.Inversion`, so that a name `ScalusProofs.BigStep`
-takes later does not clash with one of them.
+changes with it. A proof by hand of the library's own that imports it, as `FindUnique`, hashes it
+with its own sources (`LeanManual.proofSources`), so its kept result changes with it. A proof of
+another workspace that imports it does not: `LeanManual` hashes the modules under that workspace's
+own `Proofs`, and not the library's (verification plan, M2 item 4).
+
+Its declarations are in a namespace of their own, `ScalusProofs.Proofs.Inversion`, so that a name
+that `ScalusProofs.BigStep` declares later does not clash with one of them where it is declared.
+Where both namespaces are open, as in `FindUnique`, such a name is ambiguous, and is written with
+its namespace there.
 -/
 
 namespace ScalusProofs.Proofs.Inversion
@@ -101,15 +106,20 @@ def findInvertible (goal : MVarId) : MetaM (Option FVarId) := goal.withContext d
     where it comes to one: the branch a `case` of a program's list takes, `Ms[i]?`, which `simp`
     does not unfold, and a builtin's result on values known, `unIData [I n]`. What the
     constructor holds is not computed further: a branch is a part of the program's term as it is,
-    and a builtin's value is computed where a rule or a `case` needs it, and no further. -/
+    and a builtin's value is computed where a rule or a `case` needs it, and no further. A number
+    or a Boolean of no variable, as the number of a `case`'s branches, `Ms.length = 2`, is computed
+    in full, to a literal `simp` decides: its list may be behind a definition `simp` does not
+    unfold. -/
 def reduceSide (g : MVarId) (h : FVarId) : MetaM MVarId := g.withContext do
   let ty ← instantiateMVars (← h.getType)
   match ty.eq? with
-  | some (_, lhs, rhs) =>
+  | some (α, lhs, rhs) =>
     if lhs.hasMVar then return g
     let lhs' ← whnfD lhs
     if lhs'.isAppOf ``Option.some || lhs'.isAppOf ``Option.none then
       g.replaceLocalDeclDefEq h (← mkEq lhs' rhs)
+    else if !lhs.hasFVar && (α.isConstOf ``Nat || α.isConstOf ``Bool) then
+      g.replaceLocalDeclDefEq h (← mkEq (← reduce lhs) rhs)
     else return g
   | none => return g
 
@@ -165,12 +175,15 @@ elab_rules : tactic
     let extra : Array Term := (ts.map (·.getElems)).getD #[]
     let lemmas ← extra.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
     -- A condition of values not known yet, as a builtin's result on a value a closure computed,
-    -- does not simplify, and its goal stays as it is: `simp` does not fail for it.
+    -- does not simplify, and its goal stays as it is: `simp` does not fail for it. A condition of
+    -- literals that differ, as `3 = 2` of a `case` of three branches where a rule takes two, is
+    -- false, and its goal is closed (`Nat.reduceEqDiff`, `Bool.false_eq_true`).
     let simpStx ← `(tactic| simp -failIfUnchanged only [List.get?Internal, List.length_cons,
         List.length_nil, Option.some.injEq, PlutusCore.UPLC.CekValue.CekValue.VCon.injEq,
         PlutusCore.UPLC.Term.Const.Bool.injEq, PlutusCore.UPLC.Term.Const.Integer.injEq,
-        PlutusCore.UPLC.Term.Const.Data.injEq, Nat.reduceAdd, beq_self_eq_true, Bool.or_true,
-        Bool.true_or, List.getElem?_cons_zero, List.getElem?_cons_succ,
+        PlutusCore.UPLC.Term.Const.Data.injEq, Nat.reduceAdd, Nat.reduceEqDiff,
+        Bool.false_eq_true, beq_self_eq_true, Bool.or_true, Bool.true_or,
+        List.getElem?_cons_zero, List.getElem?_cons_succ,
         PlutusCore.UPLC.CekMachine.caseBranch,
         PlutusCore.UPLC.BuiltinFunctions.Evaluate.evaluateBuiltinFunction, $lemmas,*])
     -- The side conditions of a rule are simplified, and not its derivations: a derivation holds

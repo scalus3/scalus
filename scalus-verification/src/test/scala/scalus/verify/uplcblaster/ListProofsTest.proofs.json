@@ -52,7 +52,7 @@
     "list.find_unique_or_fail.stated_contract_holds": {
       "tactic": "lean-manual",
       "result": "proved",
-      "statement": "bbd78fe83ae763e5",
+      "statement": "086bfd14d86b2c70",
       "programs": [
         "16940cb266ee251d",
         "4c9f0982bfa0051b",
