@@ -1259,10 +1259,9 @@ lazy val scalusVerification = project
           )
       },
       // Scalus's Lean library goes into the jar, for the workspaces a project's proofs get
-      // (scalus.verify.lean.LeanWorkspaceTool): its sources, with the programs that the modules
-      // of its statements read with `#import_uplc` (`Generated/<statement>/Leaf<n>.flat`), and
-      // not what Lake builds beside them in `.lake`. `index` names them, as a jar's resources
-      // cannot be listed.
+      // (scalus.verify.lean.LeanWorkspaceTool): its sources, and not what Lake builds beside
+      // them in `.lake`. The modules of its statements have their programs in their text. `index`
+      // names them, as a jar's resources cannot be listed.
       Compile / resourceGenerators += Def.task {
           val source = baseDirectory.value / "src" / "main" / "lean"
           val target =
@@ -1271,8 +1270,7 @@ lazy val scalusVerification = project
               Seq("lakefile.lean", "lean-toolchain", "lake-manifest.json", "ScalusProofs.lean")
                   .map(source / _)
           val modules = ((source / "ScalusProofs") ** "*.lean").get()
-          val programs = ((source / "ScalusProofs" / "Generated") ** "*.flat").get()
-          val copied = (top ++ modules ++ programs).sortBy(_.getPath).map { file =>
+          val copied = (top ++ modules).sortBy(_.getPath).map { file =>
               val relative = IO.relativize(source, file).get.replace('\\', '/')
               IO.copyFile(file, target / relative)
               relative
