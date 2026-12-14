@@ -151,6 +151,25 @@ libraryDependencies ++= Seq(
 
 Use `scalus` for on-chain validators and UPLC compilation, `scalus-cardano-ledger` for transaction building and ledger/emulator APIs, and `scalus-testkit` for validator and transaction tests.
 
+#### Snapshot builds
+
+Each push to `master` publishes a snapshot of all modules to the Sonatype Central snapshot
+repository. To find the latest snapshot version:
+
+```sh
+curl -s https://central.sonatype.com/repository/maven-snapshots/org/scalus/scalus_3/maven-metadata.xml | grep -o '<latest>[^<]*'
+```
+
+The version looks like `1.5.0+339-86b3bfa6-SNAPSHOT`: 339 commits after `v1.5.0`, at commit
+`86b3bfa6`. Add the resolver to `build.sbt`, and to `project/plugins.sbt` if you use the sbt
+plugin, then use that version as `scalusVersion`:
+
+```scala
+resolvers += Resolver.sonatypeCentralSnapshots
+```
+
+Sonatype deletes a snapshot after 90 days. Use a release for anything you keep.
+
 ### JavaScript / TypeScript
 
 ```sh

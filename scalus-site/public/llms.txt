@@ -10,6 +10,7 @@ Fetch these before writing Scalus code; do not rely on trained knowledge - Scalu
 - /llms-examples.txt - complete working validators with tests. Imitate these.
 - /llms-full.txt - all documentation pages as one markdown file.
 - Every docs page is also available as markdown: append `.md` to its URL.
+- Latest snapshot version (one per push to master, kept 90 days): read the `<latest>` tag of https://central.sonatype.com/repository/maven-snapshots/org/scalus/scalus_3/maven-metadata.xml. In sbt add `resolvers += Resolver.sonatypeCentralSnapshots`. /llms-api.txt describes the latest release, not the snapshot.
 
 Claude Code users: `/plugin marketplace add scalus3/scalus` then `/plugin install scalus@scalus` installs Scalus task skills (write, test, optimize, security-review validators).
 
