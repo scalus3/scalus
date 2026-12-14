@@ -81,6 +81,13 @@
 
 ### Added
 
+- `OgmiosProvider`: a `BlockchainProvider` over Ogmios alone. It serves protocol parameters, the tip,
+  submission and UTxO queries by address and by input.
+- `KupoClient`: a client of the Kupo HTTP API with `matches`, `datum`, `script` and `health`.
+- `KupmiosProvider`: a `BlockchainProvider` over Ogmios and Kupo, for a self-hosted node. The node
+  is the source of every UTxO that a query returns, and Kupo is the lookup index.
+- `ProtocolParams.fromOgmiosJson`: reads the protocol parameters from the JSON of Ogmios.
+- `Timelock.fromOgmiosJson`: reads a native script from the JSON of Ogmios.
 - The batch 7 builtins of CIP-168 from protocol version 12, as plutus 1.73: `multiIndexArray`,
   `policies`, `assetCount`, `keepPolicies` and `dropPolicies`, in the CEK machine, `Builtins` and the JIT.
 - Plutus V4 scripts in transactions, from protocol version 12:

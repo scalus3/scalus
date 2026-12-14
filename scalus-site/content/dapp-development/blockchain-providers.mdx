@@ -1,7 +1,7 @@
 ---
 title: Blockchain Providers
 sidebarTitle: Blockchain Providers
-description: Interact with the Cardano blockchain using the Provider interface. Connect to Demeter or another Blockfrost-compatible API, or implement custom providers.
+description: Interact with the Cardano blockchain using the Provider interface. Connect to Demeter or another Blockfrost-compatible API, to your own node through Ogmios and Kupo, or implement custom providers.
 ---
 
 # Blockchain Providers
@@ -88,6 +88,83 @@ import scalus.cardano.ledger.SlotConfig
 val provider = BlockfrostProvider
     .create("your-api-key", "https://your-host.example", Network.Testnet, SlotConfig.preprod)
     .await(30.seconds)
+```
+
+### Self-hosted node: Ogmios and Kupo
+
+`KupmiosProvider` reads the chain from your own cardano-node. It needs no third-party service. It uses two services that sit next to the node:
+
+- [Ogmios](https://ogmios.dev) gives the protocol parameters, the tip and the submission of a transaction. It also gives UTxOs by address and by output reference.
+- [Kupo](https://cardanosolutions.github.io/kupo/) is an index of the chain. It finds outputs by address, asset or transaction, and it finds datums and scripts.
+
+The node is the source of every UTxO that a query returns. Kupo only tells the provider which output references to look up. An output that Kupo lists and the node does not hold is dropped. An output that the node holds is dropped too, when its address, value or reference at the node does not match the query. A datum from Kupo is checked against its hash.
+
+**Creating a KupmiosProvider:**
+
+```scala
+import scalus.cardano.node.{KupmiosProvider, KupoClient, OgmiosProvider}
+import scalus.utils.await
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.duration.*
+
+val ogmios = OgmiosProvider.create("http://localhost:1337").await(30.seconds)
+val kupo = KupoClient("http://localhost:1442")
+val provider = KupmiosProvider(ogmios, kupo)
+
+val utxos = provider.findUtxos(myAddress).await(30.seconds)
+```
+
+`OgmiosProvider.create` reads the protocol parameters, the genesis and the era summaries once. Scala code passes the `ExecutionContext` as a `given`. Java and Kotlin code pass it as the last parameter: `OgmiosProvider.create(url, ec)` and `KupoClient.apply(url, ec)`.
+
+The tested versions are Ogmios v6.14 and Kupo v2.12.
+
+**Starting the services:**
+
+```bash
+# Ogmios, next to a cardano-node
+ogmios --node-socket /path/to/node.socket --node-config /path/to/config.json --host 127.0.0.1 --port 1337
+
+# Kupo, with Ogmios as its source of blocks
+kupo --ogmios-host localhost --ogmios-port 1337 --host 127.0.0.1 --port 1442 \
+     --since origin --match '*' --workdir /path/to/kupo-db
+```
+
+Ogmios and Kupo must follow the same network. Neither service has authentication, so keep the path to them private: `localhost` or a private network.
+
+The command above indexes the whole chain. That fits a devnet. On mainnet it needs a long sync and a large database. There, give `--match` only the patterns that the application queries, and give `--since` a point shortly before the first transaction of the application.
+
+**Operator notes:**
+
+- Kupo answers only for the patterns it indexes. A query for an address that `--match` does not cover gives an empty result, not an error. Use `--match '*'` or list every address, asset and transaction pattern that the application queries.
+- Do not start Kupo with `--prune-utxo` if the application calls `checkTransaction`. The status of a transaction comes from the outputs that the transaction created, and pruning removes the spent ones.
+- `checkTransaction` gives `Confirmed` or `NotFound`. It never gives `Pending`, because Kupo does not see the mempool.
+- A new UTxO shows up in a query when Kupo has indexed its block. To read an output at once, query it by input with `FromInputs`: that query goes to the node only. So does `FromInputs && other`: the node checks the other source.
+- The provider does not check how far Kupo is behind the node. `KupoClient.health` shows the most recent checkpoint of Kupo and the tip of the node.
+- Kupo does not index the genesis outputs of a network. On a devnet, a wallet that has funds from the genesis is not found by an address query until it receives a transaction output. Reading it by transaction input works.
+- In `pollForConfirmation`, a failed status request counts as one attempt.
+
+### OgmiosProvider
+
+`OgmiosProvider` works without Kupo. It serves:
+
+- `fetchLatestParams`, `currentSlot`, `cardanoInfo` and `submit`
+- UTxO queries by address (`FromAddress`) and by output reference (`FromInputs`)
+
+It has no index. A query by asset, by transaction or by payment credential gives `UtxoQueryError.NotSupported`. The methods `getDatum`, `checkTransaction` and `pollForConfirmation` fail with `UnsupportedOperationException`, because Ogmios cannot look up a datum or the status of a transaction. `submitAndPoll` fails the same way, before it sends the transaction. To submit with `OgmiosProvider` alone, use `submit`. Use `KupmiosProvider` when you need the other methods.
+
+```scala
+val ogmios = OgmiosProvider.create("http://localhost:1337").await(30.seconds)
+val result = ogmios.submit(tx).await(30.seconds)
+```
+
+### KupoClient
+
+`KupoClient` is a small client of the Kupo HTTP API. It is not a `BlockchainProvider`. It has four methods: `matches(pattern, unspentOnly)`, `datum(hash)`, `script(hash)` and `health`.
+
+```scala
+val kupo = KupoClient("http://localhost:1442")
+val found = kupo.matches(myAddress.encode.get, unspentOnly = true).await(30.seconds)
+found.matches.foreach(m => println(s"${m.input}: ${m.value.coin}"))
 ```
 
 Interacting with remote APIs incurs network delays, making them less suitable for rapid development cycles or unit tests. For fast local testing, use the Emulator or Yaci DevKit.
