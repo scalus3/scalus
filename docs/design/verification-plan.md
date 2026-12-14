@@ -278,7 +278,13 @@ three returns true, so none is vacuous.
       A setting, off by default, checks every statement of the library again with Lean, cited or
       not, and takes none of the jar's results: for a Scalus that someone else built or changed. A
       fingerprint tells a result from another statement's, and not a kept file that was written
-      to agree with changed code; only Lean's check tells that.
+      to agree with changed code; only Lean's check tells that. The setting is read as Lean's
+      requirement is: the environment variable `SCALUS_LEAN_RECHECK_LIBRARY`, as
+      `SCALUS_REQUIRE_LEAN`, or a resource the build puts on the class path of the tests, as the
+      plugin's `verify` puts `scalus/verify/lean/require`. It requires Lean. The plugin's task
+      `leanCheckLibrary` sets it and checks the library's statements alone, in the project's
+      workspace, without the project's suites: what a project runs once, for a Scalus it did not
+      take from a release.
    4. A kept result changes with the library's proofs it rests on. `LeanManual.proofSources`
       hashes the modules under the workspace's own `<Package>/Proofs` that a proof imports, and
       `LeanWorkspace.environment` leaves out the library's `ScalusProofs/Proofs`. So a proof of
@@ -560,7 +566,8 @@ Checked on GitHub, 2026-11-26.
    project's verifier reads a library statement's result only where a proof cites it, and takes
    the jar's, with Lean or without; it checks one with Lean only where the jar has no result of
    that statement. A setting, off by default, checks them all again with Lean, for a Scalus that
-   someone else built or changed (M2, item 4, step 3). Rejected: each project proving the
+   someone else built or changed: `SCALUS_LEAN_RECHECK_LIBRARY`, or the plugin's
+   `leanCheckLibrary` (M2, item 4, step 3). Rejected: each project proving the
    library's statements and keeping their results itself (every project would need Lean once, and
    check them again at every version of Scalus), and a table of trusted theorems that are no
    statements (a result would not say what it rests on).
