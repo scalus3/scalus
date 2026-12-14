@@ -775,11 +775,9 @@ class BlockfrostProvider(
                 val leftFuture = evalSource(left)
                 val rightFuture = evalSource(right)
                 leftFuture.zip(rightFuture).map { case (leftResult, rightResult) =>
-                    (leftResult, rightResult) match
-                        case (Right(l), Right(r)) =>
-                            Right(l.filter { case (input, _) => r.contains(input) })
-                        case (Left(e), _) => Left(e)
-                        case (_, Left(e)) => Left(e)
+                    UtxoQuery.combine(leftResult, rightResult)((l, r) =>
+                        l.filter { case (input, _) => r.contains(input) }
+                    )
                 }
 
         // Extract HasAsset filter from a filter tree (returns first found and remaining filter)
@@ -1254,10 +1252,7 @@ object BlockfrostProvider {
     private[node] def combineOr(
         left: Either[UtxoQueryError, Utxos],
         right: Either[UtxoQueryError, Utxos]
-    ): Either[UtxoQueryError, Utxos] = (left, right) match
-        case (Right(l), Right(r)) => Right(l ++ r)
-        case (Left(e), _)         => Left(e)
-        case (_, Left(e))         => Left(e)
+    ): Either[UtxoQueryError, Utxos] = UtxoQuery.combine(left, right)(_ ++ _)
 
     /** Extract the optional `reference_script_hash` field from a UTxO/output JSON object. */
     private[node] def referenceScriptHash(json: ujson.Value): Option[ScriptHash] =

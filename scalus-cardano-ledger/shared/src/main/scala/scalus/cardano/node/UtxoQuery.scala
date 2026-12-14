@@ -48,6 +48,27 @@ object UtxoSource {
 
     /** Combine two sources - returns intersection of UTxOs from both */
     case class And(left: UtxoSource, right: UtxoSource) extends UtxoSource
+
+    /** Whether the UTxO `input -> output` answers `source`, judged on the UTxO alone: its address,
+      * its value and its reference. The Emulator and `KupmiosProvider` share it.
+      */
+    private[node] def matches(
+        source: UtxoSource,
+        input: TransactionInput,
+        output: TransactionOutput
+    ): Boolean = source match
+        case FromAddress(address) => output.address == address
+        case FromAsset(policyId, assetName) =>
+            output.value.assets.assets.get(policyId).exists(_.contains(assetName))
+        case FromInputs(inputs)           => inputs.contains(input)
+        case FromTransaction(transaction) => input.transactionId == transaction
+        case FromPaymentCredential(credential) =>
+            output.address.keyHashOption
+                .map(hash => Credential.KeyHash(hash.asInstanceOf[AddrKeyHash]))
+                .contains(credential) ||
+            output.address.scriptHashOption.map(Credential.ScriptHash(_)).contains(credential)
+        case Or(left, right)  => matches(left, input, output) || matches(right, input, output)
+        case And(left, right) => matches(left, input, output) && matches(right, input, output)
 }
 
 /** Filter specifies optional refinements to apply after fetching from source.
@@ -295,6 +316,20 @@ object UtxoQuery {
         val withLimit = limit.fold(q)(q.limit)
         minTotal.fold(withLimit)(withLimit.minTotal)
     }
+
+    /** Combine the results of the two sides of a source `Or` or `And`, with `f`.
+      *
+      * A side that failed makes the whole result fail, the left error before the right one. A
+      * failure means "this side could not be evaluated", not "this side is empty".
+      */
+    private[node] def combine[A](
+        left: Either[UtxoQueryError, A],
+        right: Either[UtxoQueryError, A]
+    )(f: (A, A) => A): Either[UtxoQueryError, A] =
+        for
+            l <- left
+            r <- right
+        yield f(l, r)
 }
 
 /** Errors that can occur when executing a UTxO query */

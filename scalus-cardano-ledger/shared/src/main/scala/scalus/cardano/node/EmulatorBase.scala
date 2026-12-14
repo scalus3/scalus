@@ -876,34 +876,12 @@ object EmulatorBase {
       */
     def evalQuery(utxos: Utxos, query: UtxoQuery): Utxos = {
         // Evaluate source to get candidate UTxOs
+        // `Or` and `And` keep the order of their left side, which `limit` and `offset` depend on
         def evalSource(source: UtxoSource): Utxos = source match
-            case UtxoSource.FromAddress(addr) =>
-                utxos.filter { case (_, output) => output.address == addr }
-            case UtxoSource.FromAsset(policyId, assetName) =>
-                utxos.filter { case (_, output) =>
-                    output.value.assets.assets
-                        .get(policyId)
-                        .exists(_.contains(assetName))
-                }
-            case UtxoSource.FromInputs(inputs) =>
-                utxos.filter { case (input, _) => inputs.contains(input) }
-            case UtxoSource.FromTransaction(txId) =>
-                utxos.filter { case (input, _) => input.transactionId == txId }
-            case UtxoSource.FromPaymentCredential(credential) =>
-                utxos.filter { case (_, output) =>
-                    output.address.keyHashOption
-                        .map(hash => Credential.KeyHash(hash.asInstanceOf[AddrKeyHash]))
-                        .contains(credential) ||
-                    output.address.scriptHashOption
-                        .map(Credential.ScriptHash(_))
-                        .contains(credential)
-                }
-            case UtxoSource.Or(left, right) =>
-                evalSource(left) ++ evalSource(right)
+            case UtxoSource.Or(left, right) => evalSource(left) ++ evalSource(right)
             case UtxoSource.And(left, right) =>
-                val leftResult = evalSource(left)
-                val rightResult = evalSource(right)
-                leftResult.filter { case (input, _) => rightResult.contains(input) }
+                evalSource(left).filter((input, output) => UtxoSource.matches(right, input, output))
+            case leaf => utxos.filter((input, output) => UtxoSource.matches(leaf, input, output))
 
         // Evaluate a simple query
         def evalSimple(q: UtxoQuery.Simple): Utxos = {
