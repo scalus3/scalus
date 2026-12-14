@@ -242,13 +242,22 @@ three returns true, so none is vacuous.
    another program that assumes the contract cites no theorem of it, and is no theorem. The
    proofs move into Scalus's Lean library, beside `ledger.spending.own_input_is_found`, and every
    verifier has the library's proved contracts as theorems. So does `findUniqueOrFail`'s (3).
-   For that, a workspace has to build the library's statement modules, and today only the
-   library's own directory does: `#import_uplc` reads a program from its path relative to the
-   directory Lake runs in, and Lake runs `lean` in the directory it was started in, the
-   workspace's, and not in that of the package a module is of. The jar has the programs (`Generated/<statement>/Leaf<n>.flat`) since
-   2026-12-14, but a module of `ScalusProofs.Generated` that a workspace imports reads them from
-   the workspace's directory, where they are not. Such a module has to carry its programs in its
-   own text, or read them from a path that does not depend on where Lake runs.
+   For that, two things are missing today:
+   - A workspace has to build the library's statement modules, and only the library's own
+     directory does: `#import_uplc` reads a program from its path relative to the directory Lake
+     runs in, and Lake runs `lean` in the directory it was started in, the workspace's, and not in
+     that of the package a module is of. The jar has the programs
+     (`Generated/<statement>/Leaf<n>.flat`) since 2026-12-14, but a module of
+     `ScalusProofs.Generated` that a workspace imports reads them from the workspace's directory,
+     where they are not. Such a module has to carry its programs in its own text, or read them
+     from a path that does not depend on where Lake runs.
+   - A kept result has to change with the library's proofs it rests on. `LeanManual.proofSources`
+     hashes the modules under the workspace's own `<Package>/Proofs` that a proof imports, and
+     `LeanWorkspace.environment` leaves out the library's `ScalusProofs/Proofs`. So a proof of a
+     workspace that imports `ScalusProofs.Proofs.BigOfRun` or `ScalusProofs.Proofs.Inversion`,
+     which build there today, keeps its result where a new version of Scalus changed them. The
+     sources of a proof have to take in the library's proof modules it imports, as the
+     library's own proofs do.
 
 Decided: an inline function's contract is found by the code around its loop, or around its
 call of a function of the library that loops (§7, decisions 3 and 8). `findInputOrFail` and
