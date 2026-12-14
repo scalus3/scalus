@@ -83,12 +83,24 @@ class EmulatorMempoolTest extends AnyFunSuite with ScalaCheckPropertyChecks {
       1 -> Gen.const(Op.ProduceBlock)
     )
 
+    /** Whether Alice's outputs among `utxos` pay `lovelace`, with room for the fee and the change.
+      * `TxBuilder.complete` throws for a payment she cannot fund, which is then never submitted:
+      * the ops can remove all her outputs, or leave only the small ones `AddUtxo` adds.
+      */
+    private def fundable(utxos: Utxos, lovelace: Long): Boolean =
+        utxos.values.filter(_.address == alice).map(_.value.coin.value).sum >=
+            lovelace + 5_000_000L
+
     private def run(ops: Seq[Op]): Emulator = {
         val e = emulator(ChainConfig.manual)
         ops.foreach {
-            case Op.Submit(lovelace)        => e.submitSync(payment(e.utxos, lovelace))
-            case Op.SubmitChained(lovelace) => e.submitSync(payment(mempoolUtxos(e), lovelace))
-            case Op.Tick(n)                 => e.tick(n)
+            case Op.Submit(lovelace) if fundable(e.utxos, lovelace) =>
+                e.submitSync(payment(e.utxos, lovelace))
+            case Op.SubmitChained(lovelace) if fundable(mempoolUtxos(e), lovelace) =>
+                e.submitSync(payment(mempoolUtxos(e), lovelace))
+            // Alice cannot fund it: no payment is built, and nothing is submitted.
+            case Op.Submit(_) | Op.SubmitChained(_) => ()
+            case Op.Tick(n)                         => e.tick(n)
             case Op.AddUtxo(i)    => e.addUtxo(Input(genesisHash, i), Output(alice, Value.ada(7)))
             case Op.RemoveUtxo(i) => e.removeUtxo(Input(genesisHash, i))
             case Op.AddDatum(n)   => e.addDatum(Data.I(n))
