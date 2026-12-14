@@ -365,5 +365,29 @@ class TimelockTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitr
         val decoded = decode[Timelock](encoded)
         assert(decoded == deepTimelock)
 
+    test("fromOgmiosJson reads every clause of the Ogmios format"):
+        val key = keyHash("deadbeef")
+        val json =
+            s"""{"clause": "all", "from": [
+               |  {"clause": "signature", "from": "${key.toHex}"},
+               |  {"clause": "any", "from": [{"clause": "before", "slot": 100},
+               |                            {"clause": "after", "slot": 50}]},
+               |  {"clause": "some", "atLeast": 1, "from": [{"clause": "signature", "from": "${key.toHex}"}]}
+               |]}""".stripMargin
+        val expected = Timelock.AllOf(
+          IndexedSeq(
+            Timelock.Signature(key),
+            Timelock.AnyOf(IndexedSeq(Timelock.TimeExpire(100), Timelock.TimeStart(50))),
+            Timelock.MOf(1, IndexedSeq(Timelock.Signature(key)))
+          )
+        )
+        assert(Timelock.fromOgmiosJson(json) == expected)
+
+    test("fromOgmiosJson rejects an unknown clause"):
+        val e = intercept[IllegalArgumentException](
+          Timelock.fromOgmiosJson("""{"clause": "never"}""")
+        )
+        assert(e.getMessage.contains("never"))
+
     private def encode(value: Timelock): Array[Byte] = value.toCbor
     private def decode[A: Decoder](bytes: Array[Byte]): Timelock = Timelock.fromCbor(bytes)

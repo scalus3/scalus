@@ -2,6 +2,7 @@ package scalus.cardano.ledger
 
 import io.bullet.borer.*
 import org.typelevel.paiges.Doc
+import scalus.json.Json
 import scalus.serialization.cbor.NestedCbor
 import scalus.uplc.builtin.{platform, ByteString}
 import scalus.utils.Pretty.{ctr, inParens, lit}
@@ -368,6 +369,34 @@ object Timelock:
       */
     def fromBlockfrostJson(json: String): Timelock =
         upickle.default.read[Timelock](json)
+
+    /** Parses a Timelock script from the JSON of Ogmios.
+      *
+      * Ogmios uses the following JSON format for native scripts:
+      *   - signature: `{"clause": "signature", "from": "<key hash>"}`
+      *   - all: `{"clause": "all", "from": [...]}`
+      *   - any: `{"clause": "any", "from": [...]}`
+      *   - some: `{"clause": "some", "atLeast": n, "from": [...]}`
+      *   - after: `{"clause": "after", "slot": n}`
+      *   - before: `{"clause": "before", "slot": n}`
+      *
+      * @throws IllegalArgumentException
+      *   if a clause is unknown
+      */
+    def fromOgmiosJson(json: String): Timelock = readOgmios(Json.read(json))
+
+    /** [[fromOgmiosJson]] for a JSON tree that the caller already parsed. */
+    private[cardano] def readOgmios(clause: Json): Timelock = {
+        def scripts = clause("from").arr.map(readOgmios).toIndexedSeq
+        clause("clause").str match
+            case "signature" => Signature(Hash(ByteString.fromHex(clause("from").str)))
+            case "all"       => AllOf(scripts)
+            case "any"       => AnyOf(scripts)
+            case "some"      => MOf(clause("atLeast").num.toIntExact, scripts)
+            case "before"    => TimeExpire(clause("slot").num.toLongExact)
+            case "after"     => TimeStart(clause("slot").num.toLongExact)
+            case other => throw IllegalArgumentException(s"unknown native script clause: $other")
+    }
 
     import Doc.*
 

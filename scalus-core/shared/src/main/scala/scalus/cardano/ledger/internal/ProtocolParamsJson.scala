@@ -559,6 +559,161 @@ private[ledger] object ProtocolParamsJson {
         )
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Ogmios: the `result` of `queryLedgerState/protocolParameters`
+
+    /** The id of the Plutus language Ogmios names `name` ("plutus:v1", ...), at `path`. */
+    private def ogmiosLanguageId(path: String, name: String): Int = name match
+        case "plutus:v1" => Language.PlutusV1.languageId
+        case "plutus:v2" => Language.PlutusV2.languageId
+        case "plutus:v3" => Language.PlutusV3.languageId
+        case "plutus:v4" => Language.PlutusV4.languageId
+        case _ => throw new IllegalArgumentException(s"$path: unknown Plutus language \"$name\"")
+
+    /** The object at `key` of `json`, which is at `path`, and its path. */
+    private def child(json: Json, path: String, key: String): (Json, String) =
+        (member(json, path, key), if path.isEmpty then key else s"$path.$key")
+
+    /** The `Long` of `{"bytes": n}` at `key` of `json`, which is at `path`. */
+    private def bytesAt(json: Json, path: String, key: String): Long = {
+        val (value, at) = child(json, path, key)
+        long(s"$at.bytes", member(value, at, "bytes"))
+    }
+
+    /** The `Long` of `{"ada": {"lovelace": n}}` at `key` of `json`, which is at `path`. */
+    private def lovelaceAt(json: Json, path: String, key: String): Long = {
+        val (value, at) = child(json, path, key)
+        val (ada, adaAt) = child(value, at, "ada")
+        long(s"$adaAt.lovelace", member(ada, adaAt, "lovelace"))
+    }
+
+    /** An Ogmios ratio, the string "n/d", of the field at `key` of `json`. */
+    private def ratioAt(json: Json, path: String, key: String): NonNegativeInterval = {
+        val (value, at) = child(json, path, key)
+        val text = value.strOpt.getOrElse(
+          throw new IllegalArgumentException(s"$at: expected a ratio \"n/d\", got ${value.kind}")
+        )
+        text.split('/') match
+            case Array(n, d) =>
+                val num = integer(at, Str(n))
+                val den = integer(at, Str(d))
+                reduced(at, text, num, den)
+            case _ => throw new IllegalArgumentException(s"$at: \"$text\" is not a ratio \"n/d\"")
+    }
+
+    private def ogmiosUnitInterval(json: Json, path: String, key: String): UnitInterval =
+        toUnitInterval(s"$path.$key", ratioAt(json, path, key))
+
+    private def ogmiosExUnits(json: Json, key: String): ExUnits = {
+        val (units, at) = child(json, "", key)
+        ExUnits(
+          memory = long(s"$at.memory", member(units, at, "memory")),
+          steps = long(s"$at.cpu", member(units, at, "cpu"))
+        )
+    }
+
+    /** Reads the `result` object of Ogmios' `queryLedgerState/protocolParameters`. The Ogmios
+      * fields that `ProtocolParams` has no place for are not read. The result is the same for the
+      * answer of Ogmios v6.14 and of v7: `ProtocolParams` has no field for the reference script
+      * size, so neither the v7 `maxReferenceScriptsSizePerTransaction` nor the v6
+      * `maxReferenceScriptsSize` goes into it. Either one is only checked to be a number of bytes
+      * when it is present. spec [kupmios.ogmios.params-input]
+      */
+    def readOgmios(json: Json): ProtocolParams = {
+        def longField(key: String): Long = long(key, json(key))
+        val dvtKey = "delegateRepresentativeVotingThresholds"
+        val dvt = json(dvtKey)
+        def dRep(key: String): UnitInterval = ogmiosUnitInterval(dvt, dvtKey, key)
+        val (dRepCommittee, dRepCommitteePath) = child(dvt, dvtKey, "constitutionalCommittee")
+        def dRepCommitteeAt(key: String): UnitInterval =
+            ogmiosUnitInterval(dRepCommittee, dRepCommitteePath, key)
+        val (dRepUpdate, dRepUpdatePath) = child(dvt, dvtKey, "protocolParametersUpdate")
+        def dRepUpdateAt(key: String): UnitInterval =
+            ogmiosUnitInterval(dRepUpdate, dRepUpdatePath, key)
+        val pvtKey = "stakePoolVotingThresholds"
+        val pvt = json(pvtKey)
+        def pool(key: String): UnitInterval = ogmiosUnitInterval(pvt, pvtKey, key)
+        val (poolCommittee, poolCommitteePath) = child(pvt, pvtKey, "constitutionalCommittee")
+        def poolCommitteeAt(key: String): UnitInterval =
+            ogmiosUnitInterval(poolCommittee, poolCommitteePath, key)
+        val (poolUpdate, poolUpdatePath) = child(pvt, pvtKey, "protocolParametersUpdate")
+        val prices = json("scriptExecutionPrices")
+        val version = json("version")
+        // spec [kupmios.ogmios.params-v6-name]: `ProtocolParams` keeps no reference script size,
+        // so the field is only checked: Ogmios v7 names it ...PerTransaction, v6 without it.
+        Seq("maxReferenceScriptsSizePerTransaction", "maxReferenceScriptsSize")
+            .filter(json.get(_).isDefined)
+            .foreach(bytesAt(json, "", _))
+        ProtocolParams(
+          collateralPercentage = longField("collateralPercentage"),
+          committeeMaxTermLength = longField("constitutionalCommitteeMaxTermLength"),
+          committeeMinSize = longField("constitutionalCommitteeMinSize"),
+          costModels = CostModels(
+            fieldsAt("plutusCostModels", json("plutusCostModels")).map { (language, costs) =>
+                val path = s"plutusCostModels.$language"
+                val values = costs.arrOpt.getOrElse(
+                  throw new IllegalArgumentException(s"$path: expected an array, got ${costs.kind}")
+                )
+                ogmiosLanguageId(path, language) -> values.map(long(path, _)).toIndexedSeq
+            }.toMap
+          ),
+          dRepActivity = longField("delegateRepresentativeMaxIdleTime"),
+          dRepDeposit = lovelaceAt(json, "", "delegateRepresentativeDeposit"),
+          dRepVotingThresholds = DRepVotingThresholds(
+            motionNoConfidence = dRep("noConfidence"),
+            committeeNormal = dRepCommitteeAt("default"),
+            committeeNoConfidence = dRepCommitteeAt("stateOfNoConfidence"),
+            updateToConstitution = dRep("constitution"),
+            hardForkInitiation = dRep("hardForkInitiation"),
+            ppNetworkGroup = dRepUpdateAt("network"),
+            ppEconomicGroup = dRepUpdateAt("economic"),
+            ppTechnicalGroup = dRepUpdateAt("technical"),
+            ppGovGroup = dRepUpdateAt("governance"),
+            treasuryWithdrawal = dRep("treasuryWithdrawals")
+          ),
+          executionUnitPrices = ExUnitPrices(
+            priceMemory = ratioAt(prices, "scriptExecutionPrices", "memory"),
+            priceSteps = ratioAt(prices, "scriptExecutionPrices", "cpu")
+          ),
+          govActionDeposit = lovelaceAt(json, "", "governanceActionDeposit"),
+          govActionLifetime = longField("governanceActionLifetime"),
+          maxBlockBodySize = bytesAt(json, "", "maxBlockBodySize"),
+          maxBlockExecutionUnits = ogmiosExUnits(json, "maxExecutionUnitsPerBlock"),
+          maxBlockHeaderSize = bytesAt(json, "", "maxBlockHeaderSize"),
+          maxCollateralInputs = longField("maxCollateralInputs"),
+          maxTxExecutionUnits = ogmiosExUnits(json, "maxExecutionUnitsPerTransaction"),
+          maxTxSize = bytesAt(json, "", "maxTransactionSize"),
+          maxValueSize = bytesAt(json, "", "maxValueSize"),
+          minFeeRefScriptCostPerByte = wholePart(
+            "minFeeReferenceScripts.base",
+            member(json("minFeeReferenceScripts"), "minFeeReferenceScripts", "base")
+          ),
+          minPoolCost = lovelaceAt(json, "", "minStakePoolCost"),
+          monetaryExpansion =
+              toUnitInterval("monetaryExpansion", ratioAt(json, "", "monetaryExpansion")),
+          poolPledgeInfluence = ratioAt(json, "", "stakePoolPledgeInfluence"),
+          poolRetireMaxEpoch = longField("stakePoolRetirementEpochBound"),
+          poolVotingThresholds = PoolVotingThresholds(
+            motionNoConfidence = pool("noConfidence"),
+            committeeNormal = poolCommitteeAt("default"),
+            committeeNoConfidence = poolCommitteeAt("stateOfNoConfidence"),
+            hardForkInitiation = pool("hardForkInitiation"),
+            ppSecurityGroup = ogmiosUnitInterval(poolUpdate, poolUpdatePath, "security")
+          ),
+          protocolVersion = ProtocolVersion(
+            major = int("version.major", member(version, "version", "major")),
+            minor = int("version.minor", member(version, "version", "minor"))
+          ),
+          stakeAddressDeposit = lovelaceAt(json, "", "stakeCredentialDeposit"),
+          stakePoolDeposit = lovelaceAt(json, "", "stakePoolDeposit"),
+          stakePoolTargetNum = longField("desiredNumberOfStakePools"),
+          treasuryCut = toUnitInterval("treasuryExpansion", ratioAt(json, "", "treasuryExpansion")),
+          txFeeFixed = lovelaceAt(json, "", "minFeeConstant"),
+          txFeePerByte = longField("minFeeCoefficient"),
+          utxoCostPerByte = longField("minUtxoDepositCoefficient")
+        )
+    }
+
     /** Fields in declaration order, as the `macroRW` writer this replaces emitted them. Integers
       * are JSON numbers at any size, as cardano-cli writes them.
       */

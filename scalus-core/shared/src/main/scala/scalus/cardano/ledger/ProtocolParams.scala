@@ -400,6 +400,43 @@ object ProtocolParams {
         }
     }
 
+    /** Reads ProtocolParams from the `result` of Ogmios' `queryLedgerState/protocolParameters`.
+      *
+      * The input is the `result` object, not the JSON-RPC envelope around it. The result is the
+      * same for the answer of Ogmios v6.14 and of v7 (v6.14.0.2 was run in the integration test):
+      * `ProtocolParams` has no field for the reference script size, so neither the v7
+      * `maxReferenceScriptsSizePerTransaction` nor the v6 `maxReferenceScriptsSize` goes into it.
+      * Every number is read exactly. spec [kupmios.ogmios.params-entry],
+      * [kupmios.ogmios.params-input]
+      *
+      * @throws IllegalArgumentException
+      *   if the JSON is not a complete Ogmios parameter set. The message names the field that was
+      *   missing or ill-typed, and the shape that was expected.
+      */
+    def fromOgmiosJson(json: String): ProtocolParams = {
+        explainParseFailure(ogmiosShape) {
+            ProtocolParamsJson.readOgmios(Json.read(json))
+        }
+    }
+
+    /** [[fromOgmiosJson]] for a JSON tree that the caller already parsed. */
+    private[cardano] def readOgmios(json: Json): ProtocolParams = {
+        explainParseFailure(ogmiosShape) {
+            ProtocolParamsJson.readOgmios(json)
+        }
+    }
+
+    /** Reads ProtocolParams from the `result` of Ogmios' `queryLedgerState/protocolParameters`.
+      *
+      * @throws IllegalArgumentException
+      *   if the JSON is not a complete Ogmios parameter set.
+      */
+    def fromOgmiosJson(json: InputStream): ProtocolParams = {
+        explainParseFailure(ogmiosShape) {
+            ProtocolParamsJson.readOgmios(Json.read(json))
+        }
+    }
+
     /** Render as `cardano-cli query protocol-parameters` JSON, the inverse of
       * [[fromCardanoCliJson]].
       *
@@ -439,6 +476,10 @@ object ProtocolParams {
     private val blockfrostShape =
         "the JSON body of Blockfrost's GET /epochs/{n}/parameters, with cost models under " +
             "cost_models_raw or cost_models"
+
+    private val ogmiosShape =
+        "the `result` object of Ogmios' queryLedgerState/protocolParameters, " +
+            "not the JSON-RPC envelope"
 
     private val cardanoCliShape = "the output of `cardano-cli query protocol-parameters`"
 
