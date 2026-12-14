@@ -242,22 +242,55 @@ three returns true, so none is vacuous.
    another program that assumes the contract cites no theorem of it, and is no theorem. The
    proofs move into Scalus's Lean library, beside `ledger.spending.own_input_is_found`, and every
    verifier has the library's proved contracts as theorems. So does `findUniqueOrFail`'s (3).
-   For that, two things are missing today:
-   - A workspace has to build the library's statement modules, and only the library's own
-     directory does: `#import_uplc` reads a program from its path relative to the directory Lake
-     runs in, and Lake runs `lean` in the directory it was started in, the workspace's, and not in
-     that of the package a module is of. The jar has the programs
-     (`Generated/<statement>/Leaf<n>.flat`) since 2026-12-14, but a module of
-     `ScalusProofs.Generated` that a workspace imports reads them from the workspace's directory,
-     where they are not. Such a module has to carry its programs in its own text, or read them
-     from a path that does not depend on where Lake runs.
-   - A kept result has to change with the library's proofs it rests on. `LeanManual.proofSources`
-     hashes the modules under the workspace's own `<Package>/Proofs` that a proof imports, and
-     `LeanWorkspace.environment` leaves out the library's `ScalusProofs/Proofs`. So a proof of a
-     workspace that imports `ScalusProofs.Proofs.BigOfRun` or `ScalusProofs.Proofs.Inversion`,
-     which build there today, keeps its result where a new version of Scalus changed them. The
-     sources of a proof have to take in the library's proof modules it imports, as the
-     library's own proofs do.
+   Scalus declares the library's statements and keeps their results (§7, decision 9). One
+   statement serves every project: a statement's programs are compiled with the tactic's options
+   (`UplcBlaster.options`), which are fixed, and a function of the library is linked from the
+   library's SIR, so the statement has the same programs in every verifier of a version of
+   Scalus. In steps:
+   1. The programs of the library's statements written in their modules' text. A workspace has
+      to build the library's statement modules, to cite them, and only the library's own
+      directory does: `#import_uplc` reads a program from its path relative to the directory Lake
+      runs in, and Lake runs `lean` in the directory it was started in, the workspace's, and not
+      in that of the package a module is of. The jar has the programs
+      (`Generated/<statement>/Leaf<n>.flat`) since 2026-12-14, but a module of
+      `ScalusProofs.Generated` that a workspace imports reads them from the workspace's
+      directory, where they are not. `LeanPrograms` writes a program as a Lean term, as the
+      mappings of `ScalusProofs.Mappings` have it; the module declares the names `#import_uplc`
+      declares, so a proof by hand that reads them does not change. Lake then sees a program
+      that changes, as a change of the module's text. Whether the modules of a project's
+      statements write their programs so too is measured first: a validator is large.
+   2. The library's statements in `scalus-verification`'s main code, each with a name that
+      begins with `scalus.`, and their kept results in the jar, beside the Lean library. Scalus's
+      own suite proves them and writes the file, and the Lean-Proofs workflow holds it to the
+      code, as it holds the suites' `*.proofs.json`. A library statement's fingerprint is of the
+      library's environment (`LeanWorkspace.environment` of the library's directory), and not of
+      the workspace's: the library a project unpacks is the jar's, file by file, so the jar's
+      entry is of the statement in every project of that version.
+   3. Every `Verifier` has the library's statements. A premise of a clause that a library
+      statement states is cited by it (`Verifier.cited`), and only then is the statement's
+      result read: the jar's, where its fingerprint is the statement's, with Lean or without. A
+      statement whose fingerprint is not the jar's entry's is checked where the verifier has Lean,
+      in the project's workspace, which imports the library; without Lean it has no result, and
+      the premise stays one.
+      A setting, off by default, checks every statement of the library again with Lean, cited or
+      not, and takes none of the jar's results: for a Scalus that someone else built or changed. A
+      fingerprint tells a result from another statement's, and not a kept file that was written
+      to agree with changed code; only Lean's check tells that.
+   4. A kept result changes with the library's proofs it rests on. `LeanManual.proofSources`
+      hashes the modules under the workspace's own `<Package>/Proofs` that a proof imports, and
+      `LeanWorkspace.environment` leaves out the library's `ScalusProofs/Proofs`. So a proof of
+      a workspace that imports `ScalusProofs.Proofs.BigOfRun` or `ScalusProofs.Proofs.Inversion`,
+      which build there today, keeps its result where a new version of Scalus changed them. The
+      sources of a proof take in the library's proof modules it imports, and the modules of the
+      library's statements it cites, as the library's own proofs do.
+   5. The contracts move. `findUniqueOrFail`'s into `List.scala` (3); `findInputOrFail`'s and
+      `Value`'s, with their proofs by hand (`FindInput.lean`, `ValueMinus.lean`), from the
+      vesting suite into the library. The vesting suite cites them, and so does every suite whose
+      proofs assume them.
+
+   A change of Scalus that changes the programs of a library statement, as the `Value` builtins
+   will (M5, item 2), makes its proof by hand to be made again before the release: the proofs
+   read the programs' terms. That is Scalus's work, and no project's.
 
 Decided: an inline function's contract is found by the code around its loop, or around its
 call of a function of the library that loops (§7, decisions 3 and 8). `findInputOrFail` and
@@ -518,10 +551,16 @@ Checked on GitHub, 2026-11-26.
    is of its place, so a theorem of one call's lambda would be cited at the call of another. It
    needs statements of a variable of a function type (M2, item 3). `findUniqueOrFail`'s is proved
    by hand for its list of any length, not for its predicate.
-9. How a verifier has the library's theorems (M2, item 4): with the proofs in Scalus's Lean
-   library, as statements every verifier declares and whose results the library keeps, or
-   otherwise. A project's verifier checks them where it has Lean, and takes them as kept where it
-   has not.
+9. How a verifier has the library's theorems (M2, item 4). Decided 2026-12-14: Scalus declares
+   the library's statements, in `scalus-verification`'s main code, and keeps their results, in
+   the jar; their proofs by hand are in Scalus's Lean library. Every verifier has them. A
+   project's verifier reads a library statement's result only where a proof cites it, and takes
+   the jar's, with Lean or without; it checks one with Lean only where the jar has no result of
+   that statement. A setting, off by default, checks them all again with Lean, for a Scalus that
+   someone else built or changed (M2, item 4, step 3). Rejected: each project proving the
+   library's statements and keeping their results itself (every project would need Lean once, and
+   check them again at every version of Scalus), and a table of trusted theorems that are no
+   statements (a result would not say what it rests on).
 10. A variable of a function type. Decided 2026-12-09: any lambda, `Term.Lam body` of any
     `body`, and not any term, as one that fails is no function; a proof by hand of a statement of
     it is of every closure (M2, item 3, steps 2 and 3). A lambda may return a value of no type
