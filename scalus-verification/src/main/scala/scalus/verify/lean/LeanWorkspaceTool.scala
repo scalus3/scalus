@@ -211,6 +211,11 @@ object LeanWorkspaceTool {
 
     private val resources = "/scalus/verify/lean/library/"
 
+    /** The kinds of the library's files under its modules' directory that the jar has: its modules,
+      * and the programs its statements' modules read.
+      */
+    private val unpacked = List(".lean", ".flat")
+
     private def resource(name: String): Array[Byte] = {
         val stream = getClass.getResourceAsStream(resources + name)
         if stream == null then
@@ -221,9 +226,10 @@ object LeanWorkspaceTool {
     }
 
     /** Writes the library into `library` as the jar has it, and returns the files that changed. A
-      * file that is as the jar has it is not written, so Lake builds nothing again for it. A module
-      * the jar no longer has is removed. What Lake built there, in `.lake`, stays. The directory
-      * above is `.scalus`, which git is told to leave out.
+      * file that is as the jar has it is not written, so Lake builds nothing again for it. A
+      * module, or a program a module reads (`.flat`), that the jar no longer has is removed. What
+      * Lake built there, in `.lake`, stays. The directory above is `.scalus`, which git is told to
+      * leave out.
       */
     private def unpack(library: Path): List[Path] = {
         val ignored = library.getParent.resolve(".gitignore")
@@ -245,7 +251,9 @@ object LeanWorkspaceTool {
             val kept = names.map(library.resolve(_)).toSet
             val there = Using.resource(Files.walk(modules))(_.iterator().asScala.toList)
             there
-                .filter(file => Files.isRegularFile(file) && file.toString.endsWith(".lean"))
+                .filter(file =>
+                    Files.isRegularFile(file) && unpacked.exists(file.toString.endsWith(_))
+                )
                 .filterNot(kept.contains)
                 .foreach(Files.deleteIfExists)
         ignoring ::: written

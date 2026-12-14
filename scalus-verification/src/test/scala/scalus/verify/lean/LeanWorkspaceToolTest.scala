@@ -77,6 +77,17 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             files.foreach(file =>
                 assert(text(unpacked.resolve(file)) == text(sources.resolve(file)))
             )
+            // So are the programs that the modules of the library's statements read with
+            // `#import_uplc`, without which those modules do not build.
+            val programs = scala.util.Using.resource(
+              Files.walk(sources.resolve("ScalusProofs").resolve("Generated"))
+            )(_.iterator().asScala.filter(_.toString.endsWith(".flat")).toList)
+            assert(programs.nonEmpty)
+            programs.foreach { program =>
+                val copy = unpacked.resolve(sources.relativize(program))
+                assert(Files.isRegularFile(copy), copy)
+                assert(Files.readAllBytes(copy).sameElements(Files.readAllBytes(program)), copy)
+            }
             assert(LeanWorkspace.toolchain(workspace) == LeanWorkspace.toolchain(sources))
             assert(
               LeanWorkspace.environment(unpacked)("ScalusProofs") ==
@@ -249,9 +260,12 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             LeanWorkspaceTool.init(workspace)
             val run = library(root).resolve("ScalusProofs/Run.lean")
             val gone = library(root).resolve("ScalusProofs/Gone.lean")
+            val goneProgram = library(root).resolve("ScalusProofs/Generated/gone/Leaf0.flat")
             val built = library(root).resolve(".lake/build/kept")
             Files.writeString(run, "-- of another version\n")
             Files.writeString(gone, "-- a module the library no longer has\n")
+            Files.createDirectories(goneProgram.getParent)
+            Files.writeString(goneProgram, "a program the library no longer has\n")
             Files.createDirectories(built.getParent)
             Files.writeString(built, "what Lake built")
 
@@ -259,6 +273,7 @@ class LeanWorkspaceToolTest extends AnyFunSuite with LeanProofsSuite {
             assert(outcome.written == List(run))
             assert(text(run) == text(sources.resolve("ScalusProofs/Run.lean")))
             assert(!Files.exists(gone))
+            assert(!Files.exists(goneProgram))
             assert(Files.exists(built))
         }
     }

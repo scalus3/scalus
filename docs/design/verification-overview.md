@@ -1417,20 +1417,23 @@ where the machine, from where a part starts on no stack, comes to a value, the p
 computes one value (`Big.unique`). A proof that a program returns needs only `Big.run`; a proof
 whose premise is that a program returns reads, from the derivation the converse gives, what the
 program's parts computed, as each application of a closure whose code no proof knows.
-`big_inv` (`ScalusProofs.Proofs.Inversion`, 2026-12-11) reads it as `big_step` builds one: it
-inverts the derivation as far as the term and the values decide its rules, and stops at the
-application of such a closure and at a `case` of what it returned. Such a value is of any kind, and
-`asBool` is the Boolean a `case` of two branches takes of it (`case2_inv`): so
-`findUniqueOrFail`'s contract is proved of every closure (`ScalusProofs.Proofs.FindUnique`).
-`big_step` applies its rules where the term and the values decide them. A loop is then an induction over its list, with no state of the machine
-written by hand. The first such proof is of `Value.minus`'s contract
+`big_step` applies its rules where the term and the values decide them. A loop is then an
+induction over its list, with no state of the machine written by hand. The first such proof is of
+`Value.minus`'s contract
 (`scalus-examples/jvm/src/test/lean/LinearVesting/LinearVesting/Proofs/ValueMinus.lean`,
 2026-11-27): five loops, and a model of what `minus` returns. A failing run has a semantics of its
 own, `ScalusProofs.BigStep.Fails`, proved sound as `Big` is: such a part errs over any stack, so
 the program does not succeed (`not_succeeds_of_fails`). With it, `findInputOrFail`'s contract
 (`LinearVesting/Proofs/FindInput.lean`, 2026-11-30) is proved of both its parts: where the lookup
 succeeds, an input spends the reference, as otherwise it fails; and where `exists` says one does,
-the lookup returns, as a run has one result (`returns_of_big_eq`).
+the lookup returns, as a run has one result (`returns_of_big_eq`). `big_inv`
+(`ScalusProofs.Proofs.Inversion`, 2026-12-11) reads the derivation the converse gives as
+`big_step` builds one: it inverts it as far as the term and the values decide its rules, and stops
+at the application of a closure whose code no proof knows and at a `case` of what it returned.
+Such a value is of any kind, and `asBool` is the Boolean a `case` of two branches takes of it
+(`case2_inv`). So the contract stated around a call of `findUniqueOrFail` (`ListContracts` of
+`ListProofsTest`; `List.scala` does not state it yet) is proved of every closure
+(`ScalusProofs.Proofs.FindUnique`).
 
 **What Blaster proved, as a lemma of a proof by hand.** "What Blaster proves holds" is no theorem
 of Lean: Blaster closes a goal with the axiom `blasterProven : ∀ {α}, α`, and rebuilds no proof. So
