@@ -221,14 +221,15 @@ three returns true, so none is vacuous.
       read that from a run, `ScalusProofs.BigStep` needs the converse of `Big.run`: a run of the
       machine that comes to a value has a `Big`, by induction over its steps, proved once. Done
       (2026-12-10): `ScalusProofs.Proofs.BigOfRun`, `Big.of_reaches` and, of a program,
-      `big_of_returns` and `big_of_succeeds`; with `Big.unique`, a part computes one value, so the
-      same closure applied to the same element computes the same in the lookup as in `count`.
+      `big_of_returns` and `big_of_succeeds`; and `Big.unique`, a part computes one value.
       Done (2026-12-11), of the contract stated around a call of the library's
       `findUniqueOrFail`, of a list of `Data` (`ListContracts` of `ListProofsTest`,
       `list.find_unique_or_fail.stated_contract_holds`): `ScalusProofs.Proofs.FindUnique`, on
       Lean's own axioms, with `ScalusProofs.Proofs.Inversion`, its tactic `big_inv`, which reads
       from a derivation what its parts computed, and `asBool`, the Boolean a `case` takes of the
-      value a closure computed, which may be of any kind. The contract is not yet in
+      value a closure computed, which may be of any kind. Each part of the contract builds the
+      run of one program on the derivations it read from the other's, so it needs no
+      `Big.unique`. The contract is not yet in
       `List.scala`: there, every proof with calls as unknowns of a program that calls
       `findUniqueOrFail` assumes it, as vesting's fourth guarantee does, and its module then
       imports a theorem of it, which is (4) with item 4 below.
@@ -241,6 +242,13 @@ three returns true, so none is vacuous.
    another program that assumes the contract cites no theorem of it, and is no theorem. The
    proofs move into Scalus's Lean library, beside `ledger.spending.own_input_is_found`, and every
    verifier has the library's proved contracts as theorems. So does `findUniqueOrFail`'s (3).
+   For that, a workspace has to build the library's statement modules, and today only the
+   library's own directory does: `#import_uplc` reads a program from its path relative to the
+   directory Lake runs in, and Lake runs `lean` in the directory it was started in, the
+   workspace's, and not in that of the package a module is of. The jar has the programs (`Generated/<statement>/Leaf<n>.flat`) since
+   2026-12-14, but a module of `ScalusProofs.Generated` that a workspace imports reads them from
+   the workspace's directory, where they are not. Such a module has to carry its programs in its
+   own text, or read them from a path that does not depend on where Lake runs.
 
 Decided: an inline function's contract is found by the code around its loop, or around its
 call of a function of the library that loops (§7, decisions 3 and 8). `findInputOrFail` and

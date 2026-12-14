@@ -37,9 +37,9 @@
     "list.find_unique_or_fail.returns_of_one_match": {
       "tactic": "uplc-blaster",
       "result": "proved",
-      "statement": "759b67e6e7c8dd9c",
+      "statement": "2d3cb18e20f505f4",
       "programs": [
-        "3ec7a1d9cfaab4e4"
+        "80108f57b2c51ce1"
       ],
       "notes": {
         "budget": "2000",
@@ -52,7 +52,7 @@
     "list.find_unique_or_fail.stated_contract_holds": {
       "tactic": "lean-manual",
       "result": "proved",
-      "statement": "ec89d91b118c2cde",
+      "statement": "bbd78fe83ae763e5",
       "programs": [
         "16940cb266ee251d",
         "4c9f0982bfa0051b",

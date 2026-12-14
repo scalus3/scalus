@@ -12,7 +12,8 @@ self.count(predicate) == 1)`). Its statement, `list.find_unique_or_fail.stated_c
 `ListProofsTest`, states it around a call, of a list of `Data`, as an element of a list is `Data`
 whatever its type, and the library's `findUniqueOrElse` is compiled once. It is of every list of
 `Data` and every closure: the predicate is `Term.Lam body` for every `body`, and the runs are of any
-number of steps. The loops' lemmas are of any value as the predicate. `find_unique_contract` proves it, by hand, on Lean's own axioms.
+number of steps. The loops' lemmas are of any value as the predicate. `find_unique_contract`
+proves it, by hand, on Lean's own axioms.
 
 The proof is of the statement's programs as Scalus compiled them: `Leaf1`, the lookup (it
 succeeds); `Leaf2`, the predicate holds of what it returns, and of one element; `Leaf3`, the
@@ -21,9 +22,9 @@ is `true`.
 
 A closure applied to an element computes any value, or none. `Pred pV x b` says it computed one
 that a `case` of two branches takes as `b` (`asBool`): `true` and `false`, and the values of other
-kinds that a `case` takes so. Each loop reads the predicate's value with such a `case`, and the
-loops agree on what the predicate computes of an element, as a part computes one value
-(`Big.unique`). In four parts:
+kinds that a `case` takes so. Each loop reads the predicate's value with such a `case`. Each part
+of the contract reads `Pred` of the elements from the run of one program, and builds the run of
+the other on the same derivations, so no two runs of the predicate are compared. In four parts:
 
 - `count`, a `foldLeft`, applies the predicate to every element, and counts those it holds of
   (`CountIs`): where its run returns, each application computed a value it reads (`count_inv`),
@@ -49,6 +50,7 @@ open PlutusCore.UPLC.CekMachine
 open PlutusCore.UPLC.Builtins
 open PlutusCore.Data (Data)
 open ScalusProofs.BigStep
+open ScalusProofs.Proofs.Inversion
 
 /-! ## The programs -/
 
@@ -98,15 +100,6 @@ def countMs : List Term := match flBody with
 /-- The predicate `pV`, applied to the element `x`, computes a value a `case` takes as `b`. -/
 def Pred (pV : CekValue) (x : Data) (b : Bool) : Prop :=
   ∃ r, Big default (.apply pV (.VCon (.Data x))) r ∧ asBool r = some b
-
-/-- The predicate computes one value of an element. -/
-theorem Pred.unique {pV : CekValue} {x : Data} {b b' : Bool} (h₁ : Pred pV x b)
-    (h₂ : Pred pV x b') : b = b' := by
-  obtain ⟨r, hr, hb⟩ := h₁
-  obtain ⟨r', hr', hb'⟩ := h₂
-  obtain rfl := Big.unique hr hr'
-  rw [hb] at hb'
-  exact Option.some.inj hb'
 
 /-- The predicate holds of no element of `L`. -/
 def AllFalse (pV : CekValue) (L : List Data) : Prop := ∀ y ∈ L, Pred pV y false

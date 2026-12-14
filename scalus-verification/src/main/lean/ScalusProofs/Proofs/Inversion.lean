@@ -14,17 +14,21 @@ Such a `case` is of a value of any kind, as the closure returns any. `asBool` is
 ran, where neither branch computes a function, which the value's fields would be applied to.
 
 This module is under `ScalusProofs/Proofs`, as `BigOfRun` is, and not in `ScalusProofs.BigStep`:
-the hash of the library (`LeanWorkspace.environment`) leaves it out, so the kept results do not
-change with it.
+the hash of the library (`LeanWorkspace.environment`) leaves it out, so no check's kept result
+changes with it. A proof by hand that imports it hashes it with its own sources (`LeanManual`), so
+the kept results of such proofs, as `FindUnique`'s, change with it. Its declarations are in a
+namespace of their own, `ScalusProofs.Proofs.Inversion`, so that a name `ScalusProofs.BigStep`
+takes later does not clash with one of them.
 -/
 
-namespace ScalusProofs.BigStep
+namespace ScalusProofs.Proofs.Inversion
 
 open PlutusCore.Default (BuiltinSemanticsVariant)
 open PlutusCore.UPLC.Term
 open PlutusCore.UPLC.CekValue
 open PlutusCore.UPLC.CekMachine
 open PlutusCore.UPLC.Builtins
+open ScalusProofs.BigStep
 
 /-! ## The tactic -/
 
@@ -47,7 +51,16 @@ def invertible (g : Expr) : MetaM Bool := do
   | some ``Goal.eval => isKnown args[1]!
   | some ``Goal.applyAll => isKnown args[1]!
   | some ``Goal.args => isKnown args[4]!
-  | some ``Goal.force | some ``Goal.apply =>
+  -- No rule forces a closure: its derivation is closed whatever its body. A closure applied is
+  -- inverted where its body is known, so the application of a closure that is any, as a
+  -- predicate's, stays as it is.
+  | some ``Goal.force => do
+    let f ← whnfD args[0]!
+    match f.getAppFn.constName? with
+    | some ``CekValue.VBuiltin => isKnown f.getAppArgs[2]!
+    | some _ => isKnown f
+    | none => return false
+  | some ``Goal.apply =>
     let f ← whnfD args[0]!
     match f.getAppFn.constName? with
     | some ``CekValue.VLam => isKnown f.getAppArgs[0]!
@@ -84,17 +97,16 @@ def findInvertible (goal : MVarId) : MetaM (Option FVarId) := goal.withContext d
       if ← invertible ty.getAppArgs[1]! then return some d.fvarId
   return none
 
-/-- A side condition `lhs = rhs` of a rule, with its `lhs` computed: in full where it has no
-    variable, as the branch a `case` of a program's list takes, `Ms[i]?`, which `simp` does not
-    unfold; and otherwise to an `Option`'s constructor where it comes to one, as a builtin's
-    result on values known, `unIData [I n]`. -/
+/-- A side condition `lhs = rhs` of a rule, with its `lhs` computed to an `Option`'s constructor
+    where it comes to one: the branch a `case` of a program's list takes, `Ms[i]?`, which `simp`
+    does not unfold, and a builtin's result on values known, `unIData [I n]`. What the
+    constructor holds is not computed further: a branch is a part of the program's term as it is,
+    and a builtin's value is computed where a rule or a `case` needs it, and no further. -/
 def reduceSide (g : MVarId) (h : FVarId) : MetaM MVarId := g.withContext do
   let ty ← instantiateMVars (← h.getType)
   match ty.eq? with
   | some (_, lhs, rhs) =>
     if lhs.hasMVar then return g
-    if !lhs.hasFVar then
-      return ← g.replaceLocalDeclDefEq h (← mkEq (← reduce lhs) rhs)
     let lhs' ← whnfD lhs
     if lhs'.isAppOf ``Option.some || lhs'.isAppOf ``Option.none then
       g.replaceLocalDeclDefEq h (← mkEq lhs' rhs)
@@ -134,27 +146,31 @@ def sideConditions (g : MVarId) : MetaM (Array FVarId) := g.withContext do
     if ty.isEq then out := out.push d.fvarId
   return out
 
-end ScalusProofs.BigStep
+end ScalusProofs.Proofs.Inversion
 
-/-- `big_inv [h₁, …]` inverts the derivations of the goal's hypotheses as far as what they run is
-    known: each rule's parts become hypotheses of their own. Its side conditions are simplified,
-    with the lemmas `hᵢ`: an environment's value is read, with a hypothesis of the environment
-    where it is past what the environment lists, a builtin's result is computed, where its
-    arguments are known, and a branch of a `case` is taken. It stops at a part not known, as the
-    body of a closure that is any, at a `case` of a value not known, and at a builtin's result
-    on values not known; a goal with no derivation left, as of `error`, is closed. -/
+/-- `big_inv [h₁, …]` inverts the derivations of the main goal's hypotheses as far as what they
+    run is known: each rule's parts become hypotheses of their own. Its side conditions are
+    simplified, with the lemmas `hᵢ`: an environment's value is read, with a hypothesis of the
+    environment where it is past what the environment lists, a builtin's result is computed, where
+    its arguments are known, and a branch of a `case` is taken. It stops at a part not known, as
+    the body of a closure that is any, at a `case` of a value not known, and at a builtin's result
+    on values not known; a goal with no derivation left, as of `error`, is closed. The goals it
+    leaves take the main goal's place; the other goals stay as they are. It fails where it changes
+    nothing: no derivation was inverted, and no side condition simplified. -/
 syntax "big_inv" (" [" term,* "]")? : tactic
 
-open Lean Meta Elab Tactic ScalusProofs.BigStep in
+open Lean Meta Elab Tactic ScalusProofs.BigStep ScalusProofs.Proofs.Inversion in
 elab_rules : tactic
   | `(tactic| big_inv $[ [$ts,*]]?) => do
     let extra : Array Term := (ts.map (·.getElems)).getD #[]
     let lemmas ← extra.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
-    let simpStx ← `(tactic| simp only [List.get?Internal, List.length_cons, List.length_nil,
-        Option.some.injEq, PlutusCore.UPLC.CekValue.CekValue.VCon.injEq,
+    -- A condition of values not known yet, as a builtin's result on a value a closure computed,
+    -- does not simplify, and its goal stays as it is: `simp` does not fail for it.
+    let simpStx ← `(tactic| simp -failIfUnchanged only [List.get?Internal, List.length_cons,
+        List.length_nil, Option.some.injEq, PlutusCore.UPLC.CekValue.CekValue.VCon.injEq,
         PlutusCore.UPLC.Term.Const.Bool.injEq, PlutusCore.UPLC.Term.Const.Integer.injEq,
-        PlutusCore.UPLC.Term.Const.Data.injEq, Nat.reduceAdd, beq_self_eq_true, Bool.or_true, Bool.true_or,
-        List.getElem?_cons_zero, List.getElem?_cons_succ,
+        PlutusCore.UPLC.Term.Const.Data.injEq, Nat.reduceAdd, beq_self_eq_true, Bool.or_true,
+        Bool.true_or, List.getElem?_cons_zero, List.getElem?_cons_succ,
         PlutusCore.UPLC.CekMachine.caseBranch,
         PlutusCore.UPLC.BuiltinFunctions.Evaluate.evaluateBuiltinFunction, $lemmas,*])
     -- The side conditions of a rule are simplified, and not its derivations: a derivation holds
@@ -173,20 +189,13 @@ elab_rules : tactic
         g ← reduceSide g h
       setGoals [g]
       let { ctx, simprocs, .. } ← withMainContext <| mkSimpContext simpStx (eraseLocal := false)
-      -- A condition of values not known yet, as a builtin's result on a value a closure
-      -- computed, does not simplify, and `simp` says it made no progress: the goal stays.
-      let r ← try
-          some <$> simpGoal g ctx simprocs (fvarIdsToSimp := conds) (simplifyTarget := false)
-        catch e =>
-          if (← e.toMessageData.toString).endsWith "made no progress" then pure none
-          else throw e
-      match r with
-      | none => let (g', s) ← substIntroduced g; return ([g'], s)
-      | some (none, _) => return ([], true)
-      | some (some (_, g'), _) => let (g'', s) ← substIntroduced g'; return ([g''], s)
-    -- Inverts while a derivation is invertible; whether it inverted one.
-    let rec go (fuel : Nat) (inverted : Bool) : TacticM Bool := do
-      if fuel = 0 then throwError "big_inv: still inverting after 100000 rounds; a loop over values known?"
+      match ← simpGoal g ctx simprocs (fvarIdsToSimp := conds) (simplifyTarget := false) with
+      | (none, _) => return ([], true)
+      | (some (_, g'), _) => let (g'', s) ← substIntroduced g'; return ([g''], s)
+    -- Inverts while a derivation is invertible.
+    let rec go (fuel : Nat) : TacticM Unit := do
+      if fuel = 0 then
+        throwError "big_inv: still inverting after 100000 rounds; a loop over values known?"
       let gs ← getUnsolvedGoals
       let mut out : List MVarId := []
       let mut progress := false
@@ -199,12 +208,12 @@ elab_rules : tactic
             out := out ++ (← cleanup s.mvarId s.fields).1
         | none => out := out ++ [g]
       setGoals out
-      if progress then go (fuel - 1) true else return inverted
+      if progress then go (fuel - 1)
     -- The side conditions of earlier inversions, whose values a later one decided, are
     -- simplified again, which may decide a value a derivation runs on.
     let rec again (fuel : Nat) : TacticM Unit := do
       if fuel = 0 then throwError "big_inv: still simplifying after 1000 rounds"
-      let _ ← go 100000 false
+      go 100000
       let mut out : List MVarId := []
       let mut changed := false
       for g in ← getUnsolvedGoals do
@@ -213,15 +222,24 @@ elab_rules : tactic
         changed := changed || c
       setGoals out
       if changed then again (fuel - 1)
+    -- Of the main goal only: `go` and `again` work on every goal they are given.
+    let main ← getMainGoal
+    let rest := (← getGoals).drop 1
+    setGoals [main]
     again 1000
+    -- Every change assigns the goal: a case split, a simplified condition, a substitution.
+    unless ← main.isAssigned do
+      throwError "big_inv: no derivation to invert, and no side condition to simplify"
+    setGoals ((← getGoals) ++ rest)
 
-namespace ScalusProofs.BigStep
+namespace ScalusProofs.Proofs.Inversion
 
 open PlutusCore.Default (BuiltinSemanticsVariant)
 open PlutusCore.UPLC.Term
 open PlutusCore.UPLC.CekValue
 open PlutusCore.UPLC.CekMachine
 open PlutusCore.UPLC.Builtins
+open ScalusProofs.BigStep
 
 /-! ## A `case` of two branches on a value of any kind -/
 
@@ -359,4 +377,4 @@ theorem case2_of_asBool {sv : BuiltinSemanticsVariant} {ρ : Environment} {A B :
     simp only [asBool, Option.some.injEq] at hr; subst hr
     exact Big.casePairDataNil rfl rfl h
 
-end ScalusProofs.BigStep
+end ScalusProofs.Proofs.Inversion

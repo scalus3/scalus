@@ -64,16 +64,26 @@ class ListProofsTest extends AnyFunSuite with LeanProofsSuite {
       )
     )
 
-    /** A sample of the contract's premises: of a list the predicate holds of one element of, past
-      * one it does not hold of, the lookup returns. So the statement is not of premises no run
-      * meets.
+    /** A sample of the contract's premises, of the statement's own function: of a list the
+      * predicate holds of one element of, past one it does not hold of, `findUniqueOrFail` as the
+      * verifier has it, whose program the statement's lookup runs, returns that element; and
+      * `count`, which the statement's condition calls, counts one element. So the premises of the
+      * statement's two parts are met by runs of the functions they call, and the statement is not
+      * of premises no run meets.
       */
     private val findUniqueReturnsOfOne = verifier.statement(
       "list.find_unique_or_fail.returns_of_one_match",
-      succeeds(
-        prelude.List
-            .Cons(Data.I(BigInt(1)), prelude.List.Cons(Data.I(BigInt(2)), prelude.List.Nil))
-            .findUniqueOrFail(_ === Data.I(BigInt(2)), "not exactly one element")
+      call(
+        findUniqueOrFail,
+        (
+          prelude.List
+              .Cons(Data.I(BigInt(1)), prelude.List.Cons(Data.I(BigInt(2)), prelude.List.Nil)),
+          (element: Data) => element === Data.I(BigInt(2))
+        )
+      )(found =>
+          found === Data.I(BigInt(2)) && prelude.List
+              .Cons(Data.I(BigInt(1)), prelude.List.Cons(Data.I(BigInt(2)), prelude.List.Nil))
+              .count(_ === Data.I(BigInt(2))) == BigInt(1)
       )
     )
 
