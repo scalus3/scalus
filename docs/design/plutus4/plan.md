@@ -255,6 +255,12 @@ follow yet.
     without guards, until step 4 evaluates it against `guards`.
   - A standalone `Redeemer`, an element of the array form, reads its tag as at 9: the array form
     decodes only below 12.
+- **(b) Done.** Upstream had not changed `decodeDijkstraTopTxInMempool` or
+  `decodeDijkstraTopTxInBlock` since the baseline. The entry point of the block form is
+  `Transaction.fromBlockCbor(bytes, protocolVersion)`, which fails below 12. The tests take the
+  envelopes of `goldenIsPhase2ValidFlag` and `goldenBlockTransaction`, with one input in the body:
+  an empty input set decodes from step 3, whose tests can then take upstream's bytes as they are.
+  The emulator's rejection of `isValid = false` stays in step 4.
 - **(c) Decided:** since cardano-ledger `318b9baddc` (2026-12-12) the BLS key is uncompressed,
   `[bls_pubkey : bytes .size 192, bls_possession_proof : bytes .size 96]`, and cardano-base fails
   to decode a point that is not on the curve or is the point at infinity. The decoder checks the

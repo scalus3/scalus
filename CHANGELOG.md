@@ -82,6 +82,8 @@
 - `Timelock` has a seventh case, `RequireGuard`, and `RedeemerTag` a seventh, `Guarding`: add them
   to a `match` that lists every case. `Timelock.blockfrostReadWriter` throws for `RequireGuard`,
   which Blockfrost's JSON has no form for.
+- From protocol version 12 a submitted transaction whose `isValid` flag is `false` fails to decode,
+  as in the ledger: only the block producer marks a transaction invalid.
 - `TransactionWitnessSet` has a ninth field, `plutusV4Scripts`, so a pattern that binds all eight
   fields of 1.5.0 needs a ninth binder. Its `apply` and `copy` are overloaded, so an argument whose
   type came from the parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
@@ -113,6 +115,8 @@
   evaluates a `RequireGuard` as in a transaction without guards, where it does not hold.
 - `Script.fromCbor`, `Script.Native.fromCbor` and `Timelock.fromCbor` take the protocol version to
   decode at.
+- `Transaction.fromBlockCbor(bytes, protocolVersion)`: a transaction of a block body from protocol
+  version 12, `[body, witnesses, auxiliary data, isValid]`. It encodes as a submitted transaction.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
   `Options.builtinSemanticsVariants` the variants it can run under. `V3Optimizer` takes its CSE,
   CCE and regrouping settings from them too, so `PlutusV3.withOptions` changes them.
