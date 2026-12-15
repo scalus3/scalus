@@ -16,6 +16,9 @@ enum Certificate {
     // delegate to a stake pool
     case StakeDelegation(credential: Credential, poolKeyHash: PoolKeyHash)
 
+    /** A pool registration. `blsKey`, the pool's BLS key, comes with protocol version 12, and is
+      * encoded after `vrfKeyHash` when present.
+      */
     case PoolRegistration(
         operator: AddrKeyHash,
         vrfKeyHash: VrfKeyHash,
@@ -25,7 +28,8 @@ enum Certificate {
         rewardAccount: RewardAccount,
         poolOwners: Set[AddrKeyHash],
         relays: IndexedSeq[Relay],
-        poolMetadata: Option[PoolMetadata]
+        poolMetadata: Option[PoolMetadata],
+        blsKey: Option[BlsKey] = None
     )
     case PoolRetirement(poolKeyHash: PoolKeyHash, epochNo: Long)
     // register staking credential and pay deposit, old StakeRegistration when coin is None
@@ -351,15 +355,20 @@ object Certificate {
                   rewardAccount,
                   poolOwners,
                   relays,
-                  poolMetadata
+                  poolMetadata,
+                  blsKey
                 ) =>
-                w.writeArrayHeader(10)
+                // as `withStakePoolParamsFlatEncoding`: no element for an absent BLS key
+                w.writeArrayHeader(if blsKey.isDefined then 11 else 10)
                 w.writeInt(3)
                 // Write operator
                 w.write(operator)
 
                 // Write VRF key hash
                 w.write(vrfKeyHash)
+
+                // Write the BLS key, if any
+                blsKey.foreach(w.write(_))
 
                 // Write pledge
                 w.writeLong(pledge.value)
@@ -477,105 +486,149 @@ object Certificate {
         set.foreach(encoder.write(w, _))
         w
 
-    given Decoder[Certificate] with
-        def read(r: Reader): Certificate =
-            //            println(s"Certificate: ${DataItem.stringify(r.dataItem())}")
-            r.readArrayHeader()
-            val tag = r.readInt()
-            //            println(s"Certificate tag: ${tag}")
+    /** CBOR decoder for Certificate, as the ledger decodes one at the protocol version
+      * (`ConwayTxCert` to 11, `DijkstraTxCert` from 12), from an array of a definite or an
+      * indefinite length (`decodeRecordSum`); a definite one must hold exactly the elements of its
+      * certificate:
+      *
+      *   - from protocol version 12 tags 0 and 1, the registration and the deregistration of a
+      *     stake credential without a deposit, fail;
+      *   - from protocol version 12 a pool registration may hold a BLS key after its VRF key hash
+      *     (`decodeStakePoolParamsFlat`): an array is the key, and `null` holds an element but no
+      *     key. Below 12 either fails.
+      */
+    given decoder(using pv: ProtocolVersion): Decoder[Certificate] = Decoder { r =>
+        val size: Long = if r.tryReadArrayStart() then -1L else r.readArrayHeader()
+        val tag = r.readInt()
+        // the elements read, the tag included
+        var count = 1
+        def field[A](using Decoder[A]): A = {
+            count += 1
+            r.read[A]()
+        }
+        val dijkstra = pv >= ProtocolVersion.dijkstraPV
 
-            tag match
-                case 0 => Certificate.RegCert(r.read[Credential](), None) // old StakeRegistration
-                case 1 => Certificate.UnregCert(r.read[Credential](), None)
-                case 2 =>
-                    val credential = r.read[Credential]()
-                    val poolKeyHash = r.read[PoolKeyHash]()
-                    Certificate.StakeDelegation(credential, poolKeyHash)
-                case 3 =>
-                    val operator = r.read[AddrKeyHash]()
-                    val vrfKeyHash = r.read[VrfKeyHash]()
-                    val pledge = r.read[Coin]()
-                    val cost = r.read[Coin]()
-                    val margin = r.read[UnitInterval]()
-                    val rewardAccount = r.read[RewardAccount]()
-                    val poolOwners = readSet[AddrKeyHash](r)
-                    val relays = r.read[IndexedSeq[Relay]]()
-                    val poolMetadata = r.read[Option[PoolMetadata]]()
+        val certificate = tag match
+            case 0 | 1 if dijkstra =>
+                r.validationFailure("Certificates without deposits are no longer supported")
+            case 0 => Certificate.RegCert(field[Credential], None) // old StakeRegistration
+            case 1 => Certificate.UnregCert(field[Credential], None)
+            case 2 =>
+                val credential = field[Credential]
+                val poolKeyHash = field[PoolKeyHash]
+                Certificate.StakeDelegation(credential, poolKeyHash)
+            case 3 =>
+                val operator = field[AddrKeyHash]
+                val vrfKeyHash = field[VrfKeyHash]
+                val blsKey =
+                    if !(r.hasArrayHeader || r.hasArrayStart || r.hasNull) then None
+                    else if !dijkstra then
+                        r.validationFailure(
+                          "A pool registration holds a BLS key only from protocol version 12"
+                        )
+                    else if r.tryReadNull() then
+                        count += 1
+                        None
+                    else Some(field[BlsKey])
+                val pledge = field[Coin]
+                val cost = field[Coin]
+                val margin = field[UnitInterval]
+                val rewardAccount = field[RewardAccount]
+                count += 1
+                val poolOwners = readSet[AddrKeyHash](r)
+                val relays = field[IndexedSeq[Relay]]
+                val poolMetadata = field[Option[PoolMetadata]]
 
-                    Certificate.PoolRegistration(
-                      operator = operator,
-                      vrfKeyHash = vrfKeyHash,
-                      pledge = pledge,
-                      cost = cost,
-                      margin = margin,
-                      rewardAccount = rewardAccount,
-                      poolOwners = poolOwners,
-                      relays = relays,
-                      poolMetadata = poolMetadata
-                    )
-                case 4 =>
-                    val poolKeyHash = r.read[PoolKeyHash]()
-                    val epochNo = r.readLong()
-                    Certificate.PoolRetirement(poolKeyHash, epochNo)
-                case 7 =>
-                    val credential = r.read[Credential]()
-                    val coin = r.read[Coin]()
-                    Certificate.RegCert(credential, Some(coin))
-                case 8 =>
-                    val credential = r.read[Credential]()
-                    val coin = r.read[Coin]()
-                    Certificate.UnregCert(credential, Some(coin))
-                case 9 =>
-                    val credential = r.read[Credential]()
-                    val drep = r.read[DRep]()
-                    Certificate.VoteDelegCert(credential, drep)
-                case 10 =>
-                    val credential = r.read[Credential]()
-                    val poolKeyHash = r.read[PoolKeyHash]()
-                    val drep = r.read[DRep]()
-                    Certificate.StakeVoteDelegCert(credential, poolKeyHash, drep)
-                case 11 =>
-                    val credential = r.read[Credential]()
-                    val poolKeyHash = r.read[PoolKeyHash]()
-                    val coin = r.read[Coin]()
-                    Certificate.StakeRegDelegCert(credential, poolKeyHash, coin)
-                case 12 =>
-                    val credential = r.read[Credential]()
-                    val drep = r.read[DRep]()
-                    val coin = r.read[Coin]()
-                    Certificate.VoteRegDelegCert(credential, drep, coin)
-                case 13 =>
-                    val credential = r.read[Credential]()
-                    val poolKeyHash = r.read[PoolKeyHash]()
-                    val drep = r.read[DRep]()
-                    val coin = r.read[Coin]()
-                    Certificate.StakeVoteRegDelegCert(credential, poolKeyHash, drep, coin)
-                case 14 =>
-                    val committeeColdCredential = r.read[Credential]()
-                    val committeeHotCredential = r.read[Credential]()
-                    Certificate.AuthCommitteeHotCert(
-                      committeeColdCredential,
-                      committeeHotCredential
-                    )
-                case 15 =>
-                    val committeeColdCredential = r.read[Credential]()
-                    val anchor = r.read[Option[Anchor]]()
-                    Certificate.ResignCommitteeColdCert(committeeColdCredential, anchor)
-                case 16 =>
-                    val drepCredential = r.read[Credential]()
-                    val coin = r.read[Coin]()
-                    val anchor = r.read[Option[Anchor]]()
-                    Certificate.RegDRepCert(drepCredential, coin, anchor)
-                case 17 =>
-                    val drepCredential = r.read[Credential]()
-                    val coin = r.read[Coin]()
-                    Certificate.UnregDRepCert(drepCredential, coin)
-                case 18 =>
-                    val drepCredential = r.read[Credential]()
-                    val anchor = r.read[Option[Anchor]]()
-                    Certificate.UpdateDRepCert(drepCredential, anchor)
-                case _ =>
-                    r.validationFailure(s"Unknown certificate type: $tag")
+                Certificate.PoolRegistration(
+                  operator = operator,
+                  vrfKeyHash = vrfKeyHash,
+                  pledge = pledge,
+                  cost = cost,
+                  margin = margin,
+                  rewardAccount = rewardAccount,
+                  poolOwners = poolOwners,
+                  relays = relays,
+                  poolMetadata = poolMetadata,
+                  blsKey = blsKey
+                )
+            case 4 =>
+                val poolKeyHash = field[PoolKeyHash]
+                val epochNo = field[Long]
+                Certificate.PoolRetirement(poolKeyHash, epochNo)
+            case 7 =>
+                val credential = field[Credential]
+                val coin = field[Coin]
+                Certificate.RegCert(credential, Some(coin))
+            case 8 =>
+                val credential = field[Credential]
+                val coin = field[Coin]
+                Certificate.UnregCert(credential, Some(coin))
+            case 9 =>
+                val credential = field[Credential]
+                val drep = field[DRep]
+                Certificate.VoteDelegCert(credential, drep)
+            case 10 =>
+                val credential = field[Credential]
+                val poolKeyHash = field[PoolKeyHash]
+                val drep = field[DRep]
+                Certificate.StakeVoteDelegCert(credential, poolKeyHash, drep)
+            case 11 =>
+                val credential = field[Credential]
+                val poolKeyHash = field[PoolKeyHash]
+                val coin = field[Coin]
+                Certificate.StakeRegDelegCert(credential, poolKeyHash, coin)
+            case 12 =>
+                val credential = field[Credential]
+                val drep = field[DRep]
+                val coin = field[Coin]
+                Certificate.VoteRegDelegCert(credential, drep, coin)
+            case 13 =>
+                val credential = field[Credential]
+                val poolKeyHash = field[PoolKeyHash]
+                val drep = field[DRep]
+                val coin = field[Coin]
+                Certificate.StakeVoteRegDelegCert(credential, poolKeyHash, drep, coin)
+            case 14 =>
+                val committeeColdCredential = field[Credential]
+                val committeeHotCredential = field[Credential]
+                Certificate.AuthCommitteeHotCert(
+                  committeeColdCredential,
+                  committeeHotCredential
+                )
+            case 15 =>
+                val committeeColdCredential = field[Credential]
+                val anchor = field[Option[Anchor]]
+                Certificate.ResignCommitteeColdCert(committeeColdCredential, anchor)
+            case 16 =>
+                val drepCredential = field[Credential]
+                val coin = field[Coin]
+                val anchor = field[Option[Anchor]]
+                Certificate.RegDRepCert(drepCredential, coin, anchor)
+            case 17 =>
+                val drepCredential = field[Credential]
+                val coin = field[Coin]
+                Certificate.UnregDRepCert(drepCredential, coin)
+            case 18 =>
+                val drepCredential = field[Credential]
+                val anchor = field[Option[Anchor]]
+                Certificate.UpdateDRepCert(drepCredential, anchor)
+            case _ =>
+                r.validationFailure(s"Unknown certificate type: $tag")
+
+        if size < 0 then
+            if !r.tryReadBreak() then
+                r.validationFailure(s"A certificate of tag $tag has more than $count elements")
+        else if size != count then
+            r.validationFailure(s"A certificate of tag $tag has $count elements, got $size")
+        certificate
+    }
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use Certificate.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_Certificate extends Decoder[Certificate]:
+        def read(r: Reader): Certificate = decoder(using ProtocolVersion.conwayPV).read(r)
 
     /** Helper to read a Set from CBOR */
     private def readSet[A](r: Reader)(using decoder: Decoder[A]): Set[A] =
@@ -605,7 +658,7 @@ object Certificate {
             a match
                 case Certificate.StakeDelegation(cred, pool) =>
                     text("StakeDelegation") + inParens(credDoc(cred) + poolDoc(pool))
-                case Certificate.PoolRegistration(op, _, pledge, cost, _, _, _, _, _) =>
+                case Certificate.PoolRegistration(op, _, pledge, cost, _, _, _, _, _, _) =>
                     text("PoolRegistration") + inParens(
                       text("operator=") + text(op.toHex) +
                           text(s", pledge=${formatAda(pledge.value)}") +

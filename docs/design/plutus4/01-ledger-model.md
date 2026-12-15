@@ -121,10 +121,11 @@ sub_transaction = [sub_transaction_body, transaction_witness_set, auxiliary_data
 | Item | Change |
 |---|---|
 | `account_registration_cert` (0), `account_unregistration_cert` (1) | removed; registration and unregistration use 7 and 8, which carry the deposit |
-| `pool_params` | new optional `bls_key = [bls_pubkey : bytes .size 96, bls_possession_proof : bytes .size 48]`, or `nil`, after `vrf_keyhash` |
+| `pool_params` | new optional `bls_key = [bls_pubkey : bytes .size 192, bls_possession_proof : bytes .size 96]`, or `nil`, after `vrf_keyhash` (uncompressed points since cardano-ledger `318b9baddc`, 2026-12-12; the baseline had 96 and 48) |
 
 The Dijkstra POOL rule checks the BLS key: `BlsKeyInvalidProofOfPossession` and
-`BlsKeyAlreadyRegistered` (`Dijkstra/Rules/Pool.hs`).
+`BlsKeyAlreadyRegistered` (`Dijkstra/Rules/Pool.hs`). Decoding already fails on a point that is
+not on its curve or is the point at infinity (`rawDecodeFixedSized` in cardano-base).
 
 ### Witness set, auxiliary data, redeemers, scripts
 

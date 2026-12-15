@@ -250,7 +250,10 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
             )
         val block = generated.copy(
           header = ahead,
-          transactionBodies = generated.transactionBodies.take(1),
+          // a body that decodes at 9 and at 12, so that only the redeemers differ
+          transactionBodies = generated.transactionBodies
+              .take(1)
+              .map(body => KeepRaw(transactionBodyAt(ProtocolVersion.dijkstraPV)(body.value))),
           transactionWitnessSets = IndexedSeq(KeepRaw(witnessSet)),
           auxiliaryDataSet = Map.empty,
           invalidTransactions = IndexedSeq.empty

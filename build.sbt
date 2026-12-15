@@ -661,6 +661,19 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         ),
         ProblemFilters.exclude[DirectMissingMethodProblem](
           "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.copy"
+        ),
+        // The BLS key of a pool (protocol version 12): `PoolRegistration` gains `blsKey`. An enum
+        // case cannot keep its old constructor, `apply` and `copy`, so code compiled against 1.5
+        // that builds or copies one must be recompiled; reading its fields and matching on it are
+        // unchanged (docs/design/plutus4/01-ledger-model.md, "MiMa in the Dijkstra release").
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.Certificate#PoolRegistration.this"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.Certificate#PoolRegistration.apply"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.ledger.Certificate#PoolRegistration.copy"
         )
       ),
 

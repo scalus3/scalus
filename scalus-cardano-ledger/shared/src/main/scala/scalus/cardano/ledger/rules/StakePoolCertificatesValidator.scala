@@ -89,7 +89,8 @@ object StakePoolCertificatesValidator extends STS.Validator {
                   rewardAccount,
                   _,
                   _,
-                  metadata
+                  metadata,
+                  _
                 ) =>
                 handlePoolRegistration(operator, cost, rewardAccount, metadata)
             case Certificate.PoolRetirement(poolId, epochNo) =>

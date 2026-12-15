@@ -1827,7 +1827,9 @@ object JEmulator {
         regs.toOption.toSeq.flatten.map { p =>
             val params = (p.params.toOption, p.poolId.toOption) match
                 case (Some(cbor), None) =>
-                    JsCbor.decode[Certificate](cbor) match
+                    JsCbor.decode(cbor)(using
+                      Certificate.decoder(using env.params.protocolVersion)
+                    ) match
                         case pr: Certificate.PoolRegistration => pr
                         case other =>
                             typeError(s"Expected PoolRegistration certificate, got: $other")

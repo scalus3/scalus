@@ -455,7 +455,7 @@ object LedgerToPlutusTranslation {
                   getStakingCredential(credential),
                   v1.PubKeyHash(poolKeyHash)
                 )
-            case Certificate.PoolRegistration(poolKeyHash, vrfKeyHash, _, _, _, _, _, _, _) =>
+            case Certificate.PoolRegistration(poolKeyHash, vrfKeyHash, _, _, _, _, _, _, _, _) =>
                 v1.DCert.PoolRegister(
                   v1.PubKeyHash(poolKeyHash),
                   v1.PubKeyHash(vrfKeyHash)
@@ -490,7 +490,7 @@ object LedgerToPlutusTranslation {
                   getCredential(coldCredential),
                   getCredential(hotCredential)
                 )
-            case Certificate.PoolRegistration(poolKeyHash, vrfKeyHash, _, _, _, _, _, _, _) =>
+            case Certificate.PoolRegistration(poolKeyHash, vrfKeyHash, _, _, _, _, _, _, _, _) =>
                 v3.TxCert.PoolRegister(
                   v1.PubKeyHash(poolKeyHash),
                   v1.PubKeyHash(vrfKeyHash)

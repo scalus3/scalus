@@ -268,6 +268,14 @@ follow yet.
   no decoding of uncompressed points on its three platforms, and the emulator rejects a key until
   then.
 
+- **(c) Done.** Upstream had not changed `DijkstraTxCert`'s decoder since the baseline; the BLS
+  key is decoded as decided above. What differs from the design:
+  - The decoder checks the length of every certificate's array, as `decodeRecordSum` does, and
+    accepts an indefinite one: a BLS key, or `null` in its place, is one more element.
+  - `TxBuilder.deregisterStake` with no refund states the deposit of the protocol parameters from
+    12. With a deposit, `registerStake` needs the stake key's signature, as the ledger does.
+  - The emulator's rejection of a registration without a deposit and of a BLS key stays in step 4.
+
 ### 3. Dijkstra body fields
 
 No MiMa break: the new fields are appended, and the old 20-parameter constructor, `apply` and
