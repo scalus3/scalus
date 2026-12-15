@@ -878,10 +878,23 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
     ): Arbitrary[T] =
         Arbitrary(Gen.sized(size => if size < minSize then fallback else derived.arbitrary))
 
+    /** A BLS key of the sizes the ledger reads; decoding does not look at its points */
+    given Arbitrary[BlsKey] = Arbitrary(
+      Gen.zip(genByteStringOfN(BlsKey.PublicKeySize), genByteStringOfN(BlsKey.PossessionProofSize))
+          .map(BlsKey.apply)
+    )
+
+    /** Certificates of protocol versions 9 to 11: a pool registration holds no BLS key, which
+      * decodes only from 12 (see DijkstraCertificatesTest).
+      */
     given Arbitrary[Certificate] = {
         given Arbitrary[Long] = Arbitrary(Gen.choose(0, Long.MaxValue))
 
-        val result: Arbitrary[Certificate] = autoDerived
+        val derived: Arbitrary[Certificate] = autoDerived
+        val result = Arbitrary(derived.arbitrary.map {
+            case registration: Certificate.PoolRegistration => registration.copy(blsKey = None)
+            case other                                      => other
+        })
         withFallback(3, arbitrary[Credential].map(Certificate.UnregCert(_, None)))(result)
     }
 
@@ -971,8 +984,10 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
 
     given Arbitrary[TransactionBody] = Arbitrary(genTransactionBody)
 
-    /** `body` without the reference scripts of the Plutus versions that `pv` does not have, which
-      * the ledger fails to decode (`AlonzoScript`).
+    /** `body` as the ledger reads it at `pv`: without the reference scripts of the Plutus versions
+      * that `pv` does not have, which the ledger fails to decode (`AlonzoScript`), and from
+      * protocol version 12, where a stake registration or deregistration without a deposit (tags 0
+      * and 1) fails, with those stating one.
       */
     def transactionBodyAt(pv: ProtocolVersion)(body: TransactionBody): TransactionBody = {
         def at(output: Sized[TransactionOutput]): Sized[TransactionOutput] = output.value match
@@ -980,10 +995,21 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                 if pv.toMajor < script.language.introducedInVersion =>
                 Sized(babbage.copy(scriptRef = None): TransactionOutput)
             case _ => output
-        body.copy(
+        val withScripts = body.copy(
           outputs = body.outputs.map(at),
           collateralReturnOutput = body.collateralReturnOutput.map(at)
         )
+        if pv < ProtocolVersion.dijkstraPV || body.certificates.toSeq.isEmpty then withScripts
+        else
+            val deposit = Some(Coin(2_000_000))
+            val certificates = body.certificates.toSeq.map {
+                case Certificate.RegCert(credential, None) =>
+                    Certificate.RegCert(credential, deposit)
+                case Certificate.UnregCert(credential, None) =>
+                    Certificate.UnregCert(credential, deposit)
+                case other => other
+            }
+            withScripts.copy(certificates = TaggedOrderedStrictSet.from(certificates.distinct))
     }
 
     /** A block whose transactions decode at `pv`, the lowest protocol version of its era. Its

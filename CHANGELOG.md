@@ -84,6 +84,15 @@
   which Blockfrost's JSON has no form for.
 - From protocol version 12 a submitted transaction whose `isValid` flag is `false` fails to decode,
   as in the ledger: only the block producer marks a transaction invalid.
+- `Certificate.PoolRegistration` has a tenth field, `blsKey`, empty by default. Code compiled
+  against 1.5.0 that builds or copies a `PoolRegistration` fails with `NoSuchMethodError` until it
+  is recompiled, and a pattern that binds all nine fields needs a tenth binder.
+- The given decoder of `Certificate` is `Certificate.decoder`, which takes the protocol version
+  with no default: decoding a certificate on its own needs a `given ProtocolVersion`. From protocol
+  version 12 a stake registration or deregistration without a deposit (tags 0 and 1) fails.
+- From protocol version 12 `TxBuilder.registerStake(stakeAddress)` states the deposit (tag 7), so
+  the stake key must sign the transaction, and `deregisterStake` with no refund states the deposit
+  of the protocol parameters (tag 8).
 - `TransactionWitnessSet` has a ninth field, `plutusV4Scripts`, so a pattern that binds all eight
   fields of 1.5.0 needs a ninth binder. Its `apply` and `copy` are overloaded, so an argument whose
   type came from the parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
@@ -117,6 +126,8 @@
   decode at.
 - `Transaction.fromBlockCbor(bytes, protocolVersion)`: a transaction of a block body from protocol
   version 12, `[body, witnesses, auxiliary data, isValid]`. It encodes as a submitted transaction.
+- `BlsKey` and `Certificate.PoolRegistration.blsKey`: a pool's BLS key, from protocol version 12,
+  `[public key, proof of possession]` of 192 and 96 bytes. Decoding checks the sizes only.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
   `Options.builtinSemanticsVariants` the variants it can run under. `V3Optimizer` takes its CSE,
   CCE and regrouping settings from them too, so `PlutusV3.withOptions` changes them.
@@ -198,6 +209,8 @@
   compiled against 1.5.0.
 - `Script.fromCbor(cbor)`, `Script.Native.fromCbor(cbor)` and `Timelock.fromCbor(cbor)`, which read
   at protocol version 9. Use the overloads that take the protocol version.
+- `Certificate.given_Decoder_Certificate`, which reads at protocol version 9; kept for code
+  compiled against 1.5.0.
 - `StepError.UnsupportedPlutusVersion`: the builder attaches scripts of every version and no
   longer returns it.
 - `PlutusParams`, `PlutusV1Params`, `PlutusV2Params`, `PlutusV3Params`, `PlutusV4Params`,
@@ -223,6 +236,9 @@
   from V3 on; it flagged a missing datum.
 - A redeemer repeated in the array form keeps only its last entry, as the ledger reads the array
   into a map; both were kept, and counted twice in `totalExUnits`.
+- A certificate's array must hold exactly the elements of its certificate, as the ledger's
+  `decodeRecordSum` checks, and may have an indefinite length; the length was not checked, and an
+  indefinite one failed.
 - The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
   the release script.
 - Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to

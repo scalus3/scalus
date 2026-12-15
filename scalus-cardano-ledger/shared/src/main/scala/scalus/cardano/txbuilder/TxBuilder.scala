@@ -902,11 +902,18 @@ case class TxBuilder(
 
     /** Registers a stake key with the network.
       *
-      * The deposit amount is taken from protocol parameters (stakeAddressDeposit).
+      * The deposit amount is taken from protocol parameters (stakeAddressDeposit). Below protocol
+      * version 12 the certificate states no deposit (tag 0), and needs no signature of the stake
+      * key. From 12, which has no such certificate, it states the deposit (tag 7), and the stake
+      * key must sign the transaction.
       */
     def registerStake(stakeAddress: StakeAddress): TxBuilder = {
         val credential = stakeAddress.credential
-        val cert = Certificate.RegCert(credential, None)
+        val deposit =
+            if env.protocolParams.protocolVersion >= ProtocolVersion.dijkstraPV then
+                Some(Coin(env.protocolParams.stakeAddressDeposit))
+            else None
+        val cert = Certificate.RegCert(credential, deposit)
         addSteps(TransactionBuilderStep.IssueCertificate(cert, PubKeyWitness))
     }
 
@@ -1003,7 +1010,9 @@ case class TxBuilder(
       * @param stakeAddress
       *   the script-based stake address to deregister
       * @param refund
-      *   optional refund amount (must match ledger state for explicit refund)
+      *   optional refund amount (must match ledger state for explicit refund). From protocol
+      *   version 12, which has no certificate without a refund, `None` states the deposit of the
+      *   protocol parameters (stakeAddressDeposit).
       * @param witness
       *   the script witness authorizing the deregistration
       */
@@ -1013,7 +1022,11 @@ case class TxBuilder(
         witness: ScriptWitness
     ): TxBuilder = {
         val credential = stakeAddress.credential
-        val cert = Certificate.UnregCert(credential, refund)
+        val stated =
+            if refund.isEmpty && env.protocolParams.protocolVersion >= ProtocolVersion.dijkstraPV
+            then Some(Coin(env.protocolParams.stakeAddressDeposit))
+            else refund
+        val cert = Certificate.UnregCert(credential, stated)
         addSteps(TransactionBuilderStep.IssueCertificate(cert, witness))
     }
 
