@@ -10,6 +10,9 @@ import scalus.utils.Hex
 /** Native scripts keep their original CBOR, as Haskell's `MemoBytes` does. */
 class NativeScriptTest extends AnyFunSuite {
 
+    // the scripts and outputs here are those of protocol version 9
+    private given ProtocolVersion = ProtocolVersion.conwayPV
+
     /** `RequireTimeAfter 10` with the slot in 5 bytes: valid, but not the minimal encoding. */
     private val probeHex = "82041a0000000a"
     private val canonicalHex = "82040a"
@@ -21,7 +24,8 @@ class NativeScriptTest extends AnyFunSuite {
       ShelleyDelegationPart.Null
     )
 
-    private def probe: Script.Native = Script.Native.fromCbor(Hex.hexToBytes(probeHex))
+    private def probe: Script.Native =
+        Script.Native.fromCbor(Hex.hexToBytes(probeHex), ProtocolVersion.conwayPV)
 
     /** `blake2b_224(0x00 ++ bytes)`, `hashScript` of a timelock in cardano-ledger. */
     private def hashOf(hex: String): ScriptHash =
@@ -66,7 +70,7 @@ class NativeScriptTest extends AnyFunSuite {
 
     test("native scripts with the same timelock and different bytes are not equal") {
         assert(probe != Script.Native(probeTimelock))
-        assert(probe == Script.Native.fromCbor(Hex.hexToBytes(probeHex)))
+        assert(probe == Script.Native.fromCbor(Hex.hexToBytes(probeHex), ProtocolVersion.conwayPV))
     }
 
     test("an output with a non-minimal native reference script re-encodes byte for byte") {
@@ -108,7 +112,7 @@ class NativeScriptTest extends AnyFunSuite {
     private def tag24(hex: String): String = f"d818${0x40 + hex.length / 2}%02x$hex"
 
     test("a native script with indefinite-length arrays decodes and keeps its bytes") {
-        val script = Script.Native.fromCbor(Hex.hexToBytes(indefiniteHex))
+        val script = Script.Native.fromCbor(Hex.hexToBytes(indefiniteHex), ProtocolVersion.conwayPV)
         assert(script.script == nestedTimelock)
         assert(script.scriptHash == hashOf(indefiniteHex))
         assert(Hex.bytesToHex(KeepRawCbor.encode(script)) == indefiniteHex)
@@ -191,7 +195,7 @@ class NativeScriptTest extends AnyFunSuite {
         // `RequireMOf 1 [RequireSignature h]`, every array of indefinite length
         val keyHash = "c" * 56
         val hex = s"9f03019f9f00581c${keyHash}ffffff"
-        val script = Script.Native.fromCbor(Hex.hexToBytes(hex))
+        val script = Script.Native.fromCbor(Hex.hexToBytes(hex), ProtocolVersion.conwayPV)
         assert(
           script.script == Timelock.MOf(
             1,
@@ -204,7 +208,7 @@ class NativeScriptTest extends AnyFunSuite {
 
     test("a definite-length script holding an indefinite-length list decodes and keeps its bytes") {
         val hex = "82019f82040aff"
-        val script = Script.Native.fromCbor(Hex.hexToBytes(hex))
+        val script = Script.Native.fromCbor(Hex.hexToBytes(hex), ProtocolVersion.conwayPV)
         assert(script.script == nestedTimelock)
         assert(script.scriptHash == hashOf(hex))
         assert(Hex.bytesToHex(KeepRawCbor.encode(script)) == hex)
@@ -220,7 +224,7 @@ class NativeScriptTest extends AnyFunSuite {
         for hex <- malformed do
             withClue(hex) {
                 val error = intercept[io.bullet.borer.Borer.Error[?]](
-                  Timelock.fromCbor(Hex.hexToBytes(hex))
+                  Timelock.fromCbor(Hex.hexToBytes(hex), ProtocolVersion.conwayPV)
                 )
                 assert(error.getMessage.contains("Timelock array of size"), error)
             }

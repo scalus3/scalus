@@ -250,16 +250,24 @@ The ledger decodes some types differently at different protocol versions
 - A type whose decoding changes at a protocol version from 9 on has one given decoder, which takes
   the protocol version with no default: `given decoder(using ProtocolVersion): Decoder[A]`
   (`Transaction`, `TransactionBody`, `TransactionWitnessSet`, `AuxiliaryData`, `Redeemers`,
-  `Block`). Code with no protocol version in scope then fails to compile, instead of decoding at 9.
-  The node decodes at the lowest version of the era (`eraDecoder`), so a block takes the version
-  of its era, not the one in its header (see `BlockFile`).
+  `Block`, `TransactionOutput`, `ScriptRef`, `Script`, `Timelock`, `RedeemerTag`, `Utxo`). Code
+  with no protocol version in scope then fails to compile, instead of decoding at 9. The node
+  decodes at the lowest version of the era (`eraDecoder`), so a block takes the version of its
+  era, not the one in its header (see `BlockFile`).
 - A type that decodes alike at every version from 9 on keeps a given that needs no protocol version,
-  documented as decoding "as at protocol version 9 and later" (`TransactionOutput`, `Address`,
-  `Withdrawals`; the tagged sets and maps take one, 9 by default). Its reading below 9 is
-  internal, `read(r)(using ProtocolVersion)`, and the decoders of the first kind call it.
+  documented as decoding "as at protocol version 9 and later" (`Address`, `Withdrawals`; the
+  tagged sets and maps take one, 9 by default). Its reading below 9 is internal,
+  `read(r)(using ProtocolVersion)`, and the decoders of the first kind call it.
 - When a protocol version changes how a type of the second kind decodes, move the type to the first
-  kind. Keep its released given as a deprecated plain object under the generated name
-  (`given_Decoder_A`), so that compiled code still links (see `Redeemers.given_Decoder_Redeemers`).
+  kind. Keep its released given, deprecated and reading at 9, so that compiled code still links:
+  - a `given Decoder[A] with` as a plain object under the generated name, `given_Decoder_A` (see
+    `Redeemers.given_Decoder_Redeemers`);
+  - a `given Decoder[A] = ...` as a method of that name (see `Timelock.given_Decoder_Timelock`);
+  - a named given, or a `val`, whose parameters change as a method with `@targetName` and the old
+    signature (see `Script.decoderAtConway`, `Utxos.mapDecoderAtConway`).
+- Code that reads the chain's own state, such as a provider's UTxOs or the outputs the JavaScript
+  API is given, reads at the latest protocol version Scalus knows, which rejects nothing the node
+  accepted (`NodeServices.chainStateVersion`, `JsUtxo.utxoProtocolVersion`).
 
 ## Commit Guidelines
 

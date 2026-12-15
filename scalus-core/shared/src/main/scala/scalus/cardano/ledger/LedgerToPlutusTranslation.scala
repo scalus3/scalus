@@ -860,6 +860,12 @@ object LedgerToPlutusTranslation {
                 if voting.isDefinedAt(index) then
                     v3.ScriptPurpose.Voting(getVoterV3(voting(index)._1))
                 else throw pointsToNothing("Voter", index)
+
+            case RedeemerTag.Guarding =>
+                // `transPlutusPurposeV3` has no guarding purpose (Conway/TxInfo.hs)
+                throw new IllegalStateException(
+                  s"PlutusPurposeNotSupported: unsupported redeemer tag ${redeemer.tag} in PlutusV3"
+                )
     }
 
     /** Get script info for Plutus V3 contexts.

@@ -159,6 +159,7 @@ class MidgardReplayBenchmark {
         else Files.readString(file)
 
     private def decodeUtxos(utxoBytes: IndexedSeq[(Array[Byte], Array[Byte])]): Utxos =
+        given ProtocolVersion = ProtocolVersion.conwayPV
         utxoBytes.map { (in, out) =>
             Cbor.decode(in).to[TransactionInput].value -> Cbor
                 .decode(out)

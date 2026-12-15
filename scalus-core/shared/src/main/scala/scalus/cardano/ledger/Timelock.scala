@@ -39,6 +39,11 @@ enum Timelock:
     case TimeStart(lockStart: SlotNo)
     case TimeExpire(lockExpire: SlotNo)
 
+    /** Holds when `credential` is one of the guards of the transaction (`script_require_guard`,
+      * Dijkstra, protocol version 12). It decodes only from protocol version 12.
+      */
+    case RequireGuard(credential: Credential)
+
     @transient lazy val scriptHash: ScriptHash = Hash(
       platform.blake2b_224(
         ByteString.unsafeFromArray(0 +: Cbor.encode(this).toByteArray)
@@ -58,9 +63,11 @@ enum Timelock:
         case Timelock.MOf(m, xs) =>
             val inner = xs.map(_.show).mkString(" ")
             s"(MOf $m $inner)"
-        case Timelock.Signature(hash) => s"(Signature $hash)"
+        case Timelock.Signature(hash)          => s"(Signature $hash)"
+        case Timelock.RequireGuard(credential) => s"(Guard $credential)"
 
-    /** Evaluates a Timelock script against a set of validator keys and a validity interval
+    /** Evaluates a Timelock script against a set of validator keys and a validity interval, as in a
+      * transaction without guards: a [[Timelock.RequireGuard]] does not hold.
       *
       * @param validatorKeys
       *   Set of validator key hashes
@@ -103,6 +110,8 @@ enum Timelock:
 
             case Timelock.TimeExpire(lockExpire) =>
                 Timelock.ltePosInfty(interval.invalidHereafter, lockExpire)
+
+            case Timelock.RequireGuard(_) => false
     }
 
     def toCbor: Array[Byte] = Cbor.encode(this).toByteArray
@@ -160,6 +169,12 @@ object Timelock:
                     .write(5) // Tag for TimeExpire
                     .write(slot)
                 null
+
+            case Timelock.RequireGuard(credential) =>
+                w.writeArrayHeader(2)
+                    .write(6) // Tag for RequireGuard
+                    .write(credential)
+                null
     }
 
     /** Reads a definite- or indefinite-length array, as `decodeRecordSum` in cardano-ledger. The
@@ -172,10 +187,19 @@ object Timelock:
       * of the thread that reads. It reads at most
       * [[scalus.serialization.cbor.Cbor.maxMetadataAndScriptNestingLevels]] levels of arrays: a
       * deeper script fails to decode.
+      *
+      * [[Timelock.RequireGuard]], tag 6, decodes only from protocol version 12, as the Dijkstra
+      * native script; below 12 tag 6 fails, as in the `Timelock` of Allegra to Conway.
       */
-    given Decoder[Timelock] = Decoder(readTimelock(_))
+    given decoder(using ProtocolVersion): Decoder[Timelock] = Decoder(readTimelock(_))
 
-    private def readTimelock(r: Reader): Timelock = {
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use Timelock.decoder, which takes the protocol version", "1.5.0")
+    def given_Decoder_Timelock: Decoder[Timelock] = decoder(using ProtocolVersion.conwayPV)
+
+    private def readTimelock(r: Reader)(using ProtocolVersion): Timelock = {
         readScript(r, depth = 0) match
             case script: Timelock  => script
             case open: OpenScripts =>
@@ -207,7 +231,9 @@ object Timelock:
     }
 
     /** Reads a script held in `depth` arrays that holds no other, or opens one that does. */
-    private def readScript(r: Reader, depth: Int): Timelock | OpenScripts = {
+    private def readScript(r: Reader, depth: Int)(using
+        pv: ProtocolVersion
+    ): Timelock | OpenScripts = {
         NestedCbor.checkDepth(r, depth, "a native script")
         val size = if r.tryReadArrayStart() then -1L else r.readArrayHeader()
         def holding(make: IndexedSeq[Timelock] => Timelock): OpenScripts =
@@ -232,6 +258,9 @@ object Timelock:
 
             case 5 => // TimeExpire
                 closed(r, size, Timelock.TimeExpire(r.read[SlotNo]()))
+
+            case 6 if pv >= ProtocolVersion.dijkstraPV => // RequireGuard
+                closed(r, size, Timelock.RequireGuard(r.read[Credential]()))
 
             case tag =>
                 r.validationFailure(s"Invalid Timelock tag: $tag")
@@ -268,15 +297,20 @@ object Timelock:
         else script
     }
 
-    /** Reads a Timelock script from a CBOR encoded byte array
+    /** Reads a Timelock script from a CBOR encoded byte array, as the ledger reads one at
+      * `protocolVersion`.
       *
       * @param cbor
       *   The CBOR encoded byte array
       * @return
       *   The Timelock script
       */
-    def fromCbor(cbor: Array[Byte]): Timelock =
-        Cbor.decode(cbor).to[Timelock].value
+    def fromCbor(cbor: Array[Byte], protocolVersion: ProtocolVersion): Timelock =
+        Cbor.decode(cbor).to[Timelock](using decoder(using protocolVersion)).value
+
+    /** Reads a Timelock script from a CBOR encoded byte array, as at protocol version 9. */
+    @deprecated("use fromCbor(cbor, protocolVersion)", "1.5.0")
+    def fromCbor(cbor: Array[Byte]): Timelock = fromCbor(cbor, ProtocolVersion.conwayPV)
 
     // Helper method to check if a slot is in a validity interval
     def inInterval(slot: SlotNo, interval: ValidityInterval): Boolean =
@@ -334,6 +368,10 @@ object Timelock:
                   ujson.Obj("type" -> "after", "slot" -> slot)
               case Timelock.TimeExpire(slot) =>
                   ujson.Obj("type" -> "before", "slot" -> slot)
+              case Timelock.RequireGuard(_) =>
+                  throw IllegalArgumentException(
+                    "Blockfrost JSON has no form for a RequireGuard native script"
+                  )
           },
           json => {
               val scriptType = json("type").str
@@ -419,3 +457,5 @@ object Timelock:
                 (ctr("MOf", style) + inParens(inner)).grouped
             case Timelock.Signature(hash) =>
                 ctr("Signature", style) + inParens(Pretty[AddrKeyHash].pretty(hash, style))
+            case Timelock.RequireGuard(credential) =>
+                ctr("RequireGuard", style) + inParens(Pretty[Credential].pretty(credential, style))

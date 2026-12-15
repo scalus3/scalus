@@ -14,10 +14,18 @@ import scala.math.Ordering.ordered
 
 /** Represents the purpose of a redeemer in Cardano
   *
-  * 0: spend 1: mint 2: cert 3: reward 4: voting 5: proposing
+  * 0: spend 1: mint 2: cert 3: reward 4: voting 5: proposing 6: guarding (Dijkstra, protocol
+  * version 12)
+  *
+  * The CBOR form is the ordinal.
   */
 enum RedeemerTag:
     case Spend, Mint, Cert, Reward, Voting, Proposing
+
+    /** The redeemer of a guard script (Dijkstra), whose index is the guard's position among the
+      * guards of the transaction. It decodes only from protocol version 12.
+      */
+    case Guarding
 
 object RedeemerTag:
     given Ordering[RedeemerTag] with
@@ -29,13 +37,23 @@ object RedeemerTag:
         def write(w: Writer, value: RedeemerTag): Writer =
             w.writeInt(value.ordinal)
 
-    /** CBOR decoder for RedeemerTag */
-    given Decoder[RedeemerTag] with
-        def read(r: Reader): RedeemerTag =
-            val ordinal = r.readInt()
-            if ordinal < 0 || ordinal > 5 then
-                r.validationFailure(s"Invalid RedeemerTag value: $ordinal")
-            RedeemerTag.fromOrdinal(ordinal)
+    /** CBOR decoder for RedeemerTag, as the ledger reads a purpose tag at the protocol version:
+      * [[Guarding]], 6, only from protocol version 12.
+      */
+    given decoder(using pv: ProtocolVersion): Decoder[RedeemerTag] = Decoder { r =>
+        val last = if pv >= ProtocolVersion.dijkstraPV then Guarding.ordinal else Proposing.ordinal
+        val ordinal = r.readInt()
+        if ordinal < 0 || ordinal > last then
+            r.validationFailure(s"Invalid RedeemerTag value: $ordinal")
+        RedeemerTag.fromOrdinal(ordinal)
+    }
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use RedeemerTag.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_RedeemerTag extends Decoder[RedeemerTag]:
+        def read(r: Reader): RedeemerTag = decoder(using ProtocolVersion.conwayPV).read(r)
 
 /** Represents a single redeemer in Cardano transaction A redeemer contains the execution context
   * for a script
@@ -57,6 +75,12 @@ case class Redeemer(
 
 object Redeemer {
     import Doc.*
+
+    /** A redeemer of its own, `[tag, index, data, ex_units]`, is an element of the array form of
+      * [[Redeemers]], which decodes only below protocol version 12: so its tag reads as at 9, and
+      * [[RedeemerTag.Guarding]] fails.
+      */
+    private given Decoder[RedeemerTag] = RedeemerTag.decoder(using ProtocolVersion.conwayPV)
 
     given Ordering[Redeemer] with
         def compare(x: Redeemer, y: Redeemer): Int =

@@ -380,7 +380,12 @@ class OgmiosProviderTest extends AsyncFunSuite {
             // a native script is read from cbor when present ...
             assert(
               out(4).scriptRef ==
-                  Some(ScriptRef(Script.Native.fromCbor(ByteString.fromHex(nativeCbor).bytes)))
+                  Some(
+                    ScriptRef(
+                      Script.Native
+                          .fromCbor(ByteString.fromHex(nativeCbor).bytes, ProtocolVersion.conwayPV)
+                    )
+                  )
             )
             // ... and from json when cbor is absent
             val keyHashValue = AddrKeyHash.fromByteString(ByteString.fromHex(keyHash))

@@ -241,6 +241,26 @@ follow yet.
     round-trips at 12 with the same bytes and fails at 11.
   - MiMa reports no problem except the recorded `PoolRegistration` break. For each decoder that
     gains the protocol version, MiMa passes, with the old given kept if needed.
+- **Delivered as three PRs**, each from master: (a) native scripts, the redeemer tag and the
+  decoders of scripts and outputs; (b) the transaction envelope; (c) certificates and the BLS key.
+- **(a) Done.** Upstream had not changed `DijkstraNativeScriptRaw` or `DijkstraPlutusPurpose` since
+  the baseline. What differs from the design:
+  - A reference script decodes in an output, so `Script`, `ScriptRef`, `TransactionOutput` and
+    `Utxo` take the protocol version too, under the AGENTS.md rule; their 1.5.0 givens, and the
+    `Utxos` decoders, stay deprecated and read at 9. A reference script of a language fails below
+    the protocol version that introduced it, as `AlonzoScript` does.
+  - What reads the chain's own state, the Kupo and Ogmios readers, the bloxbean interop and the
+    UTxOs of the JavaScript API, reads at 12: the node accepted every script the chain holds.
+  - `Timelock.evaluate` takes no guards: a `RequireGuard` does not hold, as in a transaction
+    without guards, until step 4 evaluates it against `guards`.
+  - A standalone `Redeemer`, an element of the array form, reads its tag as at 9: the array form
+    decodes only below 12.
+- **(c) Decided:** since cardano-ledger `318b9baddc` (2026-12-12) the BLS key is uncompressed,
+  `[bls_pubkey : bytes .size 192, bls_possession_proof : bytes .size 96]`, and cardano-base fails
+  to decode a point that is not on the curve or is the point at infinity. The decoder checks the
+  sizes only; the point checks come in step 15, with the proof of possession, because Scalus has
+  no decoding of uncompressed points on its three platforms, and the emulator rejects a key until
+  then.
 
 ### 3. Dijkstra body fields
 
@@ -471,7 +491,8 @@ submit transactions that use it.
   - the account-balance and starting-account-balance interval checks, with their missing-account
     and wrong-network failures (`Rules/Entities.hs`);
   - the BLS key of a pool registration: `BlsKeyInvalidProofOfPossession` and
-    `BlsKeyAlreadyRegistered` (`Rules/Pool.hs`), with the key kept in the emulator's pool state;
+    `BlsKeyAlreadyRegistered` (`Rules/Pool.hs`), with the key kept in the emulator's pool state,
+    and the point checks of decoding (on the curve, not at infinity), which step 2 left out;
   - removal of the step 4 "not supported" failures for these items.
 - **Design:** [01, Keys 23–27](01-ledger-model.md#keys-2327) and
   [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys); needs its own short design

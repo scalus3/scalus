@@ -24,6 +24,9 @@ import scalus.utils.Hex.hexToBytes
   */
 class NestingStackTest extends AnyFunSuite {
 
+    // the scripts and outputs here are those of protocol version 9
+    private given ProtocolVersion = ProtocolVersion.conwayPV
+
     private val limit = Cbor.maxMetadataAndScriptNestingLevels
 
     /** How deep a recursion that does nothing else goes before it overflows the stack. */

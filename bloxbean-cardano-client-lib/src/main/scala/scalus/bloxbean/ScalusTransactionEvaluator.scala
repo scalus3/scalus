@@ -227,5 +227,7 @@ class ScalusTransactionEvaluator(
             case ledger.RedeemerTag.Reward    => RedeemerTag.Reward
             case ledger.RedeemerTag.Voting    => RedeemerTag.Voting
             case ledger.RedeemerTag.Proposing => RedeemerTag.Proposing
+            case ledger.RedeemerTag.Guarding =>
+                throw IllegalArgumentException("bloxbean has no redeemer tag for Guarding")
     }
 }

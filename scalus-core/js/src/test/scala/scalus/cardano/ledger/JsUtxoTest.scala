@@ -118,11 +118,29 @@ class JsUtxoTest extends AnyFunSuite {
             (TransactionOutput(address, Value.ada(1)), TransactionOutput(address, Value.ada(2)))
         val map = Cbor.encode(Map(a -> x, b -> y)).toByteArray
         val pairs = Cbor.encode(Vector(Utxo(a, x), Utxo(b, y), Utxo(a, y))).toByteArray
-        assert(Cbor.decode(map).to(using Utxos.mapDecoder).value == Map(a -> x, b -> y))
+        assert(
+          Cbor.decode(map).to(using Utxos.mapDecoder(ProtocolVersion.dijkstraPV)).value == Map(
+            a -> x,
+            b -> y
+          )
+        )
         // A later pair with the same input replaces an earlier one.
-        assert(Cbor.decode(pairs).to(using Utxos.pairsDecoder).value == Map(a -> y, b -> y))
-        assert(Cbor.decode(map).to(using Utxos.mapOrPairsDecoder).value == Map(a -> x, b -> y))
-        assert(Cbor.decode(pairs).to(using Utxos.mapOrPairsDecoder).value == Map(a -> y, b -> y))
+        assert(
+          Cbor.decode(pairs).to(using Utxos.pairsDecoder(ProtocolVersion.dijkstraPV)).value == Map(
+            a -> y,
+            b -> y
+          )
+        )
+        assert(
+          Cbor.decode(map)
+              .to(using Utxos.mapOrPairsDecoder(ProtocolVersion.dijkstraPV))
+              .value == Map(a -> x, b -> y)
+        )
+        assert(
+          Cbor.decode(pairs)
+              .to(using Utxos.mapOrPairsDecoder(ProtocolVersion.dijkstraPV))
+              .value == Map(a -> y, b -> y)
+        )
     }
 
     test("withScriptRef takes { type, script } with the Plutus script in any wrapping") {
@@ -204,7 +222,10 @@ class JsUtxoTest extends AnyFunSuite {
         assert((plain.`type`, plain.script) == ("Native", native))
         assert(
           JsHashes
-              .scriptHash(record) == Script.Native.fromCbor(Hex.hexToBytes(native)).scriptHash.toHex
+              .scriptHash(record) == Script.Native
+              .fromCbor(Hex.hexToBytes(native), ProtocolVersion.conwayPV)
+              .scriptHash
+              .toHex
         )
         assert(
           JsHashes.scriptHash(record) != Script.Native(Timelock.TimeStart(10)).scriptHash.toHex

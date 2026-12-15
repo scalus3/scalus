@@ -128,8 +128,9 @@ private[node] object OgmiosJson {
           script("language").str,
           ByteString.fromHex(script("cbor").str),
           script.get("cbor") match
-              case Some(cbor) => Script.Native.fromCbor(cbor.str.hexToBytes)
-              case None       => Script.Native(Timelock.readOgmios(script("json")))
+              case Some(cbor) =>
+                  Script.Native.fromCbor(cbor.str.hexToBytes, NodeServices.chainStateVersion)
+              case None => Script.Native(Timelock.readOgmios(script("json")))
         )
     }
 

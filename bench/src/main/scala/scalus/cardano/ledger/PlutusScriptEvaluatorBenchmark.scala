@@ -97,6 +97,7 @@ class PlutusScriptEvaluatorBenchmark {
     }
 
     private def evaluateFromCbor(txCbor: Array[Byte], utxoCbor: Array[Byte]): Int = {
+        given ProtocolVersion = ProtocolVersion.conwayPV
         val tx = Transaction.fromCbor(txCbor)
         val utxos = Cbor.decode(utxoCbor).to[Map[TransactionInput, TransactionOutput]].value
         evaluator.evalPlutusScripts(tx, utxos).size

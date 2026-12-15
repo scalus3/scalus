@@ -374,6 +374,8 @@ object PlutusScriptEvaluator {
         case RedeemerTag.Mint      => 3
         case RedeemerTag.Voting    => 4
         case RedeemerTag.Proposing => 5
+        // after the scripts of Conway (`getDijkstraScriptsNeeded` in Dijkstra/UTxO.hs)
+        case RedeemerTag.Guarding => 6
 
     /** [[collectErrors]] skips a Plutus V4 script, as its evaluation is not implemented. */
     private def notCollectedV4: Nothing =

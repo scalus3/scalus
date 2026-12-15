@@ -10,6 +10,7 @@ import scalus.uplc.{DeBruijnedProgram, DefaultUni, Program, ProgramFlatCodec, Te
 import scalus.uplc.internal.TermTraversal.exists
 import scalus.utils.{Pretty, Style}
 
+import scala.annotation.targetName
 import scala.util.control.NonFatal
 
 /** Represents a script in Cardano */
@@ -183,11 +184,15 @@ object Script {
         /** A native script encoded canonically. */
         def apply(script: Timelock): Native = new Native(KeepRaw(script))
 
-        /** A native script decoded from `cbor` that keeps these bytes, a non-minimal encoding
-          * included.
+        /** A native script decoded from `cbor` as at `protocolVersion`, that keeps these bytes, a
+          * non-minimal encoding included.
           */
-        def fromCbor(cbor: Array[Byte]): Native =
-            new Native(KeepRaw.unsafe(Timelock.fromCbor(cbor), cbor))
+        def fromCbor(cbor: Array[Byte], protocolVersion: ProtocolVersion): Native =
+            new Native(KeepRaw.unsafe(Timelock.fromCbor(cbor, protocolVersion), cbor))
+
+        /** A native script decoded from `cbor` as at protocol version 9, that keeps these bytes. */
+        @deprecated("use fromCbor(cbor, protocolVersion)", "1.5.0")
+        def fromCbor(cbor: Array[Byte]): Native = fromCbor(cbor, ProtocolVersion.conwayPV)
 
         /** Binds the timelock. */
         def unapply(native: Native): Some[Timelock] = Some(native.script)
@@ -200,9 +205,18 @@ object Script {
                 w.write(native.script)
             else w.write(native.binaryScript)
 
-        /** Keeps the bytes the timelock is decoded from. */
-        given decoder(using OriginalCborByteArray): Decoder[Native] =
+        /** Keeps the bytes the timelock is decoded from, and reads it as at the protocol version
+          * (see [[Timelock.decoder]]).
+          */
+        given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[Native] =
             Decoder(r => new Native(r.read[KeepRaw[Timelock]]()))
+
+        /** The given decoder of Scalus 1.5, kept for compiled code. It reads at protocol version 9.
+          */
+        @deprecated("use Native.decoder, which takes the protocol version", "1.5.0")
+        @targetName("decoder")
+        def decoderAtConway(using OriginalCborByteArray): Decoder[Native] =
+            decoder(using summon[OriginalCborByteArray], ProtocolVersion.conwayPV)
     }
 
     /** Plutus V1 script */
@@ -295,15 +309,58 @@ object Script {
 
     given Encoder[Script] = deriveEncoder
 
-    /** Decodes a native script keeping its bytes, which `OriginalCborByteArray` holds. */
-    given decoder(using OriginalCborByteArray): Decoder[Script] = deriveDecoder
-
-    /** A script decoded from `cbor`, `[language, script]`, that keeps the bytes of a native script.
+    /** Decodes `[language, script]` as the ledger's `AlonzoScript` decoder does at the protocol
+      * version, from an array of 2 or of an indefinite length:
+      *
+      *   - a native script reads as at the protocol version (see [[Timelock.decoder]]), and keeps
+      *     its bytes, which `OriginalCborByteArray` holds;
+      *   - a Plutus script fails below the protocol version that introduced its language: V2 below
+      *     7, V3 below 9, V4 below 12.
       */
-    def fromCbor(cbor: Array[Byte]): Script = {
+    given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[Script] = Decoder { r =>
+        val pv = summon[ProtocolVersion]
+
+        /** Reads the bytes of a script of `language`, which the protocol version must have */
+        def plutus(language: Language): ByteString = {
+            if pv.toMajor < language.introducedInVersion then
+                r.validationFailure(
+                  s"$language is not supported until protocol version " +
+                      s"${language.introducedInVersion.version}"
+                )
+            r.read[ByteString]()
+        }
+
+        val unbounded = r.readArrayOpen(2)
+        val script = r.readInt() match
+            case 0   => r.read[Native]()
+            case 1   => PlutusV1(plutus(Language.PlutusV1))
+            case 2   => PlutusV2(plutus(Language.PlutusV2))
+            case 3   => PlutusV3(plutus(Language.PlutusV3))
+            case 4   => PlutusV4(plutus(Language.PlutusV4))
+            case tag => r.validationFailure(s"Invalid script tag: $tag")
+        r.readArrayClose(unbounded, script)
+    }
+
+    /** The given decoder of Scalus 1.5, kept for compiled code. It reads at protocol version 9. */
+    @deprecated("use Script.decoder, which takes the protocol version", "1.5.0")
+    @targetName("decoder")
+    def decoderAtConway(using OriginalCborByteArray): Decoder[Script] =
+        decoder(using summon[OriginalCborByteArray], ProtocolVersion.conwayPV)
+
+    /** A script decoded from `cbor`, `[language, script]`, as at `protocolVersion`, that keeps the
+      * bytes of a native script.
+      */
+    def fromCbor(cbor: Array[Byte], protocolVersion: ProtocolVersion): Script = {
         given OriginalCborByteArray = OriginalCborByteArray(cbor)
+        given ProtocolVersion = protocolVersion
         Cbor.decode(cbor).to[Script].value
     }
+
+    /** A script decoded from `cbor` as at protocol version 9, that keeps the bytes of a native
+      * script.
+      */
+    @deprecated("use fromCbor(cbor, protocolVersion)", "1.5.0")
+    def fromCbor(cbor: Array[Byte]): Script = fromCbor(cbor, ProtocolVersion.conwayPV)
 
     import Doc.*
     import Pretty.inParens

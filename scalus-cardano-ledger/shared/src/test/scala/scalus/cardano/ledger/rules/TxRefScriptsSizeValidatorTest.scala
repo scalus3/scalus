@@ -104,7 +104,10 @@ class TxRefScriptsSizeValidatorTest extends AnyFunSuite {
 
     test("measures a native script by its original bytes") {
         // originalBytesSize: 7 bytes, where the canonical encoding 82040a has 3
-        val native = Script.Native.fromCbor(ByteString.fromHex("82041a0000000a").bytes)
+        val native = Script.Native.fromCbor(
+          ByteString.fromHex("82041a0000000a").bytes,
+          ProtocolVersion.conwayPV
+        )
         val transaction = tx(Seq.empty, Seq(input(0), input(1)))
         def utxos(plutusSize: Int): Utxos = Map(
           input(0) -> withScript(native),
