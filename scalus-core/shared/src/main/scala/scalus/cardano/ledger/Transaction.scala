@@ -152,13 +152,17 @@ object Transaction {
             case _ => partsEncoder.write(w, tx)
     }
 
-    /** Decodes a transaction as cardano-ledger's `AlonzoTx` decoder does (Alonzo to Conway).
+    /** Decodes a submitted transaction as cardano-ledger does: its `AlonzoTx` decoder from Alonzo
+      * to Conway, and `decodeDijkstraTopTxInMempool` from protocol version 12.
       *
       * Since cardano-ledger-alonzo 1.16.0.0 (cardano-node 11.1.3) the `isValid` flag is optional,
       * so that a transaction built for an era before Alonzo can be submitted later: when the
       * element after the witnesses is a CBOR bool it is the flag, otherwise it is the auxiliary
       * data, `isValid` is true, and the record has 3 elements instead of 4. As in the ledger, the
       * length is checked after the elements are read.
+      *
+      * From protocol version 12 the flag may only be `true`: `false` fails, as the block producer
+      * alone marks a transaction invalid (see [[fromBlockCbor]]).
       */
     given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[Transaction] =
         Decoder { r =>
@@ -175,6 +179,8 @@ object Transaction {
             val witnessSet = r.read[KeepRaw[TransactionWitnessSet]]()
             val flagSupplied = r.hasBoolean
             val isValid = if flagSupplied then r.readBoolean() else true
+            if !isValid && summon[ProtocolVersion] >= ProtocolVersion.dijkstraPV then
+                r.validationFailure("Value `false` not allowed for `isPhase2Valid`")
             val auxiliaryData = r.read[Option[KeepRaw[AuxiliaryData]]]()
             val expected = if flagSupplied then 4L else 3L
             if length < 0 then
@@ -189,6 +195,44 @@ object Transaction {
             val end = if di == DataItem.EndOfInput then r.input.cursor else r.cursor
             val bytes = summon[OriginalCborByteArray].slice(start.toInt, end.toInt)
             Decoded(body, witnessSet, isValid, auxiliaryData, bytes)
+        }
+
+    /** Decodes a transaction in the form of a block body from protocol version 12,
+      * `[body, witnesses, auxiliary data / nil, isValid]`, as cardano-ledger's
+      * `decodeDijkstraTopTxInBlock`: the `isValid` flag comes last, is mandatory and may be
+      * `false`, as the block producer sets it.
+      *
+      * The transaction keeps the bytes of its body, witness set and auxiliary data, but not those
+      * of the block form: [[Transaction.toCbor]] writes it in the form of a submitted transaction,
+      * `[body, witnesses, isValid, auxiliary data]`, which [[fromCbor]] reads back if `isValid` is
+      * true.
+      *
+      * @throws io.bullet.borer.Borer.Error
+      *   if the bytes are not such a transaction, or `protocolVersion` is below 12, which has no
+      *   transactions of this form
+      */
+    def fromBlockCbor(bytes: Array[Byte], protocolVersion: ProtocolVersion): Transaction = {
+        given OriginalCborByteArray = OriginalCborByteArray(bytes)
+        given ProtocolVersion = protocolVersion
+        Cbor.decode(bytes)(using blockDecoder)
+    }
+
+    /** The decoder of [[fromBlockCbor]]. */
+    private[ledger] def blockDecoder(using
+        OriginalCborByteArray,
+        ProtocolVersion
+    ): Decoder[Transaction] =
+        Decoder { r =>
+            if summon[ProtocolVersion] < ProtocolVersion.dijkstraPV then
+                r.validationFailure(
+                  "A transaction of a block has its isValid flag last only from protocol version 12"
+                )
+            val unbounded = r.readArrayOpen(4)
+            val body = r.read[KeepRaw[TransactionBody]]()
+            val witnessSet = r.read[KeepRaw[TransactionWitnessSet]]()
+            val auxiliaryData = r.read[Option[KeepRaw[AuxiliaryData]]]()
+            val isValid = r.readBoolean()
+            r.readArrayClose(unbounded, Transaction(body, witnessSet, isValid, auxiliaryData))
         }
 
     /** Encoder for fee calculation (omits isValid field for Mary-era compatibility) */
