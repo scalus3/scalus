@@ -171,7 +171,7 @@ class EvalPlutusScriptsTest extends AnyFunSuite {
     ): Seq[Redeemer] = {
         val tx = Transaction.fromCbor(txCborBytes)
         val utxo =
-            Cbor.decode(utxoCborBytes).to[Map[TransactionInput, TransactionOutput]].value
+            Cbor.decode(utxoCborBytes).to(using Utxos.mapDecoder(ProtocolVersion.conwayPV)).value
         val params: ProtocolParams = CardanoInfo.mainnet.protocolParams
         val costModels = params.costModels
         val evaluator = PlutusScriptEvaluator(

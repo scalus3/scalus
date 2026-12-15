@@ -103,6 +103,8 @@ object RedeemerManagement {
                     .getOrElse(Vector.empty)
                     .lift(index)
                     .map(RedeemerPurpose.ForVote.apply)
+            // No purpose names a guard yet: a guard redeemer stays in the witness set as it is
+            case RedeemerTag.Guarding => None
 
         purposeOpt.map(purpose => DetachedRedeemer(redeemer.data, purpose))
     }

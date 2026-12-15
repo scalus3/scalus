@@ -520,7 +520,10 @@ class EmulatorParityTest extends AnyFunSuite {
 
     test("a native reference script keeps its original bytes through submit and query") {
         // `RequireTimeAfter 10` with the slot in 5 bytes, which re-encodes as 82040a
-        val native = Script.Native.fromCbor(ByteString.fromHex("82041a0000000a").bytes)
+        val native = Script.Native.fromCbor(
+          ByteString.fromHex("82041a0000000a").bytes,
+          ProtocolVersion.conwayPV
+        )
         val utxos = genesisUtxos(Value.ada(100))
         val emulator = emulatorOver(utxos)
         val built = TxBuilder(testEnv)

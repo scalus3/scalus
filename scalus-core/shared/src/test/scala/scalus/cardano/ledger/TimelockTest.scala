@@ -9,6 +9,9 @@ import scalus.cardano.ledger.*
 
 class TimelockTest extends AnyFunSuite with ScalaCheckPropertyChecks with ArbitraryInstances:
 
+    // round trips at protocol version 12, where every native script decodes
+    private given ProtocolVersion = ProtocolVersion.dijkstraPV
+
     // Helper method to create KeyHash for testing
     private def keyHash(s: String): AddrKeyHash = Hash(
       platform.blake2b_224(ByteString.fromString(s))
@@ -390,4 +393,5 @@ class TimelockTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitr
         assert(e.getMessage.contains("never"))
 
     private def encode(value: Timelock): Array[Byte] = value.toCbor
-    private def decode[A: Decoder](bytes: Array[Byte]): Timelock = Timelock.fromCbor(bytes)
+    private def decode[A: Decoder](bytes: Array[Byte]): Timelock =
+        Timelock.fromCbor(bytes, summon[ProtocolVersion])

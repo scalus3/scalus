@@ -144,8 +144,11 @@ object Interop {
     /// Helper for null check
     extension [A](inline a: A) inline infix def ??(b: => A): A = if a != null then a else b
 
+    /** The reference script of an output of the chain, read at the latest protocol version Scalus
+      * knows, which rejects no script the chain holds.
+      */
     private[bloxbean] def getScriptFromScriptRefBytes(scriptRefBytes: Array[Byte]): Script = {
-        Script.fromCbor(scriptRefBytes)
+        Script.fromCbor(scriptRefBytes, scalus.cardano.ledger.ProtocolVersion.dijkstraPV)
     }
 
     /** Converts Cardano Client Lib's [[com.bloxbean.cardano.client.plutus.spec.PlutusData]] to

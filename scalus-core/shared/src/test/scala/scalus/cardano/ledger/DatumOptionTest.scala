@@ -9,6 +9,9 @@ import scalus.utils.Hex
 /** Inline datums keep their original CBOR, spec [SC-13] to [SC-13h]. */
 class DatumOptionTest extends AnyFunSuite {
 
+    // the scripts and outputs here are those of protocol version 9
+    private given ProtocolVersion = ProtocolVersion.conwayPV
+
     /** `Constr 0 [10]` with the integer in 5 bytes: valid, but not the minimal encoding. */
     private val probeDatumHex = "d879811a0000000a"
     private val canonicalDatumHex = "d8799f0aff"

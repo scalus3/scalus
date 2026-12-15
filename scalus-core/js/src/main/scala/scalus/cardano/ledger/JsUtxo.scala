@@ -275,9 +275,14 @@ object JsUtxo {
         wrap(input, output)
     }
 
+    /** The protocol version the JavaScript API reads a UTxO at: the latest Scalus knows, which
+      * rejects no output the chain holds.
+      */
+    private[scalus] given utxoProtocolVersion: ProtocolVersion = ProtocolVersion.dijkstraPV
+
     /** `[input, output]`, or a CBOR map as `toCbor` wrote it up to 1.2. */
     private val pairOrMap: Decoder[Utxos] = Decoder { r =>
-        if r.hasMapHeader || r.hasMapStart then Utxos.mapDecoder.read(r)
+        if r.hasMapHeader || r.hasMapStart then Utxos.mapDecoder(summon[ProtocolVersion]).read(r)
         else Map(r.read[Utxo]().toTuple)
     }
 
@@ -308,7 +313,10 @@ object JsUtxo {
         def plutus =
             ByteString.unsafeFromArray(Cbor.encode(flatOf(fields.script, "script")).toByteArray)
         fields.`type`.asInstanceOf[Any] match
-            case "Native"   => decodeOf(fields.script, "script")(Script.Native.fromCbor)
+            case "Native" =>
+                decodeOf(fields.script, "script")(
+                  Script.Native.fromCbor(_, summon[ProtocolVersion])
+                )
             case "PlutusV1" => Script.PlutusV1(plutus)
             case "PlutusV2" => Script.PlutusV2(plutus)
             case "PlutusV3" => Script.PlutusV3(plutus)

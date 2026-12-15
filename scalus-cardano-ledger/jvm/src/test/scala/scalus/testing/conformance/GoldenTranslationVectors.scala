@@ -1,6 +1,6 @@
 package scalus.testing.conformance
 
-import scalus.cardano.ledger.{SlotConfig, Transaction, TransactionInput, TransactionOutput}
+import scalus.cardano.ledger.{ProtocolVersion, SlotConfig, Transaction, TransactionInput, TransactionOutput, Utxos}
 
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
@@ -80,7 +80,7 @@ object GoldenTranslationVectors {
 
         lazy val utxo: Map[TransactionInput, TransactionOutput] = {
             import io.bullet.borer.Cbor as BorerCbor
-            BorerCbor.decode(utxoBytes).to[Map[TransactionInput, TransactionOutput]].value
+            BorerCbor.decode(utxoBytes).to(using Utxos.mapDecoder(ProtocolVersion.conwayPV)).value
         }
 
         /** The payload of the `VersionedTxInfo` sum: `[conIdx, txInfoRecord]`. The constructor

@@ -354,24 +354,33 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
           * termination and reasonable test data
           */
         val genTimelock: Gen[Timelock] = Gen.sized { size =>
-            genTimelockWithDepth(size.min(3)) // Cap maximum depth at 3 as per requirements
+            genTimelockWithDepth(size.min(3), guards = false) // Cap maximum depth at 3
+        }
+
+        /** Timelocks of protocol version 12, which may hold a [[Timelock.RequireGuard]]. */
+        val genDijkstraTimelock: Gen[Timelock] = Gen.sized { size =>
+            genTimelockWithDepth(size.min(3), guards = true)
         }
 
         /** Helper method to generate Timelock instances with controlled recursion depth
           *
           * @param depth
           *   Maximum nesting depth for recursive Timelock structures
+          * @param guards
+          *   whether a [[Timelock.RequireGuard]] may be generated
           * @return
           *   A generator for Timelock instances
           */
-        private def genTimelockWithDepth(depth: Int): Gen[Timelock] = {
+        private def genTimelockWithDepth(depth: Int, guards: Boolean): Gen[Timelock] = {
+            val genGuard = arbitrary[Credential].map(Timelock.RequireGuard.apply)
             if depth <= 0 then
                 // Base cases - non-recursive Timelock variants
-                Gen.oneOf(
+                val leaves = scala.List(
                   genKeyHash.map(Timelock.Signature.apply),
                   genSlotNo.map(Timelock.TimeStart.apply),
                   genSlotNo.map(Timelock.TimeExpire.apply)
                 )
+                Gen.oneOf(if guards then genGuard :: leaves else leaves).flatMap(identity)
             else
                 // Calculate a reduced depth for nested generators
                 val reducedDepth = depth - 1
@@ -381,7 +390,7 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                     n <- Gen.choose(1, 5) // Reasonable limit for number of nested scripts
                     scripts <- Gen.buildableOfN[IndexedSeq[Timelock], Timelock](
                       n,
-                      genTimelockWithDepth(reducedDepth)
+                      genTimelockWithDepth(reducedDepth, guards)
                     )
                 yield scripts
 
@@ -391,6 +400,7 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
                   (3, genKeyHash.map(Timelock.Signature.apply)),
                   (2, genSlotNo.map(Timelock.TimeStart.apply)),
                   (2, genSlotNo.map(Timelock.TimeExpire.apply)),
+                  (if guards then 2 else 0, genGuard),
 
                   // Recursive variants with reduced depth
                   (1, genNestedTimelocks.map(Timelock.AllOf.apply)),
@@ -406,15 +416,27 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
         }
     }
     // FIXME: autoDerived for Script is not working correctly
+    /** Scripts of protocol versions 9 to 11. A Plutus V4 script and a native script with a
+      * `RequireGuard` decode only from 12: see [[genDijkstraScript]].
+      */
     given Arbitrary[Script] = Arbitrary {
         Gen.oneOf(
           arbitrary[Script.Native],
           arbitrary[Script.PlutusV1],
           arbitrary[Script.PlutusV2],
-          arbitrary[Script.PlutusV3],
-          arbitrary[Script.PlutusV4],
+          arbitrary[Script.PlutusV3]
         )
     }
+
+    /** Scripts of protocol version 12, which may be Plutus V4 or hold a `RequireGuard`. */
+    def genDijkstraScript: Gen[Script] =
+        Gen.oneOf(
+          TimelockGen.genDijkstraTimelock.map(Script.Native(_)),
+          arbitrary[Script.PlutusV1],
+          arbitrary[Script.PlutusV2],
+          arbitrary[Script.PlutusV3],
+          arbitrary[Script.PlutusV4]
+        )
     given Arbitrary[ScriptRef] = autoDerived
     given Arbitrary[Timelock] = Arbitrary(TimelockGen.genTimelock)
 
@@ -658,7 +680,9 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
     }
 
     // A derived enum of case objects fell back to `Gen.fail` at size 0 ([gen.size.derived-fallback])
-    given Arbitrary[RedeemerTag] = Arbitrary(Gen.oneOf(RedeemerTag.values.toSeq))
+    // Guarding decodes only from protocol version 12, in the map form (see DijkstraScriptsTest)
+    given Arbitrary[RedeemerTag] =
+        Arbitrary(Gen.oneOf(RedeemerTag.values.toSeq.filterNot(_ == RedeemerTag.Guarding)))
 
     // The redeemer chain (Redeemer, Redeemers, TransactionWitnessSet, Transaction, Block,
     // BlockFile) takes `RedeemerUnits` as a parameter, so a suite's own given reaches it. A plain
@@ -947,6 +971,21 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
 
     given Arbitrary[TransactionBody] = Arbitrary(genTransactionBody)
 
+    /** `body` without the reference scripts of the Plutus versions that `pv` does not have, which
+      * the ledger fails to decode (`AlonzoScript`).
+      */
+    def transactionBodyAt(pv: ProtocolVersion)(body: TransactionBody): TransactionBody = {
+        def at(output: Sized[TransactionOutput]): Sized[TransactionOutput] = output.value match
+            case babbage @ TransactionOutput.Babbage(_, _, _, Some(ScriptRef(script: PlutusScript)))
+                if pv.toMajor < script.language.introducedInVersion =>
+                Sized(babbage.copy(scriptRef = None): TransactionOutput)
+            case _ => output
+        body.copy(
+          outputs = body.outputs.map(at),
+          collateralReturnOutput = body.collateralReturnOutput.map(at)
+        )
+    }
+
     /** A block whose transactions decode at `pv`, the lowest protocol version of its era. Its
       * header has any protocol version, as a header may run ahead of the era.
       */
@@ -954,9 +993,12 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
         // Derived once per call, not once per draw.
         val genWitnessSet = arbitrary[TransactionWitnessSet].map(witnessSetAt(pv))
         val genAuxiliaryData = arbitrary[AuxiliaryData].map(auxiliaryDataAt(pv))
+        val genBody = arbitrary[TransactionBody].map(b => KeepRaw(transactionBodyAt(pv)(b)))
         for
             header <- arbitrary[BlockHeader]
-            transactionBodies <- genVectorOfSizeFromArbitrary[KeepRaw[TransactionBody]](1, 4)
+            transactionBodies <- genVectorOfSizeFromArbitrary[KeepRaw[TransactionBody]](1, 4)(using
+              Arbitrary(genBody)
+            )
             transactionBodiesSize = transactionBodies.size
             witnessSets <- Gen.containerOfN[IndexedSeq, TransactionWitnessSet](
               transactionBodiesSize,

@@ -388,7 +388,7 @@ object MempackParser {
 
                 val scriptBytes = bytes.slice(offset, offset + scriptLen.toInt)
                 // Parse native script from CBOR
-                val nativeScript = Script.Native.fromCbor(scriptBytes)
+                val nativeScript = Script.Native.fromCbor(scriptBytes, ProtocolVersion.conwayPV)
                 Some(ScriptRef(nativeScript))
             case 1 =>
                 // PlutusScript - first read version tag, then script bytes

@@ -13,6 +13,9 @@ import scalus.utils.Utils
   * the stack (NestingStackTest, on the JVM).
   */
 class RecursiveNestingTest extends AnyFunSuite {
+
+    // the scripts and outputs here are those of protocol version 9
+    private given ProtocolVersion = ProtocolVersion.conwayPV
     import RecursiveNestingTest.*
 
     private val limit = Cbor.maxMetadataAndScriptNestingLevels

@@ -57,7 +57,9 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
 ) extends js.Object {
 
     private var emulator: Emulator = {
-        val utxos = JsCbor.decode(initialUtxosCbor)(using Utxos.mapOrPairsDecoder)
+        val utxos = JsCbor.decode(initialUtxosCbor)(using
+          Utxos.mapOrPairsDecoder(JsUtxo.utxoProtocolVersion)
+        )
         val env =
             if slotConfig.underlying == SlotConfig.mainnet then UtxoEnv.testMainnet()
             else UtxoEnv.default

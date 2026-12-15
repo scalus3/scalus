@@ -33,7 +33,7 @@ private[node] object KupoJson {
               NodeServices.readScript(
                 json("language").str,
                 ByteString.fromArray(bytes),
-                Script.Native.fromCbor(bytes)
+                Script.Native.fromCbor(bytes, NodeServices.chainStateVersion)
               )
             )
     }

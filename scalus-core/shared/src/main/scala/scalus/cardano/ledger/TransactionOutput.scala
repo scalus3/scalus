@@ -249,13 +249,23 @@ object TransactionOutput:
 
                 w
 
-    /** CBOR decoder for TransactionOutput, as at protocol version 9 and later */
-    given Decoder[TransactionOutput] with
+    /** CBOR decoder for TransactionOutput, as the ledger reads one at the protocol version, which
+      * decides how a pointer address reads (see `Address.fromBytes`) and which scripts a reference
+      * script may be (see [[Script.decoder]]).
+      */
+    given decoder(using ProtocolVersion): Decoder[TransactionOutput] =
+        Decoder(r => TransactionOutput.read(r))
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use TransactionOutput.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_TransactionOutput extends Decoder[TransactionOutput]:
         def read(r: Reader): TransactionOutput =
             TransactionOutput.read(r)(using ProtocolVersion.conwayPV)
 
     /** Reads an output as the ledger does at protocol version `pv`, which decides how a pointer
-      * address reads (see `Address.fromBytes`).
+      * address reads (see `Address.fromBytes`) and which scripts a reference script may be.
       */
     private[ledger] def read(r: Reader)(using ProtocolVersion): TransactionOutput =
         // Check the data item type to determine the format

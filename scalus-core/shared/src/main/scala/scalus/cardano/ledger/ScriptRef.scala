@@ -24,19 +24,27 @@ object ScriptRef:
             w.writeBytes(scriptBytes)
             w
 
-    /** CBOR decoder for ScriptRef */
-    given Decoder[ScriptRef] with
-        def read(r: Reader): ScriptRef =
-            // Check for tag 24 (embedded CBOR)
-            val tag = r.readTag()
-            if tag != EmbeddedCBOR then
-                r.validationFailure(s"Expected tag 24 for ScriptRef, got $tag")
+    /** CBOR decoder for ScriptRef: the script embedded in tag 24 reads as at the protocol version
+      * (see [[Script.decoder]]).
+      */
+    given decoder(using pv: ProtocolVersion): Decoder[ScriptRef] = Decoder { r =>
+        // Check for tag 24 (embedded CBOR)
+        val tag = r.readTag()
+        if tag != EmbeddedCBOR then r.validationFailure(s"Expected tag 24 for ScriptRef, got $tag")
 
-            // Read the embedded CBOR bytes
-            val bytes: Array[Byte] = r.readBytes()
+        // Read the embedded CBOR bytes
+        val bytes: Array[Byte] = r.readBytes()
 
-            // Parse the bytes as a Script, keeping the bytes of a native script
-            ScriptRef(Script.fromCbor(bytes))
+        // Parse the bytes as a Script, keeping the bytes of a native script
+        ScriptRef(Script.fromCbor(bytes, pv))
+    }
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use ScriptRef.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_ScriptRef extends Decoder[ScriptRef]:
+        def read(r: Reader): ScriptRef = decoder(using ProtocolVersion.conwayPV).read(r)
 
     /** Pretty prints ScriptRef with script hash (concise) or full hex (detailed) */
     given Pretty[ScriptRef] = Pretty.instanceWithDetailed(

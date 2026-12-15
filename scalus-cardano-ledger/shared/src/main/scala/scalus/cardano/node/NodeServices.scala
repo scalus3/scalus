@@ -25,6 +25,11 @@ private[node] object NodeServices {
             UtxoQueryError.NotSupported(original, "The address cannot be encoded")
         )
 
+    /** The protocol version the scripts of the chain's state read at: the latest Scalus knows. The
+      * node accepted every script the chain holds, so this version rejects none of them.
+      */
+    val chainStateVersion: ProtocolVersion = ProtocolVersion.dijkstraPV
+
     /** The text of a failure, for an error message. */
     def describe(e: Throwable): String = Option(e.getMessage).getOrElse(e.toString)
 
