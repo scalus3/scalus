@@ -44,6 +44,35 @@ class DijkstraCertificateStepsTest extends AnyFunSuite {
         )
     }
 
+    test("registerStake of a script stake address needs the script from protocol version 12") {
+        val native = Script.Native(Timelock.AllOf(IndexedSeq.empty))
+        val stake = StakeAddress(Mainnet, StakePayload.Script(native.scriptHash))
+        val credential = stake.credential
+        // Below 12 the registration states no deposit, which needs no witness of the credential
+        assert(
+          certificates(conway)(_.registerStake(stake)) ==
+              Seq(Certificate.RegCert(credential, None))
+        )
+        // A registration that states its deposit needs the script, at any protocol version
+        def failsWithoutScript(env: CardanoInfo)(step: TxBuilder => TxBuilder): Unit = {
+            val error = intercept[TxBuilderException.BuildStepException](certificates(env)(step))
+            assert(error.stepError.isInstanceOf[StepError.WrongCredentialType], error)
+        }
+        failsWithoutScript(dijkstra)(_.registerStake(stake))
+        failsWithoutScript(conway)(
+          _.addSteps(
+            TransactionBuilderStep.IssueCertificate(
+              Certificate.RegCert(credential, Some(deposit)),
+              PubKeyWitness
+            )
+          )
+        )
+        assert(
+          certificates(dijkstra)(_.registerStake(stake, NativeScriptWitness.attached(native))) ==
+              Seq(Certificate.RegCert(credential, Some(deposit)))
+        )
+    }
+
     test("deregisterStake without a refund states the deposit from protocol version 12") {
         val native = Script.Native(Timelock.AllOf(IndexedSeq.empty))
         val stake = StakeAddress(Mainnet, StakePayload.Script(native.scriptHash))
