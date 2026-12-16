@@ -69,6 +69,10 @@
   version 9 an empty Plutus-script map and a repeated metadata label. From protocol version 12 a
   repeated key witness, bootstrap witness, native script, datum or redeemer fails, and so do
   redeemers in the array form. Below protocol version 9 redeemers in the map form fail.
+- Transaction bodies decode as the ledger decodes them, so bytes that decoded before can fail: a
+  repeated key, of which the last value won, and from protocol version 9 empty proposal procedures
+  (key 20). From protocol version 12 a body with sub-transactions (key 23) fails: Scalus does not
+  support them yet.
 - The given decoders of `AuxiliaryData` and `Redeemers` are `AuxiliaryData.decoder` and
   `Redeemers.decoder`, which take the protocol version with no default: decoding one of them on its
   own needs a `given ProtocolVersion`. Code compiled against 1.5.0 keeps decoding at version 9.
@@ -240,6 +244,10 @@
 - `TxBuilder` reports `WrongCredentialType` for a script stake registration that states its
   deposit (tag 7) without the script, as the ledger needs the script; it built a transaction the
   ledger rejects.
+- A transaction body decodes from an indefinite-length map, and with an empty input set, as the
+  ledger decodes it; both failed. The ledger rejects a transaction without inputs in its UTXO rule,
+  as `EmptyInputsValidator` does. A body without inputs, outputs or fee fails with a decoding
+  error; without a fee it threw `NoSuchElementException`, and without inputs or outputs it decoded.
 - A certificate's array must hold exactly the elements of its certificate, as the ledger's
   `decodeRecordSum` checks, and may have an indefinite length; the length was not checked, and an
   indefinite one failed.

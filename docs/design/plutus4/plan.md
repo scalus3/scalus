@@ -341,6 +341,13 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     `scalus-core`, and runs against the new classes. It includes a `Mirror.ProductOf`
     `fromProduct` call on a 20-element product.
 
+- **Delivered as three PRs**, each from master: (a) the body map and keys 0, 20 and 23; (b) key 14;
+  (c) keys 24–27, appended after `guards`.
+- **(a) Done.** Upstream had not changed `DijkstraTxBodyRaw`'s decoder or `Binary/Golden.hs` since
+  the baseline (checked at cardano-ledger `b6e86de5a7`, 2026-12-15). The body reads its map with
+  `LedgerMap.readFields`, as the witness set does. The envelope tests of step 2 (b) now take
+  upstream's body, which has no inputs.
+
 ### 4. Rules and emulator for key-hash and native guards
 
 - **Scope:**

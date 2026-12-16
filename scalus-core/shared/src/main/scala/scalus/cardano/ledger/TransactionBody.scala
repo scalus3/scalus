@@ -234,16 +234,26 @@ object TransactionBody:
 
             w
 
-    /** CBOR decoder for TransactionBody */
+    /** CBOR decoder for TransactionBody, as the ledger decodes a body (`SparseKeyed` in
+      * Conway/TxBody.hs, `DijkstraTxBodyRaw` in Dijkstra/TxBody.hs):
+      *
+      *   - the map may have a definite or an indefinite length; a repeated key and an unknown key
+      *     fail, and so does a body without inputs (key 0), outputs (key 1) or fee (key 2);
+      *   - the input set may be empty, as the CDDL's `set<transaction_input>`: the UTXO rule
+      *     rejects such a transaction, not the decoder. From protocol version 9 a repeated input
+      *     fails;
+      *   - from protocol version 9 empty proposal procedures (key 20) fail;
+      *   - from protocol version 12 sub-transactions (key 23) fail as not supported; below it, key
+      *     23 is unknown.
+      */
     given (using OriginalCborByteArray, ProtocolVersion): Decoder[TransactionBody] with
         def read(r: Reader): TransactionBody =
+            val pv = summon[ProtocolVersion]
             // Outputs and the collateral return read their addresses at this protocol version
             given Decoder[TransactionOutput] = TransactionOutput.read(_)
 
-            val mapSize = r.readMapHeader()
-
-            var inputs = TaggedSortedSet.empty[TransactionInput]
-            var outputs = IndexedSeq.empty[Sized[TransactionOutput]]
+            var inputs: Option[TaggedSortedSet[TransactionInput]] = None
+            var outputs: Option[IndexedSeq[Sized[TransactionOutput]]] = None
             var fee: Option[Coin] = None
             var ttl: Option[Long] = None
             var certificates = TaggedOrderedStrictSet.empty[Certificate]
@@ -263,89 +273,100 @@ object TransactionBody:
             var currentTreasuryValue: Option[Coin] = None
             var donation: Option[Coin] = None
 
-            var i = 0L
-            while i < mapSize do
-                val key = r.readInt()
+            // The sets and maps below reject a repeated element or key from protocol version 9, as
+            // the ledger's `decodeSet`, `decodeMap` and `decodeOSet` do.
+            LedgerMap.readFields(r, "TransactionBody") {
+                case 0 => // Inputs, which may be empty
+                    inputs =
+                        Some(TaggedSortedSet.readDistinct[TransactionInput](r, nonEmpty = false))
+                    true
+                case 1 => // Outputs
+                    outputs = Some(r.read[IndexedSeq[Sized[TransactionOutput]]]())
+                    true
+                case 2 => // Fee
+                    fee = Some(r.read[Coin]())
+                    true
+                case 3 => // TTL
+                    if r.hasOverLong then ttl = Some(r.readOverLong())
+                    else ttl = Some(r.readLong())
+                    true
+                case 4 => // Certificates
+                    certificates = r.read[TaggedOrderedStrictSet[Certificate]]()
+                    true
+                case 5 => // Withdrawals
+                    withdrawals = Some(Withdrawals.read(r))
+                    true
+                case 7 => // Auxiliary data hash
+                    auxiliaryDataHash = Some(r.read[AuxiliaryDataHash]())
+                    true
+                case 8 => // Validity start slot
+                    validityStartSlot = Some(r.readLong())
+                    true
+                case 9 => // Mint
+                    mint = Some(r.read[Mint]())
+                    true
+                case 11 => // Script data hash
+                    scriptDataHash = Some(r.read[ScriptDataHash]())
+                    true
+                case 13 => // Collateral inputs
+                    collateralInputs = TaggedSortedSet.readDistinct[TransactionInput](r)
+                    true
+                case 14 => // Required signers
+                    requiredSigners = TaggedSortedSet.readDistinct[AddrKeyHash](r)
+                    true
+                case 15 => // Network ID
+                    val id = r.readInt()
+                    if id != 0 && id != 1 then
+                        r.validationFailure(s"Network ID must be 0 or 1, got $id")
+                    networkId = Some(id)
+                    true
+                case 16 => // Collateral return output
+                    collateralReturnOutput = Some(r.read[Sized[TransactionOutput]]())
+                    true
+                case 17 => // Total collateral
+                    totalCollateral = Some(r.read[Coin]())
+                    true
+                case 18 => // Reference inputs
+                    referenceInputs = TaggedSortedSet.readDistinct[TransactionInput](r)
+                    true
+                case 19 => // Voting procedures
+                    votingProcedures = Some(r.read[VotingProcedures]())
+                    true
+                case 20 => // Proposal procedures
+                    // An `OSet` in the ledger, whose `decodeOSet` always rejects a repeat. The
+                    // Conway body rejects an empty one.
+                    val procedures = TaggedOrderedSet.readTagged[ProposalProcedure](r)
+                    if procedures.isEmpty && pv >= ProtocolVersion.conwayPV then
+                        r.validationFailure("Proposal procedures (key 20) must be non-empty")
+                    proposalProcedures =
+                        TaggedOrderedSet.from(TaggedOrderedSet.checkDuplicates(procedures))
+                    true
+                case 21 => // Current treasury value
+                    currentTreasuryValue = Some(r.read[Coin]())
+                    true
+                case 22 => // Treasury donation
+                    val value = r.read[Coin]()
+                    if value == Coin.zero then r.validationFailure("Donation cannot be zero")
+                    donation = Some(value)
+                    true
+                case 23 if pv >= ProtocolVersion.dijkstraPV => // Sub-transactions
+                    r.validationFailure(
+                      "Sub-transactions (key 23 of TransactionBody) are not supported"
+                    )
+                case _ => false
+            }
 
-                key match
-                    // The sets and maps below reject a repeated element or key from protocol
-                    // version 9, as the ledger's `decodeSet`, `decodeMap` and `decodeOSet` do.
-                    case 0 => // Inputs
-                        inputs = TaggedSortedSet.readDistinct[TransactionInput](r)
+            val missing = Seq(
+              Option.when(inputs.isEmpty)("inputs (key 0)"),
+              Option.when(outputs.isEmpty)("outputs (key 1)"),
+              Option.when(fee.isEmpty)("fee (key 2)")
+            ).flatten
+            if missing.nonEmpty then
+                r.validationFailure(s"TransactionBody has no ${missing.mkString(", ")}")
 
-                    case 1 => // Outputs
-                        outputs = r.read[IndexedSeq[Sized[TransactionOutput]]]()
-
-                    case 2 => // Fee
-                        fee = Some(r.read[Coin]())
-
-                    case 3 => // TTL
-                        if r.hasOverLong then ttl = Some(r.readOverLong())
-                        else ttl = Some(r.readLong())
-                    case 4 => // Certificates
-                        certificates = r.read[TaggedOrderedStrictSet[Certificate]]()
-
-                    case 5 => // Withdrawals
-                        withdrawals = Some(Withdrawals.read(r))
-
-                    case 7 => // Auxiliary data hash
-                        auxiliaryDataHash = Some(r.read[AuxiliaryDataHash]())
-
-                    case 8 => // Validity start slot
-                        validityStartSlot = Some(r.readLong())
-
-                    case 9 => // Mint
-                        mint = Some(r.read[Mint]())
-
-                    case 11 => // Script data hash
-                        scriptDataHash = Some(r.read[ScriptDataHash]())
-
-                    case 13 => // Collateral inputs
-                        collateralInputs = TaggedSortedSet.readDistinct[TransactionInput](r)
-
-                    case 14 => // Required signers
-                        requiredSigners = TaggedSortedSet.readDistinct[AddrKeyHash](r)
-
-                    case 15 => // Network ID
-                        val id = r.readInt()
-                        if id != 0 && id != 1 then
-                            r.validationFailure(s"Network ID must be 0 or 1, got $id")
-                        networkId = Some(id)
-
-                    case 16 => // Collateral return output
-                        collateralReturnOutput = Some(r.read[Sized[TransactionOutput]]())
-
-                    case 17 => // Total collateral
-                        totalCollateral = Some(r.read[Coin]())
-
-                    case 18 => // Reference inputs
-                        referenceInputs = TaggedSortedSet.readDistinct[TransactionInput](r)
-
-                    case 19 => // Voting procedures
-                        votingProcedures = Some(r.read[VotingProcedures]())
-
-                    case 20 => // Proposal procedures
-                        // An `OSet` in the ledger, whose `decodeOSet` always rejects a repeat.
-                        proposalProcedures = TaggedOrderedSet.from(
-                          TaggedOrderedSet.checkDuplicates(
-                            TaggedOrderedSet.readTagged[ProposalProcedure](r)
-                          )
-                        )
-                    case 21 => // Current treasury value
-                        currentTreasuryValue = Some(r.read[Coin]())
-
-                    case 22 => // Treasury donation
-                        val value = r.read[Coin]()
-                        if value == Coin.zero then r.validationFailure("Donation cannot be zero")
-                        donation = Some(value)
-
-                    case _ =>
-                        r.validationFailure(s"Unknown key $key in TransactionBody")
-                i += 1
-            end while
             TransactionBody(
-              inputs = inputs,
-              outputs = outputs,
+              inputs = inputs.get,
+              outputs = outputs.get,
               fee = fee.get,
               ttl = ttl,
               certificates = certificates,
