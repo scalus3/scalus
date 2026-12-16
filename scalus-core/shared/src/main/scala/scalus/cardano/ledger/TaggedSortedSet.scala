@@ -42,12 +42,16 @@ object TaggedSortedSet extends TaggedSeq:
       *
       * Two elements repeat when the ordering finds them equal, as with the ledger's `Ord`: two
       * bootstrap witnesses of one key repeat, whatever their signatures.
+      *
+      * From protocol version 9 an empty set fails too, as the CDDL's `nonempty_set`, unless
+      * `nonEmpty` is false, for a `set`, such as the inputs of a transaction body.
       */
-    private[ledger] def readDistinct[A: Decoder: Ordering](r: Reader)(using
-        pv: ProtocolVersion
+    private[ledger] def readDistinct[A: Decoder: Ordering](r: Reader, nonEmpty: Boolean = true)(
+        using pv: ProtocolVersion
     ): TaggedSortedSet[A] =
         if pv >= ProtocolVersion.conwayPV then
-            val elements = checkNonEmpty(readTagged(r))
+            val read = readTagged(r)
+            val elements = if nonEmpty then checkNonEmpty(read) else read
             val set = from(elements)
             if set.size != elements.size then
                 r.validationFailure(

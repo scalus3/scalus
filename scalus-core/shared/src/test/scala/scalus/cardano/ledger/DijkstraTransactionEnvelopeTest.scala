@@ -13,16 +13,14 @@ import scala.util.Try
   * (`decodeDijkstraTopTxInBlock`).
   *
   * The envelopes are those of `goldenIsPhase2ValidFlag` and `goldenBlockTransaction` in the
-  * Dijkstra era's `Binary/Golden.hs` of cardano-ledger. Their body has one input where upstream's
-  * has none: an empty input set decodes only from step 3 of the plan.
+  * Dijkstra era's `Binary/Golden.hs` of cardano-ledger, with upstream's body, which has no inputs.
   */
 class DijkstraTransactionEnvelopeTest extends AnyFunSuite {
     private val v11 = ProtocolVersion.vanRossemPV
     private val v12 = ProtocolVersion.dijkstraPV
 
-    private val input = TransactionInput(TransactionHash.fromHex("33" * 32), 0)
-    private val body: Array[Byte] =
-        Cbor.encode(TransactionBody(TaggedSortedSet(input), IndexedSeq.empty, Coin(0)))
+    // {0: 258([]), 1: [], 2: 0}
+    private val body: Array[Byte] = ByteString.fromHex("a300d901028001800200").bytes
     private val emptyWitnesses: Array[Byte] = Array(0xa0.toByte) // {}
     private val cborTrue: Array[Byte] = Array(0xf5.toByte)
     private val cborFalse: Array[Byte] = Array(0xf4.toByte)
