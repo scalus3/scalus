@@ -905,7 +905,9 @@ case class TxBuilder(
       * The deposit amount is taken from protocol parameters (stakeAddressDeposit). Below protocol
       * version 12 the certificate states no deposit (tag 0), and needs no signature of the stake
       * key. From 12, which has no such certificate, it states the deposit (tag 7), and the stake
-      * key must sign the transaction.
+      * key must sign the transaction. A script stake address then needs its script: register it
+      * with the overload that takes a witness, as this one fails to build with
+      * [[StepError.WrongCredentialType]].
       */
     def registerStake(stakeAddress: StakeAddress): TxBuilder = {
         val credential = stakeAddress.credential

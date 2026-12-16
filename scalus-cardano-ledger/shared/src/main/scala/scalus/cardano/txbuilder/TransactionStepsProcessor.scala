@@ -758,15 +758,15 @@ private class TransactionStepsProcessor(private var _ctx: Context) {
               witness,
               step
             )
-        case Certificate.RegCert(credential, _) =>
-            // Stake-credential registration is permissionless in the Conway ledger — it requires no
-            // witness from the credential being registered (only deregistration and delegation do).
-            // So a script credential registered with no explicit witness (the default PubKeyWitness
-            // sentinel from `registerStake(stakeAddress)`) is valid and must not be rejected as a
-            // credential/witness-type mismatch. An explicitly provided script/native witness is still
-            // honored (e.g. `registerStake(addr, attached(script, redeemer))`).
+        case Certificate.RegCert(credential, deposit) =>
+            // Only a registration without a deposit (tag 0) needs no witness of the credential, as
+            // in cardano-ledger's getScriptWitnessConwayTxCert. So a script credential with no
+            // explicit witness (the PubKeyWitness placeholder of `registerStake(stakeAddress)`) is
+            // valid only in that form. A registration that states its deposit (tag 7, the only form
+            // from protocol version 12, see getScriptWitnessDijkstraTxCert) needs the script, as
+            // `registerStake(addr, attached(script, redeemer))` provides.
             (credential, witness) match {
-                case (Credential.ScriptHash(_), PubKeyWitness) => Ok
+                case (Credential.ScriptHash(_), PubKeyWitness) if deposit.isEmpty => Ok
                 case _ =>
                     useNonSpendingWitness(
                       Operation.CertificateOperation(cert),
