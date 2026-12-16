@@ -91,8 +91,9 @@
   with no default: decoding a certificate on its own needs a `given ProtocolVersion`. From protocol
   version 12 a stake registration or deregistration without a deposit (tags 0 and 1) fails.
 - From protocol version 12 `TxBuilder.registerStake(stakeAddress)` states the deposit (tag 7), so
-  the stake key must sign the transaction, and `deregisterStake` with no refund states the deposit
-  of the protocol parameters (tag 8).
+  the stake key must sign the transaction, and a script stake address fails to build with
+  `WrongCredentialType`: register it with the overload that takes a witness. `deregisterStake`
+  with no refund states the deposit of the protocol parameters (tag 8).
 - `TransactionWitnessSet` has a ninth field, `plutusV4Scripts`, so a pattern that binds all eight
   fields of 1.5.0 needs a ninth binder. Its `apply` and `copy` are overloaded, so an argument whose
   type came from the parameter, such as `TaggedSortedMap(datums*)`, may need its type arguments.
@@ -236,6 +237,9 @@
   from V3 on; it flagged a missing datum.
 - A redeemer repeated in the array form keeps only its last entry, as the ledger reads the array
   into a map; both were kept, and counted twice in `totalExUnits`.
+- `TxBuilder` reports `WrongCredentialType` for a script stake registration that states its
+  deposit (tag 7) without the script, as the ledger needs the script; it built a transaction the
+  ledger rejects.
 - A certificate's array must hold exactly the elements of its certificate, as the ledger's
   `decodeRecordSum` checks, and may have an indefinite length; the length was not checked, and an
   indefinite one failed.
