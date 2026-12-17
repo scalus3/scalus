@@ -2,9 +2,11 @@ package scalus.cardano.ledger
 
 import io.bullet.borer.*
 import org.typelevel.paiges.Doc
+import scalus.uplc.builtin.Data
 import scalus.utils.{Pretty, Style}
 
 import scala.annotation.nowarn
+import scala.collection.immutable.SortedMap
 
 /** The body of a transaction.
   *
@@ -14,8 +16,8 @@ import scala.annotation.nowarn
   * rule: `guards` decides; a `requiredSigners` given alone is a legacy write, which sets the key
   * hashes; when both are given they must agree.
   *
-  * `guards` comes last, after the fields of Scalus 1.5, whose constructor, `apply` and `copy` stay
-  * as deprecated overloads for compiled code.
+  * The fields of protocol version 12, `guards` and keys 24 to 27, come after the fields of Scalus
+  * 1.5, whose constructor, `apply` and `copy` stay as deprecated overloads for compiled code.
   */
 case class TransactionBody private[ledger] (
     /** Transaction inputs to spend */
@@ -88,7 +90,30 @@ case class TransactionBody private[ledger] (
       * order, and a V4 script sees it. Below protocol version 12 the guards are key hashes: the
       * required signers.
       */
-    guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty
+    guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty,
+
+    /** The guards that this transaction requires of its top-level transaction (key 24, from
+      * protocol version 12), each with the datum of its script: a Plutus script guard needs one, a
+      * key hash or a native script guard none. The top-level transaction must have each of them
+      * among its [[guards]].
+      */
+    requiredTopLevelGuards: SortedMap[Credential, Option[Data]] = SortedMap.empty,
+
+    /** The coin deposited into each account (key 25, from protocol version 12). The deposits are
+      * produced value, and the ledger credits them to the accounts.
+      */
+    directDeposits: SortedMap[RewardAccount, Coin] = SortedMap.empty,
+
+    /** The interval that the balance of each account must lie in when the transaction is applied
+      * (key 26, from protocol version 12).
+      */
+    accountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] = SortedMap.empty,
+
+    /** The interval that the balance of each account must lie in before the transaction and its
+      * sub-transactions are applied (key 27, from protocol version 12).
+      */
+    startingAccountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] =
+        SortedMap.empty
 ):
     /** The key hashes of [[guards]], sorted: the signatures that the guards require, as the
       * ledger's `reqSignerHashesTxBodyG`. A V1–V3 script sees them as `txInfoSignatories`.
@@ -155,7 +180,13 @@ case class TransactionBody private[ledger] (
         proposalProcedures: TaggedOrderedSet[ProposalProcedure] = this.proposalProcedures,
         currentTreasuryValue: Option[Coin] = this.currentTreasuryValue,
         donation: Option[Coin] = this.donation,
-        guards: TaggedOrderedStrictSet[Credential] = this.guards
+        guards: TaggedOrderedStrictSet[Credential] = this.guards,
+        requiredTopLevelGuards: SortedMap[Credential, Option[Data]] = this.requiredTopLevelGuards,
+        directDeposits: SortedMap[RewardAccount, Coin] = this.directDeposits,
+        accountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] =
+            this.accountBalanceIntervals,
+        startingAccountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] =
+            this.startingAccountBalanceIntervals
     ): TransactionBody =
         val resolved = TransactionBody.guardsOfCopy(this, requiredSigners, guards)
         new TransactionBody(
@@ -179,14 +210,39 @@ case class TransactionBody private[ledger] (
           proposalProcedures,
           currentTreasuryValue,
           donation,
-          resolved
+          resolved,
+          requiredTopLevelGuards,
+          directDeposits,
+          accountBalanceIntervals,
+          startingAccountBalanceIntervals
         )
 
     /** A copy of this body with `guards`: `copy(guards = guards)`, for Java and Kotlin */
     def withGuards(guards: TaggedOrderedStrictSet[Credential]): TransactionBody =
         copy(guards = guards)
 
-    /** The constructor of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards */
+    /** A copy of this body with `requiredTopLevelGuards`, for Java and Kotlin */
+    def withRequiredTopLevelGuards(
+        requiredTopLevelGuards: SortedMap[Credential, Option[Data]]
+    ): TransactionBody = copy(requiredTopLevelGuards = requiredTopLevelGuards)
+
+    /** A copy of this body with `directDeposits`, for Java and Kotlin */
+    def withDirectDeposits(directDeposits: SortedMap[RewardAccount, Coin]): TransactionBody =
+        copy(directDeposits = directDeposits)
+
+    /** A copy of this body with `accountBalanceIntervals`, for Java and Kotlin */
+    def withAccountBalanceIntervals(
+        accountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval]
+    ): TransactionBody = copy(accountBalanceIntervals = accountBalanceIntervals)
+
+    /** A copy of this body with `startingAccountBalanceIntervals`, for Java and Kotlin */
+    def withStartingAccountBalanceIntervals(
+        startingAccountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval]
+    ): TransactionBody = copy(startingAccountBalanceIntervals = startingAccountBalanceIntervals)
+
+    /** The constructor of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards,
+      * and the other fields of protocol version 12 are empty
+      */
     @deprecated("use TransactionBody.apply", "1.5.0")
     def this(
         inputs: TaggedSortedSet[TransactionInput],
@@ -230,11 +286,15 @@ case class TransactionBody private[ledger] (
       proposalProcedures,
       currentTreasuryValue,
       donation,
-      TransactionBody.guardsOf(requiredSigners)
+      TransactionBody.guardsOf(requiredSigners),
+      SortedMap.empty[Credential, Option[Data]],
+      SortedMap.empty[RewardAccount, Coin],
+      SortedMap.empty[RewardAccount, AccountBalanceInterval],
+      SortedMap.empty[RewardAccount, AccountBalanceInterval]
     )
 
-    /** The `copy` of Scalus 1.5, kept for compiled code: it keeps the guards of this body, and
-      * follows the rule of `copy` for `requiredSigners`
+    /** The `copy` of Scalus 1.5, kept for compiled code: it keeps the guards and the other fields
+      * of protocol version 12 of this body, and follows the rule of `copy` for `requiredSigners`
       */
     @deprecated("use copy with named arguments", "1.5.0")
     def copy(
@@ -279,7 +339,11 @@ case class TransactionBody private[ledger] (
       proposalProcedures,
       currentTreasuryValue,
       donation,
-      guards
+      guards,
+      requiredTopLevelGuards,
+      directDeposits,
+      accountBalanceIntervals,
+      startingAccountBalanceIntervals
     )
 
 object TransactionBody:
@@ -312,7 +376,14 @@ object TransactionBody:
             TaggedOrderedSet.empty[ProposalProcedure],
         currentTreasuryValue: Option[Coin] = None,
         donation: Option[Coin] = None,
-        guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty[Credential]
+        guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty[Credential],
+        requiredTopLevelGuards: SortedMap[Credential, Option[Data]] =
+            SortedMap.empty[Credential, Option[Data]],
+        directDeposits: SortedMap[RewardAccount, Coin] = SortedMap.empty[RewardAccount, Coin],
+        accountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] =
+            SortedMap.empty[RewardAccount, AccountBalanceInterval],
+        startingAccountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval] =
+            SortedMap.empty[RewardAccount, AccountBalanceInterval]
     ): TransactionBody =
         val resolved = guardsOfNew(requiredSigners, guards)
         new TransactionBody(
@@ -336,10 +407,16 @@ object TransactionBody:
           proposalProcedures,
           currentTreasuryValue,
           donation,
-          resolved
+          resolved,
+          requiredTopLevelGuards,
+          directDeposits,
+          accountBalanceIntervals,
+          startingAccountBalanceIntervals
         )
 
-    /** The `apply` of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards */
+    /** The `apply` of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards, and
+      * the other fields of protocol version 12 are empty
+      */
     @deprecated("use apply with named arguments", "1.5.0")
     def apply(
         inputs: TaggedSortedSet[TransactionInput],
@@ -386,11 +463,14 @@ object TransactionBody:
       TaggedOrderedStrictSet.empty
     )
 
-    /** Builds a body from its 21 fields, or from the 20 of Scalus 1.5, without guards: code
-      * compiled against Scalus 1.5 gives 20. It follows the rule of `apply`.
+    /** Builds a body from its 25 fields, or from the 20 of Scalus 1.5, without the fields of
+      * protocol version 12: code compiled against Scalus 1.5 gives 20. It follows the rule of
+      * `apply`.
       */
     def fromProduct(p: Product): TransactionBody = {
         def field[A](i: Int): A = p.productElement(i).asInstanceOf[A]
+        // A field of protocol version 12, absent from a product of Scalus 1.5
+        def newField[A](i: Int, absent: A): A = if p.productArity == 20 then absent else field(i)
         apply(
           field(0),
           field(1),
@@ -412,7 +492,11 @@ object TransactionBody:
           field(17),
           field(18),
           field(19),
-          if p.productArity == 20 then TaggedOrderedStrictSet.empty else field(20)
+          newField(20, TaggedOrderedStrictSet.empty[Credential]),
+          newField(21, SortedMap.empty[Credential, Option[Data]]),
+          newField(22, SortedMap.empty[RewardAccount, Coin]),
+          newField(23, SortedMap.empty[RewardAccount, AccountBalanceInterval]),
+          newField(24, SortedMap.empty[RewardAccount, AccountBalanceInterval])
         )
     }
 
@@ -498,6 +582,10 @@ object TransactionBody:
             if value.currentTreasuryValue.isDefined then mapSize += 1
             // key 22 is written only for a non-zero donation, below
             if value.donation.exists(_.nonZero) then mapSize += 1
+            if value.requiredTopLevelGuards.nonEmpty then mapSize += 1
+            if value.directDeposits.nonEmpty then mapSize += 1
+            if value.accountBalanceIntervals.nonEmpty then mapSize += 1
+            if value.startingAccountBalanceIntervals.nonEmpty then mapSize += 1
 
             w.writeMapHeader(mapSize)
 
@@ -621,6 +709,30 @@ object TransactionBody:
                     w.write(coin)
             }
 
+            // Keys 24 to 27, of protocol version 12. Each is a map, written when it is not empty, in
+            // the order of its keys, as the ledger's `encodeMap`; a guard without a datum has null.
+            if value.requiredTopLevelGuards.nonEmpty then
+                w.writeInt(24)
+                w.writeMapHeader(value.requiredTopLevelGuards.size)
+                value.requiredTopLevelGuards.foreach { (guard, datum) =>
+                    w.write(guard)
+                    datum match
+                        case Some(data) => w.write(data)
+                        case None       => w.writeNull()
+                }
+
+            if value.directDeposits.nonEmpty then
+                w.writeInt(25)
+                w.write(value.directDeposits)
+
+            if value.accountBalanceIntervals.nonEmpty then
+                w.writeInt(26)
+                w.write(value.accountBalanceIntervals)
+
+            if value.startingAccountBalanceIntervals.nonEmpty then
+                w.writeInt(27)
+                w.write(value.startingAccountBalanceIntervals)
+
             w
 
     /** CBOR decoder for TransactionBody, as the ledger decodes a body (`SparseKeyed` in
@@ -635,7 +747,9 @@ object TransactionBody:
       *     credentials; see `readGuards`;
       *   - from protocol version 9 empty proposal procedures (key 20) fail;
       *   - from protocol version 12 sub-transactions (key 23) fail as not supported; below it, key
-      *     23 is unknown.
+      *     23 is unknown;
+      *   - keys 24 to 27 are maps from protocol version 12; below it they are unknown. Each must
+      *     not be empty, and a repeated key fails.
       */
     given (using OriginalCborByteArray, ProtocolVersion): Decoder[TransactionBody] with
         def read(r: Reader): TransactionBody =
@@ -663,6 +777,11 @@ object TransactionBody:
             var proposalProcedures = TaggedOrderedSet.empty[ProposalProcedure]
             var currentTreasuryValue: Option[Coin] = None
             var donation: Option[Coin] = None
+            var requiredTopLevelGuards = SortedMap.empty[Credential, Option[Data]]
+            var directDeposits = SortedMap.empty[RewardAccount, Coin]
+            var accountBalanceIntervals = SortedMap.empty[RewardAccount, AccountBalanceInterval]
+            var startingAccountBalanceIntervals =
+                SortedMap.empty[RewardAccount, AccountBalanceInterval]
 
             // The sets and maps below reject a repeated element or key from protocol version 9, as
             // the ledger's `decodeSet`, `decodeMap` and `decodeOSet` do.
@@ -744,6 +863,35 @@ object TransactionBody:
                     r.validationFailure(
                       "Sub-transactions (key 23 of TransactionBody) are not supported"
                     )
+                case 24 if pv >= ProtocolVersion.dijkstraPV => // Required top-level guards
+                    given Decoder[Option[Data]] = Decoder { r =>
+                        if r.tryReadNull() then None else Some(r.read[Data]())
+                    }
+                    requiredTopLevelGuards = readNonEmptyMap[Credential, Option[Data]](
+                      r,
+                      "Required top-level guards",
+                      24
+                    )
+                    true
+                case 25 if pv >= ProtocolVersion.dijkstraPV => // Direct deposits
+                    directDeposits = readNonEmptyMap[RewardAccount, Coin](r, "Direct deposits", 25)
+                    true
+                case 26 if pv >= ProtocolVersion.dijkstraPV => // Account balance intervals
+                    accountBalanceIntervals =
+                        readNonEmptyMap[RewardAccount, AccountBalanceInterval](
+                          r,
+                          "Account balance intervals",
+                          26
+                        )
+                    true
+                case 27 if pv >= ProtocolVersion.dijkstraPV => // Starting account balance intervals
+                    startingAccountBalanceIntervals =
+                        readNonEmptyMap[RewardAccount, AccountBalanceInterval](
+                          r,
+                          "Starting account balance intervals",
+                          27
+                        )
+                    true
                 case _ => false
             }
 
@@ -775,8 +923,25 @@ object TransactionBody:
               proposalProcedures = proposalProcedures,
               currentTreasuryValue = currentTreasuryValue,
               donation = donation,
-              guards = guards
+              guards = guards,
+              requiredTopLevelGuards = requiredTopLevelGuards,
+              directDeposits = directDeposits,
+              accountBalanceIntervals = accountBalanceIntervals,
+              startingAccountBalanceIntervals = startingAccountBalanceIntervals
             )
+
+    /** Reads a map of keys 24 to 27, as the ledger does: a repeated key fails, and so does an empty
+      * map
+      */
+    private def readNonEmptyMap[K: Decoder: Ordering, V: Decoder](
+        r: Reader,
+        name: String,
+        key: Int
+    ): SortedMap[K, V] =
+        val map = LedgerMap.readDistinct[K, V](r)
+        if map.isEmpty then
+            r.validationFailure(s"$name (key $key of TransactionBody) must be non-empty")
+        SortedMap.from(map)
 
     /** Reads the guards (key 14) as the ledger's `decodeGuards` (Dijkstra/TxBody.hs), in wire
       * order. Below protocol version 12 they are key hashes, the required signers. From version 12
@@ -927,8 +1092,47 @@ object TransactionBody:
                 line + text(s"donation: ${formatAda(c.value)}")
             }
 
+            def accountDoc(account: RewardAccount) =
+                text(account.address.toBech32.getOrElse(account.address.toHex))
+            def accountsDoc[V](label: String, entries: SortedMap[RewardAccount, V])(
+                valueDoc: V => Doc
+            ) =
+                if entries.nonEmpty then
+                    line + Pretty.bulletList(
+                      label,
+                      entries.toList.map((account, v) =>
+                          accountDoc(account) + text(" -> ") + valueDoc(v)
+                      )
+                    )
+                else empty
+
+            val requiredTopLevelGuardsDoc =
+                if a.requiredTopLevelGuards.nonEmpty then
+                    line + Pretty.bulletList(
+                      "requiredTopLevelGuards",
+                      a.requiredTopLevelGuards.toList.map { (guard, datum) =>
+                          val guardDoc = Pretty[Credential].pretty(guard, style)
+                          datum.fold(guardDoc)(d =>
+                              guardDoc + text(" -> ") + Pretty[Data].pretty(d, style)
+                          )
+                      }
+                    )
+                else empty
+            val directDepositsDoc =
+                accountsDoc("directDeposits", a.directDeposits)(c => text(formatAda(c.value)))
+            val intervalDoc = (i: AccountBalanceInterval) =>
+                Pretty[AccountBalanceInterval].pretty(i, style)
+            val accountBalanceIntervalsDoc =
+                accountsDoc("accountBalanceIntervals", a.accountBalanceIntervals)(intervalDoc)
+            val startingAccountBalanceIntervalsDoc =
+                accountsDoc("startingAccountBalanceIntervals", a.startingAccountBalanceIntervals)(
+                  intervalDoc
+                )
+
             (inputsDoc / outputsDoc / feeDoc + ttlDoc + validityStartDoc + mintDoc +
                 certificatesPrefixed + withdrawalsDoc + auxiliaryDataHashDoc + scriptDataHashDoc +
                 refInputsPrefixed + collateralPrefixed + guardsDoc + networkIdDoc +
                 collateralReturnDoc + totalCollateralDoc + votingProceduresDoc +
-                proposalProceduresDoc + currentTreasuryValueDoc + donationDoc).grouped
+                proposalProceduresDoc + currentTreasuryValueDoc + donationDoc +
+                requiredTopLevelGuardsDoc + directDepositsDoc + accountBalanceIntervalsDoc +
+                startingAccountBalanceIntervalsDoc).grouped
