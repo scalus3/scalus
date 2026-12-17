@@ -310,9 +310,9 @@ object Transaction {
                 body.collateralInputs.toSeq.map(Pretty[TransactionInput].pretty(_, style)).toList
             if collateralDocs.nonEmpty then fields += bulletList("collateral", collateralDocs)
 
-            // Required signers
-            val reqSignerDocs = body.requiredSigners.toSeq.map(h => text(h.toHex)).toList
-            if reqSignerDocs.nonEmpty then fields += bulletList("requiredSigners", reqSignerDocs)
+            // Guards, in order
+            val guardDocs = body.guards.toSeq.map(Pretty[Credential].pretty(_, style)).toList
+            if guardDocs.nonEmpty then fields += bulletList("guards", guardDocs)
 
             // Network ID
             body.networkId.foreach(id => fields += text(s"networkId: $id"))

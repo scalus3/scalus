@@ -274,12 +274,13 @@ Rejected alternatives:
 #### Who writes `guards`
 
 - The decoder fills `guards` in wire order and creates the body through `apply`.
-- The TxBuilder's required-signer steps add key-hash credentials to `guards`. Below protocol
-  version 12 they keep the key hashes sorted, so built Conway bodies keep today's bytes. From
-  version 12 they append, so the order is the one the user gives; see the TxBuilder question in
-  [plan.md](plan.md#open-questions). A key hash that is already a guard is not added again.
-- The required-signer step in `TransactionStepsProcessor` is a read-modify-write today:
-  `.refocus(_.requiredSigners).modify(…)`. It is rewritten to append to `guards`. It cannot
+- The TxBuilder's required-signer steps add key-hash credentials to `guards`, and keep the key
+  hashes sorted, so built Conway bodies keep today's bytes. A key hash that is already a guard is
+  not added again. They do so at version 12 too: the steps processor has no protocol version, and
+  `requireSignatures` takes a `Set`, so there is no order of the user's to keep yet. The order at
+  version 12 is the TxBuilder question in [plan.md](plan.md#open-questions).
+- The required-signer step in `TransactionStepsProcessor` was a read-modify-write of
+  `requiredSigners`: `.refocus(_.requiredSigners).modify(…)`. It now writes `guards`. It cannot
   focus on `keyHashGuards`, which is derived, not a field.
 
 #### Decoding and encoding
@@ -369,8 +370,9 @@ deprecated overloads, and they keep the invariant:
   them would break every Scala caller. Java and Kotlin get `withGuards(guards)`, like
   `Transaction.withBody` and `withWitness`. It is `copy(guards = …)`, so a Java caller changes
   guards without passing `requiredSigners`.
-- A hand-written `apply` stops the companion from getting its synthesized `toString`. Add it back
-  by hand.
+- The hand-written `apply` has default getters, `apply$default$N`, that 1.5.0 did not have: its
+  synthesized `apply` used the constructor's, which stay. The companion of 1.5.0 had no
+  `toString` of its own, so there is none to add back.
 - The primary constructor is `private[ledger]`, not `private`. With `private`, its default getters
   (`$lessinit$greater$default$N`) become private in bytecode, and old binaries that call
   `new TransactionBody(…)` with defaults need them. With `private[ledger]` they stay public, and
@@ -389,6 +391,8 @@ At the source level:
   not warn on a named argument for a deprecated field. It works as in the table above.
 - Calls with named arguments, and positional calls with fewer than 20 arguments, compile
   unchanged. A positional call with all 20 arguments selects the deprecated overload and warns.
+  Both overloads fit such a call, so its arguments get no expected type, and one such as
+  `TaggedSortedSet.empty`, which needs an `Ordering`, needs its type argument.
 - `new TransactionBody(…)` outside `scalus.cardano.ledger` no longer compiles; use
   `TransactionBody(…)`. The repository has no such call.
 - A pattern with 20 binders no longer compiles and needs the new binders. This is rare.

@@ -1500,9 +1500,19 @@ def txReferenceInputsL: Lens[Transaction, TaggedSortedSet[TransactionInput]] = {
     txBodyL.refocus(_.referenceInputs)
 }
 
-def txRequiredSignersL: Lens[Transaction, TaggedSortedSet[AddrKeyHash]] = {
-    txBodyL.refocus(_.requiredSigners)
+/** The guards of the transaction body (key 14), in order */
+def txGuardsL: Lens[Transaction, TaggedOrderedStrictSet[Credential]] = {
+    txBodyL.refocus(_.guards)
 }
+
+/** The key hashes of the guards. Setting them is a legacy write of `requiredSigners`: see
+  * [[TransactionBody.copy]].
+  */
+@deprecated("use txGuardsL", "1.5.0")
+def txRequiredSignersL: Lens[Transaction, TaggedSortedSet[AddrKeyHash]] =
+    Lens[Transaction, TaggedSortedSet[AddrKeyHash]](txBodyL.get(_).keyHashGuards) { signers =>
+        txBodyL.modify(_.copy(requiredSigners = signers))
+    }
 
 def txRedeemersL: Lens[Transaction, Option[KeepRaw[Redeemers]]] = {
     txWitnessSetL.refocus(_.redeemers)

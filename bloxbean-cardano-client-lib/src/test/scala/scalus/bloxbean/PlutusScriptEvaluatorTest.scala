@@ -58,7 +58,7 @@ class PlutusScriptEvaluatorTest extends AnyFunSuite {
               )
             ),
             fee = Coin(0),
-            requiredSigners = TaggedSortedSet.from(Set(Hash(requiredPubKeyHash))),
+            guards = TaggedOrderedStrictSet(Credential.KeyHash(Hash(requiredPubKeyHash))),
           ),
           witnessSet = TransactionWitnessSet(
             scripts = Seq(s),
@@ -113,7 +113,7 @@ class PlutusScriptEvaluatorTest extends AnyFunSuite {
               )
             ),
             fee = Coin(0),
-            requiredSigners = TaggedSortedSet.from(Set(Hash(requiredPubKeyHash))),
+            guards = TaggedOrderedStrictSet(Credential.KeyHash(Hash(requiredPubKeyHash))),
           ),
           witnessSet = TransactionWitnessSet(
             scripts = Seq(s),

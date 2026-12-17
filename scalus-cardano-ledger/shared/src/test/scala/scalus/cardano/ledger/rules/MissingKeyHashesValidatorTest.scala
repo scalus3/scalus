@@ -199,7 +199,12 @@ class MissingKeyHashesValidatorTest extends AnyFunSuite, ValidatorRulesTestKit {
 
     test("MissingKeyHashesValidator RequiredSigners rule success") {
         val unsigned = Transaction(
-          emptyBody.copy(requiredSigners = TaggedSortedSet(Alice.addrKeyHash, Bob.addrKeyHash))
+          emptyBody.copy(guards =
+              TaggedOrderedStrictSet(
+                Credential.KeyHash(Alice.addrKeyHash),
+                Credential.KeyHash(Bob.addrKeyHash)
+              )
+          )
         )
         val transaction = signedBy(unsigned, Alice, Bob)
 
@@ -209,7 +214,12 @@ class MissingKeyHashesValidatorTest extends AnyFunSuite, ValidatorRulesTestKit {
 
     test("MissingKeyHashesValidator RequiredSigners rule failure") {
         val unsigned = Transaction(
-          emptyBody.copy(requiredSigners = TaggedSortedSet(Alice.addrKeyHash, Bob.addrKeyHash))
+          emptyBody.copy(guards =
+              TaggedOrderedStrictSet(
+                Credential.KeyHash(Alice.addrKeyHash),
+                Credential.KeyHash(Bob.addrKeyHash)
+              )
+          )
         )
         val transaction = signedBy(unsigned, Alice)
 

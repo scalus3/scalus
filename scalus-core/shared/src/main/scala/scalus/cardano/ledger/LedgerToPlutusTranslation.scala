@@ -602,7 +602,7 @@ object LedgerToPlutusTranslation {
           withdrawals = getWithdrawals(body.withdrawals),
           validRange = getInterval(body.validityStartSlot, body.ttl, slotConfig, protocolVersion),
           signatories = prelude.List.from(
-            body.requiredSigners.toSet.view
+            body.keyHashGuards.toSet.view
                 .map(hash => v1.PubKeyHash(hash))
           ),
           data = prelude.List.from(datums),
@@ -642,7 +642,7 @@ object LedgerToPlutusTranslation {
           withdrawals = SortedMap.unsafeFromList(getWithdrawals(body.withdrawals)),
           validRange = getInterval(body.validityStartSlot, body.ttl, slotConfig, protocolVersion),
           signatories = prelude.List.from(
-            body.requiredSigners.toSet.view
+            body.keyHashGuards.toSet.view
                 .map(hash => v1.PubKeyHash(hash))
           ),
           // Assoc list, not a sorted map: redeemer keys are positional, ordered by
@@ -714,7 +714,7 @@ object LedgerToPlutusTranslation {
           ),
           validRange = validRange,
           signatories = prelude.List.from(
-            body.requiredSigners.toSet.view
+            body.keyHashGuards.toSet.view
                 .map(hash => v1.PubKeyHash(hash))
           ),
           // Assoc list, not a sorted map: redeemer keys are positional, ordered by

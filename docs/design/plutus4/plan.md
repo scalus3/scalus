@@ -347,6 +347,16 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   the baseline (checked at cardano-ledger `b6e86de5a7`, 2026-12-15). The body reads its map with
   `LedgerMap.readFields`, as the witness set does. The envelope tests of step 2 (b) now take
   upstream's body, which has no inputs.
+- **(b) Done.** Upstream had not changed `decodeGuards` or `goldenGuards` since the baseline
+  (checked at cardano-ledger `b6e86de5a7`). As delivered:
+  - the TxBuilder's required-signer steps keep the key-hash guards sorted at version 12 too: the
+    steps processor has no protocol version, and `requireSignatures` takes a `Set`. Step 11
+    decides the order;
+  - the compatibility client is the project `scalusCompatClient`, compiled against `scalus`
+    1.5.0, and `scalusCompatTest` runs it against the classes of the build, in `jvm/test`;
+  - the fixtures of `goldenGuards` take another key hash than upstream's `mkKeyHash 0`;
+  - a body can hold a script-hash guard below version 12, which the ledger cannot decode. As for
+    the forms of step 2 that fail at 12, step 4 makes the emulator reject it.
 
 ### 4. Rules and emulator for key-hash and native guards
 
@@ -367,7 +377,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
       redeemers by purpose, and no `Guarding` redeemer would be needed;
     - keys 25–27 and a pool registration with a BLS key, until step 15;
   - from version 12, a transaction with `isValid = false` and a `RegCert` or `UnregCert` without
-    a deposit are rejected, as the ledger fails to decode them.
+    a deposit are rejected, as the ledger fails to decode them. So is, below version 12, a
+    transaction with a script-hash guard: the model holds one at any version (step 3).
 - **Design:** [03, Translation and evaluation](03-guard-scripts.md#4-translation-and-evaluation)
   and [Ledger rules and emulator](03-guard-scripts.md#5-ledger-rules-and-emulator), milestone 1
   parts.
@@ -381,7 +392,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - a transaction with a Plutus-script guard, one with a direct deposit and one with a pool
     registration that has a BLS key, which all fail with the explicit "not supported" failure;
   - at version 12, a transaction with `isValid = false` and one with a `RegCert` without a
-    deposit, which both fail.
+    deposit, which both fail;
+  - at version 11, a transaction with a script-hash guard, which fails.
 
 ### 5. TxBuilder for key-hash and native guards
 

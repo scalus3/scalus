@@ -285,7 +285,7 @@ class ArbitraryInstancesQualityTest extends AnyFunSuite {
         assertShare(bodies, "5 or more inputs", 0.048)(_.inputs.toSet.size >= 5)
         assertShare(bodies, "no certificate", 0.243)(_.certificates.toSeq.isEmpty)
         assertShare(bodies, "no collateral input", 0.245)(_.collateralInputs.toSet.isEmpty)
-        assertShare(bodies, "no required signer", 0.25)(_.requiredSigners.toSet.isEmpty)
+        assertShare(bodies, "no guard", 0.25)(_.guards.toSeq.isEmpty)
         assertShare(bodies, "no withdrawal", 0.252)(_.withdrawals.isEmpty)
         assertShare(bodies, "no ttl", 0.25)(_.ttl.isEmpty)
         assertShare(bodies, "ttl and validity start, in order", 0.118)(b =>

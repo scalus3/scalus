@@ -4,7 +4,20 @@ import io.bullet.borer.*
 import org.typelevel.paiges.Doc
 import scalus.utils.{Pretty, Style}
 
-case class TransactionBody(
+import scala.annotation.nowarn
+
+/** The body of a transaction.
+  *
+  * Key 14 is [[guards]]. Its key hashes are also [[keyHashGuards]] and the deprecated
+  * [[requiredSigners]], a sorted mirror. Every way to create a body keeps the mirror: `apply`,
+  * `copy` and `fromProduct` are written by hand, and the constructor checks it. They follow one
+  * rule: `guards` decides; a `requiredSigners` given alone is a legacy write, which sets the key
+  * hashes; when both are given they must agree.
+  *
+  * `guards` comes last, after the fields of Scalus 1.5, whose constructor, `apply` and `copy` stay
+  * as deprecated overloads for compiled code.
+  */
+case class TransactionBody private[ledger] (
     /** Transaction inputs to spend */
     inputs: TaggedSortedSet[TransactionInput],
 
@@ -38,7 +51,10 @@ case class TransactionBody(
     /** Collateral inputs */
     collateralInputs: TaggedSortedSet[TransactionInput] = TaggedSortedSet.empty,
 
-    /** Required signers */
+    /** The key hashes of [[guards]], sorted: the required signers of a Conway body. A mirror of
+      * `guards`, never a second source: see [[TransactionBody]].
+      */
+    @deprecated("use guards, or keyHashGuards to read the key hashes", "1.5.0")
     requiredSigners: TaggedSortedSet[AddrKeyHash] = TaggedSortedSet.empty,
 
     /** Network ID */
@@ -65,8 +81,32 @@ case class TransactionBody(
     /** Treasury donation (key 22): positive, or `None` for no donation. The ledger cannot represent
       * a zero donation, so `Some(Coin.zero)` fails, as a negative donation does.
       */
-    donation: Option[Coin] = None
+    donation: Option[Coin] = None,
+
+    /** The guards (key 14), in order. A key hash requires its signature, and from protocol version
+      * 12 a script hash requires its script to run. Guard redeemers count their indexes in this
+      * order, and a V4 script sees it. Below protocol version 12 the guards are key hashes: the
+      * required signers.
+      */
+    guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty
 ):
+    /** The key hashes of [[guards]], sorted: the signatures that the guards require, as the
+      * ledger's `reqSignerHashesTxBodyG`. A V1–V3 script sees them as `txInfoSignatories`.
+      */
+    @nowarn("msg=requiredSigners")
+    def keyHashGuards: TaggedSortedSet[AddrKeyHash] = requiredSigners
+
+    // The last line of the mirror: Java code and reflection reach this constructor, and can pass
+    // a sequence with a repeat as guards, which the ledger rejects
+    require(
+      guards.toSeq.distinct.size == guards.toSeq.size,
+      "guards must not repeat a credential"
+    )
+    require(
+      keyHashGuards.toSet == TransactionBody.keyHashesOf(guards).toSet,
+      "requiredSigners must be the key hashes of guards: create a TransactionBody with apply or copy"
+    )
+
     /** Validate optional withdrawals */
     require(
       withdrawals.forall(_.withdrawals.nonEmpty),
@@ -85,7 +125,351 @@ case class TransactionBody(
       "Network ID must be 0 (testnet) or 1 (mainnet)"
     )
 
+    /** A copy of this body. Of `requiredSigners` and `guards`:
+      *
+      *   - with `requiredSigners` unchanged, `guards` decides;
+      *   - with only `requiredSigners` changed, it is the new set of key hashes. Without a script
+      *     guard the key-hash guards become that set, sorted, as the required signers of a Conway
+      *     body; with one, the guards keep their order, without the key hashes removed, and the new
+      *     key hashes come last, sorted;
+      *   - with both changed, they must agree, and `guards` decides.
+      */
+    def copy(
+        inputs: TaggedSortedSet[TransactionInput] = this.inputs,
+        outputs: IndexedSeq[Sized[TransactionOutput]] = this.outputs,
+        fee: Coin = this.fee,
+        ttl: Option[Long] = this.ttl,
+        certificates: TaggedOrderedStrictSet[Certificate] = this.certificates,
+        withdrawals: Option[Withdrawals] = this.withdrawals,
+        auxiliaryDataHash: Option[AuxiliaryDataHash] = this.auxiliaryDataHash,
+        validityStartSlot: Option[Long] = this.validityStartSlot,
+        mint: Option[Mint] = this.mint,
+        scriptDataHash: Option[ScriptDataHash] = this.scriptDataHash,
+        collateralInputs: TaggedSortedSet[TransactionInput] = this.collateralInputs,
+        requiredSigners: TaggedSortedSet[AddrKeyHash] = this.keyHashGuards,
+        networkId: Option[Int] = this.networkId,
+        collateralReturnOutput: Option[Sized[TransactionOutput]] = this.collateralReturnOutput,
+        totalCollateral: Option[Coin] = this.totalCollateral,
+        referenceInputs: TaggedSortedSet[TransactionInput] = this.referenceInputs,
+        votingProcedures: Option[VotingProcedures] = this.votingProcedures,
+        proposalProcedures: TaggedOrderedSet[ProposalProcedure] = this.proposalProcedures,
+        currentTreasuryValue: Option[Coin] = this.currentTreasuryValue,
+        donation: Option[Coin] = this.donation,
+        guards: TaggedOrderedStrictSet[Credential] = this.guards
+    ): TransactionBody =
+        val resolved = TransactionBody.guardsOfCopy(this, requiredSigners, guards)
+        new TransactionBody(
+          inputs,
+          outputs,
+          fee,
+          ttl,
+          certificates,
+          withdrawals,
+          auxiliaryDataHash,
+          validityStartSlot,
+          mint,
+          scriptDataHash,
+          collateralInputs,
+          TransactionBody.keyHashesOf(resolved),
+          networkId,
+          collateralReturnOutput,
+          totalCollateral,
+          referenceInputs,
+          votingProcedures,
+          proposalProcedures,
+          currentTreasuryValue,
+          donation,
+          resolved
+        )
+
+    /** A copy of this body with `guards`: `copy(guards = guards)`, for Java and Kotlin */
+    def withGuards(guards: TaggedOrderedStrictSet[Credential]): TransactionBody =
+        copy(guards = guards)
+
+    /** The constructor of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards */
+    @deprecated("use TransactionBody.apply", "1.5.0")
+    def this(
+        inputs: TaggedSortedSet[TransactionInput],
+        outputs: IndexedSeq[Sized[TransactionOutput]],
+        fee: Coin,
+        ttl: Option[Long],
+        certificates: TaggedOrderedStrictSet[Certificate],
+        withdrawals: Option[Withdrawals],
+        auxiliaryDataHash: Option[AuxiliaryDataHash],
+        validityStartSlot: Option[Long],
+        mint: Option[Mint],
+        scriptDataHash: Option[ScriptDataHash],
+        collateralInputs: TaggedSortedSet[TransactionInput],
+        requiredSigners: TaggedSortedSet[AddrKeyHash],
+        networkId: Option[Int],
+        collateralReturnOutput: Option[Sized[TransactionOutput]],
+        totalCollateral: Option[Coin],
+        referenceInputs: TaggedSortedSet[TransactionInput],
+        votingProcedures: Option[VotingProcedures],
+        proposalProcedures: TaggedOrderedSet[ProposalProcedure],
+        currentTreasuryValue: Option[Coin],
+        donation: Option[Coin]
+    ) = this(
+      inputs,
+      outputs,
+      fee,
+      ttl,
+      certificates,
+      withdrawals,
+      auxiliaryDataHash,
+      validityStartSlot,
+      mint,
+      scriptDataHash,
+      collateralInputs,
+      TransactionBody.keyHashesOf(TransactionBody.guardsOf(requiredSigners)),
+      networkId,
+      collateralReturnOutput,
+      totalCollateral,
+      referenceInputs,
+      votingProcedures,
+      proposalProcedures,
+      currentTreasuryValue,
+      donation,
+      TransactionBody.guardsOf(requiredSigners)
+    )
+
+    /** The `copy` of Scalus 1.5, kept for compiled code: it keeps the guards of this body, and
+      * follows the rule of `copy` for `requiredSigners`
+      */
+    @deprecated("use copy with named arguments", "1.5.0")
+    def copy(
+        inputs: TaggedSortedSet[TransactionInput],
+        outputs: IndexedSeq[Sized[TransactionOutput]],
+        fee: Coin,
+        ttl: Option[Long],
+        certificates: TaggedOrderedStrictSet[Certificate],
+        withdrawals: Option[Withdrawals],
+        auxiliaryDataHash: Option[AuxiliaryDataHash],
+        validityStartSlot: Option[Long],
+        mint: Option[Mint],
+        scriptDataHash: Option[ScriptDataHash],
+        collateralInputs: TaggedSortedSet[TransactionInput],
+        requiredSigners: TaggedSortedSet[AddrKeyHash],
+        networkId: Option[Int],
+        collateralReturnOutput: Option[Sized[TransactionOutput]],
+        totalCollateral: Option[Coin],
+        referenceInputs: TaggedSortedSet[TransactionInput],
+        votingProcedures: Option[VotingProcedures],
+        proposalProcedures: TaggedOrderedSet[ProposalProcedure],
+        currentTreasuryValue: Option[Coin],
+        donation: Option[Coin]
+    ): TransactionBody = copy(
+      inputs,
+      outputs,
+      fee,
+      ttl,
+      certificates,
+      withdrawals,
+      auxiliaryDataHash,
+      validityStartSlot,
+      mint,
+      scriptDataHash,
+      collateralInputs,
+      requiredSigners,
+      networkId,
+      collateralReturnOutput,
+      totalCollateral,
+      referenceInputs,
+      votingProcedures,
+      proposalProcedures,
+      currentTreasuryValue,
+      donation,
+      guards
+    )
+
 object TransactionBody:
+    /** A new body. Of `requiredSigners` and `guards`, `guards` decides when `requiredSigners` is
+      * empty, and `requiredSigners` when `guards` is empty: the key-hash guards are then
+      * `requiredSigners`, sorted. When both are set they must agree.
+      */
+    def apply(
+        inputs: TaggedSortedSet[TransactionInput],
+        outputs: IndexedSeq[Sized[TransactionOutput]],
+        fee: Coin,
+        ttl: Option[Long] = None,
+        certificates: TaggedOrderedStrictSet[Certificate] =
+            TaggedOrderedStrictSet.empty[Certificate],
+        withdrawals: Option[Withdrawals] = None,
+        auxiliaryDataHash: Option[AuxiliaryDataHash] = None,
+        validityStartSlot: Option[Long] = None,
+        mint: Option[Mint] = None,
+        scriptDataHash: Option[ScriptDataHash] = None,
+        collateralInputs: TaggedSortedSet[TransactionInput] =
+            TaggedSortedSet.empty[TransactionInput],
+        requiredSigners: TaggedSortedSet[AddrKeyHash] = TaggedSortedSet.empty[AddrKeyHash],
+        networkId: Option[Int] = None,
+        collateralReturnOutput: Option[Sized[TransactionOutput]] = None,
+        totalCollateral: Option[Coin] = None,
+        referenceInputs: TaggedSortedSet[TransactionInput] =
+            TaggedSortedSet.empty[TransactionInput],
+        votingProcedures: Option[VotingProcedures] = None,
+        proposalProcedures: TaggedOrderedSet[ProposalProcedure] =
+            TaggedOrderedSet.empty[ProposalProcedure],
+        currentTreasuryValue: Option[Coin] = None,
+        donation: Option[Coin] = None,
+        guards: TaggedOrderedStrictSet[Credential] = TaggedOrderedStrictSet.empty[Credential]
+    ): TransactionBody =
+        val resolved = guardsOfNew(requiredSigners, guards)
+        new TransactionBody(
+          inputs,
+          outputs,
+          fee,
+          ttl,
+          certificates,
+          withdrawals,
+          auxiliaryDataHash,
+          validityStartSlot,
+          mint,
+          scriptDataHash,
+          collateralInputs,
+          TransactionBody.keyHashesOf(resolved),
+          networkId,
+          collateralReturnOutput,
+          totalCollateral,
+          referenceInputs,
+          votingProcedures,
+          proposalProcedures,
+          currentTreasuryValue,
+          donation,
+          resolved
+        )
+
+    /** The `apply` of Scalus 1.5, kept for compiled code: `requiredSigners` gives the guards */
+    @deprecated("use apply with named arguments", "1.5.0")
+    def apply(
+        inputs: TaggedSortedSet[TransactionInput],
+        outputs: IndexedSeq[Sized[TransactionOutput]],
+        fee: Coin,
+        ttl: Option[Long],
+        certificates: TaggedOrderedStrictSet[Certificate],
+        withdrawals: Option[Withdrawals],
+        auxiliaryDataHash: Option[AuxiliaryDataHash],
+        validityStartSlot: Option[Long],
+        mint: Option[Mint],
+        scriptDataHash: Option[ScriptDataHash],
+        collateralInputs: TaggedSortedSet[TransactionInput],
+        requiredSigners: TaggedSortedSet[AddrKeyHash],
+        networkId: Option[Int],
+        collateralReturnOutput: Option[Sized[TransactionOutput]],
+        totalCollateral: Option[Coin],
+        referenceInputs: TaggedSortedSet[TransactionInput],
+        votingProcedures: Option[VotingProcedures],
+        proposalProcedures: TaggedOrderedSet[ProposalProcedure],
+        currentTreasuryValue: Option[Coin],
+        donation: Option[Coin]
+    ): TransactionBody = apply(
+      inputs,
+      outputs,
+      fee,
+      ttl,
+      certificates,
+      withdrawals,
+      auxiliaryDataHash,
+      validityStartSlot,
+      mint,
+      scriptDataHash,
+      collateralInputs,
+      requiredSigners,
+      networkId,
+      collateralReturnOutput,
+      totalCollateral,
+      referenceInputs,
+      votingProcedures,
+      proposalProcedures,
+      currentTreasuryValue,
+      donation,
+      TaggedOrderedStrictSet.empty
+    )
+
+    /** Builds a body from its 21 fields, or from the 20 of Scalus 1.5, without guards: code
+      * compiled against Scalus 1.5 gives 20. It follows the rule of `apply`.
+      */
+    def fromProduct(p: Product): TransactionBody = {
+        def field[A](i: Int): A = p.productElement(i).asInstanceOf[A]
+        apply(
+          field(0),
+          field(1),
+          field(2),
+          field(3),
+          field(4),
+          field(5),
+          field(6),
+          field(7),
+          field(8),
+          field(9),
+          field(10),
+          field(11),
+          field(12),
+          field(13),
+          field(14),
+          field(15),
+          field(16),
+          field(17),
+          field(18),
+          field(19),
+          if p.productArity == 20 then TaggedOrderedStrictSet.empty else field(20)
+        )
+    }
+
+    /** The key hashes of `guards`, sorted */
+    private def keyHashesOf(
+        guards: TaggedOrderedStrictSet[Credential]
+    ): TaggedSortedSet[AddrKeyHash] =
+        TaggedSortedSet.from(guards.toSeq.collect { case Credential.KeyHash(hash) => hash })
+
+    /** The key-hash guards of `signers`, sorted, as a Conway body encodes its required signers */
+    private def guardsOf(
+        signers: TaggedSortedSet[AddrKeyHash]
+    ): TaggedOrderedStrictSet[Credential] =
+        ordered(signers.toSeq.sorted[AddrKeyHash].map(Credential.KeyHash(_)))
+
+    /** `guards` as a set; empty, unlike `TaggedOrderedStrictSet.from` */
+    private def ordered(guards: Seq[Credential]): TaggedOrderedStrictSet[Credential] =
+        if guards.isEmpty then TaggedOrderedStrictSet.empty
+        else TaggedOrderedStrictSet.from(guards)
+
+    private val disagree = "requiredSigners and guards disagree: set only guards"
+
+    /** The guards of a new body, by the rule of `apply` */
+    private def guardsOfNew(
+        requiredSigners: TaggedSortedSet[AddrKeyHash],
+        guards: TaggedOrderedStrictSet[Credential]
+    ): TaggedOrderedStrictSet[Credential] =
+        if requiredSigners.toSet.isEmpty then guards
+        else if guards.toSeq.isEmpty then guardsOf(requiredSigners)
+        else
+            require(requiredSigners.toSet == keyHashesOf(guards).toSet, disagree)
+            guards
+
+    /** The guards of a copy of `body`, by the rule of `copy` */
+    private def guardsOfCopy(
+        body: TransactionBody,
+        requiredSigners: TaggedSortedSet[AddrKeyHash],
+        guards: TaggedOrderedStrictSet[Credential]
+    ): TaggedOrderedStrictSet[Credential] =
+        val signersChanged = requiredSigners.toSet != body.keyHashGuards.toSet
+        val guardsChanged = guards.toSeq != body.guards.toSeq
+        if !signersChanged then guards
+        else if guardsChanged then
+            require(requiredSigners.toSet == keyHashesOf(guards).toSet, disagree)
+            guards
+        else if guards.toSeq.forall(_.isKeyHash) then guardsOf(requiredSigners)
+        else
+            val kept = guards.toSeq.filter {
+                case Credential.KeyHash(hash) => requiredSigners.toSet.contains(hash)
+                case Credential.ScriptHash(_) => true
+            }
+            val added = requiredSigners.toSeq
+                .sorted[AddrKeyHash]
+                .map(Credential.KeyHash(_))
+                .filterNot(kept.contains)
+            ordered(kept ++ added)
+
     // Needed to resolve ambiguity between Encoder[TaggedSet] and Encoder[IndexedSeq]
     // we override it with explicit import which is higher priority in given resolution
 //    import TaggedSet.given
@@ -104,7 +488,7 @@ object TransactionBody:
             if value.mint.isDefined then mapSize += 1
             if value.scriptDataHash.isDefined then mapSize += 1
             if value.collateralInputs.toSet.nonEmpty then mapSize += 1
-            if value.requiredSigners.toSet.nonEmpty then mapSize += 1
+            if value.guards.toSeq.nonEmpty then mapSize += 1
             if value.networkId.isDefined then mapSize += 1
             if value.collateralReturnOutput.isDefined then mapSize += 1
             if value.totalCollateral.isDefined then mapSize += 1
@@ -179,10 +563,15 @@ object TransactionBody:
                 w.writeInt(13)
                 w.write(value.collateralInputs)
 
-            if value.requiredSigners.toSet.nonEmpty then
-                // Required signers (key 14)
+            // Guards (key 14), in order. When every guard is a key hash, the key-hash form, which
+            // Conway reads as its required signers; otherwise the credential form of protocol
+            // version 12.
+            if value.guards.toSeq.nonEmpty then
                 w.writeInt(14)
-                w.write(value.requiredSigners)
+                val keyHashes = value.guards.toSeq.collect { case Credential.KeyHash(hash) => hash }
+                if keyHashes.size == value.guards.toSeq.size then
+                    TaggedOrderedStrictSet.writeTagged(w, keyHashes)
+                else w.write(value.guards)
 
             // Network ID (key 15)
             value.networkId.foreach { id =>
@@ -242,6 +631,8 @@ object TransactionBody:
       *   - the input set may be empty, as the CDDL's `set<transaction_input>`: the UTXO rule
       *     rejects such a transaction, not the decoder. From protocol version 9 a repeated input
       *     fails;
+      *   - the guards (key 14) keep their wire order. From protocol version 12 they may be
+      *     credentials; see `readGuards`;
       *   - from protocol version 9 empty proposal procedures (key 20) fail;
       *   - from protocol version 12 sub-transactions (key 23) fail as not supported; below it, key
       *     23 is unknown.
@@ -263,7 +654,7 @@ object TransactionBody:
             var mint: Option[Mint] = None
             var scriptDataHash: Option[ScriptDataHash] = None
             var collateralInputs = TaggedSortedSet.empty[TransactionInput]
-            var requiredSigners = TaggedSortedSet.empty[AddrKeyHash]
+            var guards = TaggedOrderedStrictSet.empty[Credential]
             var networkId: Option[Int] = None
             var collateralReturnOutput: Option[Sized[TransactionOutput]] = None
             var totalCollateral: Option[Coin] = None
@@ -311,8 +702,8 @@ object TransactionBody:
                 case 13 => // Collateral inputs
                     collateralInputs = TaggedSortedSet.readDistinct[TransactionInput](r)
                     true
-                case 14 => // Required signers
-                    requiredSigners = TaggedSortedSet.readDistinct[AddrKeyHash](r)
+                case 14 => // Guards
+                    guards = readGuards(r)
                     true
                 case 15 => // Network ID
                     val id = r.readInt()
@@ -376,7 +767,6 @@ object TransactionBody:
               mint = mint,
               scriptDataHash = scriptDataHash,
               collateralInputs = collateralInputs,
-              requiredSigners = requiredSigners,
               networkId = networkId,
               collateralReturnOutput = collateralReturnOutput,
               totalCollateral = totalCollateral,
@@ -384,8 +774,43 @@ object TransactionBody:
               votingProcedures = votingProcedures,
               proposalProcedures = proposalProcedures,
               currentTreasuryValue = currentTreasuryValue,
-              donation = donation
+              donation = donation,
+              guards = guards
             )
+
+    /** Reads the guards (key 14) as the ledger's `decodeGuards` (Dijkstra/TxBody.hs), in wire
+      * order. Below protocol version 12 they are key hashes, the required signers. From version 12
+      * the first element decides: an array starts the credential form, anything else the key-hash
+      * form, and every element must take that form.
+      *
+      * From protocol version 9 empty guards fail, and so does a repeated guard. Below it a repeat
+      * merges, as in Babbage's `decodeSet`.
+      */
+    private def readGuards(r: Reader)(using
+        pv: ProtocolVersion
+    ): TaggedOrderedStrictSet[Credential] =
+        var credentialForm: Option[Boolean] = None
+        val guard: Decoder[Credential] = Decoder { r =>
+            val credentials = credentialForm.getOrElse {
+                val form =
+                    pv >= ProtocolVersion.dijkstraPV && (r.hasArrayHeader || r.hasArrayStart)
+                credentialForm = Some(form)
+                form
+            }
+            if credentials then r.read[Credential]()
+            else Credential.KeyHash(r.read[AddrKeyHash]())
+        }
+        val elements = TaggedOrderedStrictSet.readTagged(r)(using guard)
+        val distinct = elements.distinct
+        if pv >= ProtocolVersion.conwayPV then
+            if elements.isEmpty then
+                r.validationFailure("Guards (key 14 of TransactionBody) must be non-empty")
+            if distinct.size != elements.size then
+                r.validationFailure(
+                  s"Final number of elements: ${distinct.size}" +
+                      s" does not match the total count that was decoded: ${elements.size}"
+                )
+        ordered(distinct)
 
     import Doc.*
     import Pretty.formatAda
@@ -446,11 +871,11 @@ object TransactionBody:
             val collateralPrefixed =
                 if a.collateralInputs.toSet.nonEmpty then line + collateralDoc else empty
 
-            val requiredSignersDoc =
-                if a.requiredSigners.toSet.nonEmpty then
+            val guardsDoc =
+                if a.guards.toSeq.nonEmpty then
                     line + Pretty.bulletList(
-                      "requiredSigners",
-                      a.requiredSigners.toSet.toList.map(h => text(h.toHex))
+                      "guards",
+                      a.guards.toSeq.toList.map(Pretty[Credential].pretty(_, style))
                     )
                 else empty
 
@@ -504,6 +929,6 @@ object TransactionBody:
 
             (inputsDoc / outputsDoc / feeDoc + ttlDoc + validityStartDoc + mintDoc +
                 certificatesPrefixed + withdrawalsDoc + auxiliaryDataHashDoc + scriptDataHashDoc +
-                refInputsPrefixed + collateralPrefixed + requiredSignersDoc + networkIdDoc +
+                refInputsPrefixed + collateralPrefixed + guardsDoc + networkIdDoc +
                 collateralReturnDoc + totalCollateralDoc + votingProceduresDoc +
                 proposalProceduresDoc + currentTreasuryValueDoc + donationDoc).grouped

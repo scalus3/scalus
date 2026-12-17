@@ -155,7 +155,7 @@ object JBalancer {
             .flatMap(resolved.get)
             .map(_.address)
             .collect { case ShelleyAddress(_, ShelleyPaymentPart.Key(hash), _) => hash }
-            .toSet ++ named.map(AddrKeyHash.fromByteString) ++ body.requiredSigners.toSet ++ extras
+            .toSet ++ named.map(AddrKeyHash.fromByteString) ++ body.keyHashGuards.toSet ++ extras
 
         // This overload sets initialBudget to maxTxExecutionUnits, as TxBuilder does, so the
         // transaction's scripts are limited together exactly as the ledger limits them.
