@@ -241,7 +241,7 @@ class TransactionBodyGuardsTest extends AnyFunSuite with TransactionBodyCbor {
         assert(hex(Cbor.encode(noGuards).toByteArray).startsWith("a3"))
     }
 
-    test("fromProduct takes the 21 fields by the rule of apply, and the 20 of Scalus 1.5") {
+    test("fromProduct takes the 25 fields by the rule of apply, and the 20 of Scalus 1.5") {
         val mirror = summon[Mirror.ProductOf[TransactionBody]]
         def product(
             requiredSigners: TaggedSortedSet[AddrKeyHash],
@@ -252,7 +252,7 @@ class TransactionBodyGuardsTest extends AnyFunSuite with TransactionBodyCbor {
             fields(20) = guards
             Tuple.fromArray(fields)
         }
-        assert(noGuards.productArity == 21)
+        assert(noGuards.productArity == 25)
         assertGuards(mirror.fromProduct(product(signers(), guards(k(B), s, k(A)))), k(B), s, k(A))
         assertGuards(mirror.fromProduct(product(signers(B, A), guards())), k(A), k(B))
         assertDisagree(mirror.fromProduct(product(signers(A), guards(s))))

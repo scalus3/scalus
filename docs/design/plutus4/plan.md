@@ -357,6 +357,18 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - the fixtures of `goldenGuards` take another key hash than upstream's `mkKeyHash 0`;
   - a body can hold a script-hash guard below version 12, which the ledger cannot decode. As for
     the forms of step 2 that fail at 12, step 4 makes the emulator reject it.
+- **(c) Done.** Upstream had not changed `DijkstraTxBodyRaw`'s decoder, nor the codecs of
+  `AccountBalanceInterval` and `DirectDeposits`, since the baseline (checked at cardano-ledger
+  `df89a0763f`, 2026-12-17). As delivered:
+  - the four keys are sorted maps, empty when absent, as the ledger omits an empty one and fails
+    to decode it; the datum of a required top-level guard is a `Data`, not its bytes, since nothing
+    hashes it alone;
+  - upstream has no golden fixtures for these keys, so the tests write the CBOR by hand, from the
+    CDDL and the decoders;
+  - `fromProduct` takes 20 or 25 fields: no release had 21;
+  - until step 4 the emulator ignores the four keys, the evaluator builds a V1–V3 script context
+    for a transaction that has them, and a body can hold them below version 12, as it can a
+    script-hash guard; step 4 rejects all three.
 
 ### 4. Rules and emulator for key-hash and native guards
 
@@ -366,8 +378,11 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - key-hash guards in the needed vkey witnesses;
   - native-script evaluation with `RequireGuard`, against the transaction's `guards`;
   - `MissingRequiredGuards` and `MalformedGuardDatums`;
-  - the Dijkstra checks on V1–V3 contexts (`GuardScriptHashesNotSupported` and the others), and
-    V3 `txInfoSignatories` from `keyHashGuards`, sorted;
+  - the Dijkstra checks on V1–V3 contexts (`guardDijkstraFeaturesForPlutusV1toV3` in
+    `Dijkstra/TxInfo.hs`): `DirectDepositsNotSupported`, `AccountBalanceIntervalsNotSupported`,
+    `RequiredTopLevelGuardsNotSupported` and `GuardScriptHashesNotSupported`, for keys 25, 26, 24
+    and script-hash guards; key 27 has none. Also V3 `txInfoSignatories` from `keyHashGuards`,
+    sorted;
   - from version 12, the reference scripts of the outputs the transaction creates, the
     collateral return included, among the scripts provided (CIP-0172);
   - explicit "not supported by the emulator" failures, so the emulator never accepts what the
@@ -378,7 +393,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     - keys 25–27 and a pool registration with a BLS key, until step 15;
   - from version 12, a transaction with `isValid = false` and a `RegCert` or `UnregCert` without
     a deposit are rejected, as the ledger fails to decode them. So is, below version 12, a
-    transaction with a script-hash guard: the model holds one at any version (step 3).
+    transaction with a script-hash guard or with any of keys 24–27: the model holds them at any
+    version (step 3).
 - **Design:** [03, Translation and evaluation](03-guard-scripts.md#4-translation-and-evaluation)
   and [Ledger rules and emulator](03-guard-scripts.md#5-ledger-rules-and-emulator), milestone 1
   parts.
@@ -393,7 +409,10 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     registration that has a BLS key, which all fail with the explicit "not supported" failure;
   - at version 12, a transaction with `isValid = false` and one with a `RegCert` without a
     deposit, which both fail;
-  - at version 11, a transaction with a script-hash guard, which fails.
+  - at version 11, a transaction with a script-hash guard and one with a required top-level guard,
+    which both fail;
+  - at version 12, a V3 script in a transaction with a direct deposit, and one in a transaction
+    with an account balance interval, which both fail.
 
 ### 5. TxBuilder for key-hash and native guards
 
