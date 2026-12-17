@@ -261,6 +261,23 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                 )
     }
 
+    /** The types of the fields of the product type `tp`, with the type arguments of `tp`: for
+      * `Cell[BigInt]` of `case class Cell[A](value: A)` the field's type is `BigInt`, not `A`, so
+      * that the field is converted by the generator of its type. A type variable that is left is
+      * resolved from the context, when it can be.
+      */
+    private def fieldTypes(tp: SIRType, pos: SIRPosition)(using
+        lctx: LoweringContext
+    ): scala.List[SIRType] =
+        SIRType.collectProd(tp) match
+            case Some((_, constrDecl, typeArgs)) =>
+                val subst = constrDecl.typeParams.zip(typeArgs).toMap
+                constrDecl.params.map { param =>
+                    lctx.resolveTypeVarIfNeeded(SIRType.substitute(param.tp, subst, Map.empty))
+                }
+            case None =>
+                throw LoweringException(s"Expected a case class type, got ${tp.show}", pos)
+
     /** Outbound conversions for plain product values. Handles `ProdDataList` / `ProdDataConstr` /
       * `PackedDataList` / `ProdUplcConstr` / `ProdBuiltinPair` / `OneElementWrapper` sources via
       * direct emission or two-hop chains.
@@ -289,25 +306,25 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
             case (ProdDataList, puc: ProdUplcConstr) =>
                 // ProdDataList → ProdUplcConstr: extract each field via headList/tailList,
                 // convert from Data to native repr, build Term.Constr(tag, [fields])
-                val constrDecl = retrieveConstrDecl(input.sirType, pos)
                 val dataListRepr =
                     SumCaseClassRepresentation.SumBuiltinList(SumCaseClassRepresentation.DataData)
                 val (inputIdv, inputIdvAdded) =
                     lvAsIdentifiable(input, "dl_to_uc", input.sirType, ProdDataList, pos)
                 var currentList: LoweredValue = inputIdv
-                val fields = constrDecl.params.zip(puc.fieldReprs).map { (param, fieldRepr) =>
-                    val tp = lctx.resolveTypeVarIfNeeded(param.tp)
-                    val dataRepr = SirTypeUplcGenerator.defaultDataRepresentation(tp)
-                    val head = lvBuiltinApply(SIRBuiltins.headList, currentList, tp, dataRepr, pos)
-                    currentList = lvBuiltinApply(
-                      SIRBuiltins.tailList,
-                      currentList,
-                      SIRType.List(SIRType.Data.tp),
-                      dataListRepr,
-                      pos
-                    )
-                    head.toRepresentation(fieldRepr, pos)
-                }
+                val fields =
+                    fieldTypes(input.sirType, pos).zip(puc.fieldReprs).map { (tp, fieldRepr) =>
+                        val dataRepr = SirTypeUplcGenerator.defaultDataRepresentation(tp)
+                        val head =
+                            lvBuiltinApply(SIRBuiltins.headList, currentList, tp, dataRepr, pos)
+                        currentList = lvBuiltinApply(
+                          SIRBuiltins.tailList,
+                          currentList,
+                          SIRType.List(SIRType.Data.tp),
+                          dataListRepr,
+                          pos
+                        )
+                        head.toRepresentation(fieldRepr, pos)
+                    }
                 val inPos = pos
                 val result = new ComplexLoweredValue(Set.empty, fields*) {
                     override def sirType = input.sirType
@@ -397,9 +414,9 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                 val constrDecl = retrieveConstrDecl(input.sirType, pos)
                 val fieldNames =
                     constrDecl.params.indices.map(i => lctx.uniqueVarName(s"_uc_f$i"))
-                val fieldTypes = constrDecl.params.map(p => lctx.resolveTypeVarIfNeeded(p.tp))
+                val types = fieldTypes(input.sirType, pos)
                 val fieldVars =
-                    fieldNames.zip(fieldTypes).zip(puc.fieldReprs).map { case ((name, tp), repr) =>
+                    fieldNames.zip(types).zip(puc.fieldReprs).map { case ((name, tp), repr) =>
                         new VariableLoweredValue(
                           id = name,
                           name = name,
@@ -408,7 +425,7 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                         )
                     }
                 val dataListNil = lvDataDataListNil(pos)
-                val dataList = fieldVars.zip(fieldTypes).foldRight(dataListNil: LoweredValue) {
+                val dataList = fieldVars.zip(types).foldRight(dataListNil: LoweredValue) {
                     case ((fv, tp), acc) =>
                         val dataRepr = SirTypeUplcGenerator.defaultDataRepresentation(tp)
                         lvBuiltinApply2(
@@ -464,20 +481,18 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                     val constrDecl = retrieveConstrDecl(input.sirType, pos)
                     val fieldNames =
                         constrDecl.params.indices.map(i => lctx.uniqueVarName(s"_uc_conv_f$i"))
-                    val fieldTypes =
-                        constrDecl.params.map(p => lctx.resolveTypeVarIfNeeded(p.tp))
+                    val types = fieldTypes(input.sirType, pos)
                     val fieldVars =
-                        fieldNames.zip(fieldTypes).zip(inPuc.fieldReprs).map {
-                            case ((name, tp), repr) =>
-                                new VariableLoweredValue(
-                                  id = name,
-                                  name = name,
-                                  sir = SIR.Var(name, tp, AnnotationsDecl(pos)),
-                                  representation = repr
-                                )
+                        fieldNames.zip(types).zip(inPuc.fieldReprs).map { case ((name, tp), repr) =>
+                            new VariableLoweredValue(
+                              id = name,
+                              name = name,
+                              sir = SIR.Var(name, tp, AnnotationsDecl(pos)),
+                              representation = repr
+                            )
                         }
                     val convertedFields =
-                        fieldVars.zip(outPuc.fieldReprs).zip(fieldTypes).map {
+                        fieldVars.zip(outPuc.fieldReprs).zip(types).map {
                             case ((fv, targetRepr), fieldType) =>
                                 fv.maybeUpcast(fieldType, pos).toRepresentation(targetRepr, pos)
                         }

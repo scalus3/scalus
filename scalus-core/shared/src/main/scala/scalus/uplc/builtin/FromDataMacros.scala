@@ -5,6 +5,7 @@ import scala.quoted.*
 private object FromDataMacros {
 
     import scalus.uplc.builtin.internal.UplcReprMacroUtils.{getUplcRepr, resolveOpaqueAlias}
+    import scalus.uplc.builtin.internal.CaseClassMacroUtils.{caseFields, childClassType, constructorCall}
 
     def fromDataImpl[A: Type](using Quotes): Expr[FromData[A]] = {
         import quotes.reflect.*
@@ -63,14 +64,15 @@ private object FromDataMacros {
     }
 
     private[scalus] def deriveFromDataCaseClassConstructor[T: Type](using
-        Quotes
+        quotes0: Quotes
     ): Expr[scalus.uplc.builtin.BuiltinList[Data] => T] = {
         import quotes.reflect.*
-        val classSym = TypeTree.of[T].symbol
-        val constr = classSym.primaryConstructor
-        val params = constr.paramSymss.flatten
-        val fromDataOfArgs = params.map { param =>
-            val tpe = param.termRef.widen.dealias
+        val classTpe = TypeRepr.of[T].dealias.widen
+        // the fields with their types in `T`: for `T = Box[A]` the field `value: A` of
+        // `case class Box[A](value: A)` is decoded with the `FromData[A]` in scope
+        val fields = caseFields(classTpe, "FromData")
+        val fromDataOfArgs = fields.map { (_, fieldTpe) =>
+            val tpe = fieldTpe.widen.dealias
             tpe.asType match
                 case '[t] =>
                     Expr.summon[FromData[t]] match
@@ -102,19 +104,19 @@ private object FromDataMacros {
         def genConstructorCall(
             a: Expr[scalus.uplc.builtin.BuiltinList[scalus.uplc.builtin.Data]]
         )(using Quotes): Expr[T] = {
-            val args = fromDataOfArgs.zip(params).zipWithIndex.map { case ((appl, param), idx) =>
-                val arg = genGetter(a, idx)
-                val decoded = '{ $appl($arg) }
-                val declaredTpe = param.termRef.widen
-                if decoded.asTerm.tpe <:< declaredTpe then decoded.asTerm
-                else
-                    // Cast to declared parameter type for opaque types
-                    // (FromData[ByteString] returns ByteString, but constructor expects OpaqueId)
-                    declaredTpe.asType match
-                        case '[p] => '{ $decoded.asInstanceOf[p] }.asTerm
+            val args = fromDataOfArgs.zip(fields).zipWithIndex.map {
+                case ((appl, (_, declaredTpe)), idx) =>
+                    val arg = genGetter(a, idx)
+                    val decoded = '{ $appl($arg) }
+                    if decoded.asTerm.tpe <:< declaredTpe then decoded.asTerm
+                    else
+                        // Cast to declared parameter type for opaque types
+                        // (FromData[ByteString] returns ByteString, but constructor expects OpaqueId)
+                        declaredTpe.asType match
+                            case '[p] => '{ $decoded.asInstanceOf[p] }.asTerm
             }
             // Couldn't find a way to do this using quotes, so just construct the tree manually
-            New(TypeTree.of[T]).select(constr).appliedToArgs(args).asExprOf[T]
+            constructorCall(using quotes0)(classTpe, args, "FromData").asExprOf[T]
         }
 
         '{ (args: scalus.uplc.builtin.BuiltinList[scalus.uplc.builtin.Data]) =>
@@ -123,17 +125,17 @@ private object FromDataMacros {
 
     }
 
-    private def deriveFromDataProductCaseOneElement[A: Type](using Quotes): Expr[FromData[A]] = {
+    private def deriveFromDataProductCaseOneElement[A: Type](using
+        quotes0: Quotes
+    ): Expr[FromData[A]] = {
         import quotes.reflect.*
-        val classSym = TypeTree.of[A].symbol
-        val constr = classSym.primaryConstructor
-        val params = constr.paramSymss.flatten
-        if params.size != 1 then
+        val classTpe = TypeRepr.of[A].dealias.widen
+        val fields = caseFields(classTpe, "FromData")
+        if fields.size != 1 then
             report.errorAndAbort(
-              s"@UplcRepr(ProductCaseOneElement) requires exactly one constructor parameter, but ${classSym.fullName} has ${params.size}"
+              s"@UplcRepr(ProductCaseOneElement) requires exactly one constructor parameter, but ${classTpe.typeSymbol.fullName} has ${fields.size}"
             )
-        val param = params.head
-        val tpe = param.termRef.widen.dealias
+        val tpe = fields.head._2.widen.dealias
         tpe.asType match
             case '[t] =>
                 Expr.summon[FromData[t]] match
@@ -144,17 +146,19 @@ private object FromDataMacros {
                     case Some(fromDataInner) =>
                         '{ (d: Data) =>
                             ${
-                                New(TypeTree.of[A])
-                                    .select(constr)
-                                    .appliedToArgs(scala.List('{ $fromDataInner(d) }.asTerm))
-                                    .asExprOf[A]
+                                constructorCall(using quotes0)(
+                                  classTpe,
+                                  scala.List('{ $fromDataInner(d) }.asTerm),
+                                  "FromData"
+                                ).asExprOf[A]
                             }
                         }
     }
 
     private def deriveFromDataSumCaseClassApply[A: Type](using Quotes): Expr[FromData[A]] = {
         import quotes.reflect.*
-        val typeSymbol = TypeRepr.of[A].widen.dealias.typeSymbol
+        val sumTpe = TypeRepr.of[A].widen.dealias
+        val typeSymbol = sumTpe.typeSymbol
         if !typeSymbol.flags.is(Flags.Enum) then
             report.errorAndAbort(
               s"derived can only be used with enums or sealed hierarchy of type classes ${typeSymbol.fullName}"
@@ -169,10 +173,12 @@ private object FromDataMacros {
                             '{ (_: scalus.uplc.builtin.BuiltinList[Data]) =>
                                 ${ Ident(child.termRef).asExprOf[t] }
                             }.asExprOf[scalus.uplc.builtin.BuiltinList[Data] => A]
-                        else {
-                            deriveFromDataCaseClassConstructor[t]
-                                .asExprOf[scalus.uplc.builtin.BuiltinList[Data] => A]
-                        }
+                        else
+                            // the case with the type arguments of `A`: `Just[T]` for `Maybe[T]`
+                            childClassType(sumTpe, child, "FromData").asType match
+                                case '[c] =>
+                                    deriveFromDataCaseClassConstructor[c]
+                                        .asExprOf[scalus.uplc.builtin.BuiltinList[Data] => A]
                     case _ =>
                         report.errorAndAbort(
                           s"Cannot derive FromData for ${child.typeRef.show} "
