@@ -9,8 +9,8 @@ import scalus.uplc.builtin.ByteString
   * docs/design/plutus4/01-ledger-model.md, "Binary and source compatibility". MiMa checks
   * signatures; this checks behaviour.
   */
-class TransactionBodyCaller15Test extends AnyFunSuite {
-    import TransactionBodyCaller15.*
+class Scalus150TransactionBodyCallerTest extends AnyFunSuite {
+    import Scalus150TransactionBodyCaller.*
 
     private val A = AddrKeyHash.fromHex("0a" * 28)
     private val B = AddrKeyHash.fromHex("0b" * 28)
