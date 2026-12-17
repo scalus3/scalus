@@ -364,6 +364,8 @@ lazy val root: Project = project
       `scalus-bloxbean-cardano-client-lib`,
       scalusEthereumKzgCeremony,
       scalusSbtPlugin,
+      scalusCompatClient,
+      scalusCompatTest,
       docs
     )
     .settings(
@@ -391,6 +393,8 @@ lazy val jvm: Project = project
       scalusVerificationScalatest,
       `scalus-bloxbean-cardano-client-lib`,
       scalusEthereumKzgCeremony,
+      scalusCompatClient,
+      scalusCompatTest,
     )
     .settings(
       publish / skip := true
@@ -1139,6 +1143,34 @@ lazy val `scalus-bloxbean-cardano-client-lib` = project
       libraryDependencies += "com.lihaoyi" %% "pprint" % pprintVersion % "test",
       Test / fork := true, // needed for BlocksValidation to run in sbt
       inConfig(Test)(PluginDependency)
+    )
+
+// A caller of TransactionBody compiled against scalus 1.5.0, the last release before the guards of
+// protocol version 12, and its test, which runs it against the classes of this build. MiMa checks
+// signatures; this checks behaviour (docs/design/plutus4/01-ledger-model.md, "Binary and source
+// compatibility"). Remove both with `requiredSigners`. 1.5.0 is `Provided`, so it is not on the
+// classpath of scalusCompatTest.
+val scalusBeforeGuardsVersion = "1.5.0"
+
+lazy val scalusCompatClient = project
+    .in(file("scalus-compat-test/client"))
+    .disablePlugins(MimaPlugin)
+    .settings(
+      crossScalaVersions := supportedScalaVersions,
+      scalacOptions ++= commonScalacOptions,
+      publish / skip := true,
+      libraryDependencies += "org.scalus" %% "scalus" % scalusBeforeGuardsVersion % Provided
+    )
+
+lazy val scalusCompatTest = project
+    .in(file("scalus-compat-test/test"))
+    .dependsOn(scalus.jvm, scalusCompatClient)
+    .disablePlugins(MimaPlugin)
+    .settings(
+      crossScalaVersions := supportedScalaVersions,
+      scalacOptions ++= commonScalacOptions,
+      publish / skip := true,
+      libraryDependencies += "org.scalatest" %% "scalatest" % scalatestVersion % Test
     )
 
 // Documentation
