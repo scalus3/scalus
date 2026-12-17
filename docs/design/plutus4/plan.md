@@ -352,8 +352,8 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - the TxBuilder's required-signer steps keep the key-hash guards sorted at version 12 too: the
     steps processor has no protocol version, and `requireSignatures` takes a `Set`. Step 11
     decides the order;
-  - the compatibility client is the project `scalusCompatClient`, compiled against `scalus`
-    1.5.0, and `scalusCompatTest` runs it against the classes of the build, in `jvm/test`;
+  - the client compiled against the previous release is in its own pull request, while it is
+    decided whether to keep it;
   - the fixtures of `goldenGuards` take another key hash than upstream's `mkKeyHash 0`;
   - a body can hold a script-hash guard below version 12, which the ledger cannot decode. As for
     the forms of step 2 that fail at 12, step 4 makes the emulator reject it.
