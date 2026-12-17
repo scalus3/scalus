@@ -496,9 +496,11 @@ The items are the steps of the design, with the same numbers from 1 on.
    Scalus's workspace (2026-12-15 to 2026-12-17), and are not in the repository.
 3. The `machine` macro (step 2): a transition function written in direct style, a rule a line.
    The macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
-   plugin has code with no closure and no `CpsMonad` in it; with an `AsyncShift` of the
+   plugin has code with no `CpsMonad` in it, and no closure but a loop's; with an `AsyncShift` of the
    prelude's `List` and `Option`, for an operation in a loop. A spike on the counter first: its
-   result compiles to SIR, and agrees on the JVM and as UPLC.
+   result compiles to SIR, and agrees on the JVM and as UPLC. The spike is done (2026-12-17), in
+   `scalus-state-machine`, on a counter and on a step with branches, a read and a loop. It has
+   `foreach` of the list's shifted methods only.
 4. A new module, `scalus-state-machine` (step 3): the machine's API, the encoding of a beacon
    cell, and its validator and builder made from a step's result; on the counter.
 5. The auction as a machine, and the cost of its script against today's `AuctionCell` (step 3).
