@@ -73,11 +73,12 @@
   repeated key, of which the last value won, and from protocol version 9 empty proposal procedures
   (key 20). From protocol version 12 a body with sub-transactions (key 23) fails: Scalus does not
   support them yet.
-- `TransactionBody` has a 21st field, `guards`, and `requiredSigners` is deprecated: it mirrors the
-  key-hash guards, sorted. Code compiled against 1.5.0 keeps working, a codec derived through the
-  `Mirror` too. In source, `new TransactionBody(…)` outside `scalus.cardano.ledger` no longer
-  compiles (use `TransactionBody(…)`), a pattern that binds all 20 fields needs a 21st binder, and
-  a positional call with all 20 arguments selects the deprecated overload, where an argument such
+- `TransactionBody` has five more fields, of protocol version 12: `guards` and keys 24 to 27.
+  `requiredSigners` is deprecated: it mirrors the key-hash guards, sorted. Code compiled against
+  1.5.0 keeps working, a codec derived through the `Mirror` too. In source,
+  `new TransactionBody(…)` outside `scalus.cardano.ledger` no longer compiles (use
+  `TransactionBody(…)`), a pattern that binds all 20 fields needs the five new binders, and a
+  positional call with all 20 arguments selects the deprecated overload, where an argument such
   as `TaggedSortedSet.empty` needs its type argument. `apply` and `copy` fail when given both
   `requiredSigners` and `guards` that disagree.
 - The given decoders of `AuxiliaryData` and `Redeemers` are `AuxiliaryData.decoder` and
@@ -141,6 +142,9 @@
 - `TransactionBody.guards`: key 14 in order, key hashes and from protocol version 12 script hashes,
   which decodes in both forms of protocol version 12. `keyHashGuards` gives the key hashes, sorted,
   `withGuards` sets the guards from Java and Kotlin, and `txGuardsL` is their lens.
+- Keys 24 to 27 of a transaction body, from protocol version 12: `requiredTopLevelGuards`,
+  `directDeposits`, `accountBalanceIntervals` and `startingAccountBalanceIntervals`, with
+  `AccountBalanceInterval`. The ledger rules of these keys are not in the emulator yet.
 - `BlsKey` and `Certificate.PoolRegistration.blsKey`: a pool's BLS key, from protocol version 12,
   `[public key, proof of possession]` of 192 and 96 bytes. Decoding checks the sizes only.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
@@ -230,8 +234,8 @@
 - `Certificate.given_Decoder_Certificate`, which reads at protocol version 9; kept for code
   compiled against 1.5.0.
 - `TransactionBody.requiredSigners`: use `guards`, or `keyHashGuards` to read the key hashes. The
-  constructor, `apply` and `copy` of `TransactionBody` without `guards`, kept for code compiled
-  against 1.5.0, and `txRequiredSignersL`: use `txGuardsL`.
+  constructor, `apply` and `copy` of `TransactionBody` without the fields of protocol version 12,
+  kept for code compiled against 1.5.0, and `txRequiredSignersL`: use `txGuardsL`.
 - `StepError.UnsupportedPlutusVersion`: the builder attaches scripts of every version and no
   longer returns it.
 - `PlutusParams`, `PlutusV1Params`, `PlutusV2Params`, `PlutusV3Params`, `PlutusV4Params`,

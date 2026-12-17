@@ -424,6 +424,13 @@ In a later release that may break MiMa:
 - Add keys 24–27 as optional fields, appended after `guards` as described in
   [Binary and source compatibility](#binary-and-source-compatibility). Their decoders reject them
   below protocol version 12, with the current `Unknown key` failure.
+- They are sorted maps: `requiredTopLevelGuards: SortedMap[Credential, Option[Data]]`,
+  `directDeposits: SortedMap[RewardAccount, Coin]`, and `accountBalanceIntervals` and
+  `startingAccountBalanceIntervals: SortedMap[RewardAccount, AccountBalanceInterval]`. An empty
+  map is an absent key, as the ledger's encoder omits an empty one and its decoder fails on one, so
+  no `Option` wraps them, unlike `withdrawals`. They encode in the order of their keys, the
+  ledger's `Ord Credential` and `Ord AccountAddress`; a decoded body keeps its bytes, whatever the
+  order on the wire. `AccountBalanceInterval` is an enum of the four forms of the CDDL.
 - Keys 25–27 change ledger state, and the model only carries them. Direct deposits are produced
   value (`localProducedValue` in `Dijkstra/UTxO.hs`) and credit accounts. Balance intervals are
   checked against account balances (`Rules/Entities.hs`: `DirectDepositAccountsMissing`,
