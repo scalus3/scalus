@@ -433,5 +433,8 @@ of Scalus's Lean library; adding them makes every kept result stale once.
    accessors read. A statement that the accessors agree with `findOwnInput` on valid contexts
    would tie it to the ledger.
 3. **A `Thread` type in Scala**, from which Scalus writes the instance of the lemma and its
-   theorem's statement, or a convention.
-4. **Blaster's `#kind`**, over a model or over the guard of a step.
+   theorem's statement, or a convention. Proposed 2026-12-15: neither. The contract is written
+   as a state machine, and Scalus writes the thread's instance from the encoding of its state
+   ([a contract as a state machine](state-machine.md)).
+4. **Blaster's `#kind`**, over a model or over the guard of a step. Proposed 2026-12-15: over the
+   model, with `#bmc`, through an adapter ([state machine](state-machine.md#blasters-state-machine)).

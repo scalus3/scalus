@@ -1,0 +1,841 @@
+# A contract as a state machine
+
+How to write a contract once, as a state, its actions and a transition function, so that its
+validator and its transaction builder come from that one definition, and an invariant stated
+beside it and proved of one step holds of every sequence of transactions the validator accepts.
+
+Status: proposed, 2026-12-15, and revised to 2026-12-17. Nothing of it is built but what
+[What exists](#what-exists) lists. Its place in the plan is
+[M10](../verification-plan.md#m10-a-contract-as-a-state-machine-closes-phase-3b), phase 3b of
+[the overview](../verification-overview.md#9-plan).
+
+It joins three notes. [Several transactions](multi-transaction.md) has the thread and its lemma,
+over the compiled validator. [Protocol steps](protocol-steps.md) has the claim and the guard of one
+step, and their Lean model. `scalus-utxo-cell` generates a validator and a builder from one
+transition function. This note answers open questions 3 and 4 of the first and open question 1 of
+the second.
+
+## Why
+
+The vesting theorem of every thread (`LinearVesting.Proofs.Thread`) is written by hand, by someone
+who knows the thread: its author chose `ownInput`, `continuing` and `accepted`, stated the two
+guarantees as hypotheses of the form the induction needs, and did the induction. A developer of a
+contract should not need any of that.
+
+- **The developer should not see `Thread`.** A thread is how the chain runs a contract. The
+  developer thinks of a state and of what changes it.
+- **Each invariant is a new induction.** With a machine, the induction is done once, and an
+  invariant needs two goals of one step each.
+- **A step's goal over the validator is the costliest check there is**
+  ([protocol steps](protocol-steps.md#why)). Over a model it has no CEK machine and no script
+  context in it.
+- **Blaster's `#bmc` and `#kind` need a state machine.** They search and prove over
+  `Blaster.StateMachine`, which has no ledger in it. A model is what they can run on.
+- **`scalus-utxo-cell` has the definition already**: `transition(state, action, ctx)`, from which
+  it makes the validator and the builder. A third reading of it, in Lean, is missing.
+
+## Three layers
+
+The same contract is described three ways, and two proofs join them.
+
+```
+ the machine    a state, an action, a step        what the developer writes, and what an
+                                                  invariant is stated and proved of
+      ▲  refinement: an accepted transaction is a step of the machine
+      │              one statement for each contract, of one transaction
+ the validator  one transaction: accept or reject   generated from the machine
+
+ the chain      a sequence of transactions, each spending what the one before left
+      │              exists: ScalusProofs.Thread
+      ▼  simulation: where every transaction is a step, the sequence is a run of the machine
+                     one lemma, for every contract
+ the machine    a run: a first state, and steps
+```
+
+Read as an argument:
+
+1. The validator accepts only steps of the machine (refinement, for each contract).
+2. So a sequence of accepted transactions is a run of the machine (simulation, once).
+3. So what is proved of every run of the machine holds of every such sequence.
+
+| Who | Writes |
+|---|---|
+| the developer | the state, the actions, `step`, the invariants, and where Blaster does not close a goal, its proof |
+| Scalus, for each contract | the validator, the builder, an invariant's two statements, the refinement statement, the theorem of every thread |
+| Scalus, once | `Machine`, `Reach`, the induction, the simulation lemma, the usual encodings, the adapter to Blaster |
+
+The thread stays, inside the library. A theorem of the machine alone says that the invariant
+holds of the machine's runs. That a sequence of transactions is such a run has the ledger's link
+as its hypothesis (fact 1 of [several transactions](multi-transaction.md#what-the-chain-adds)),
+and `Thread` is the definition of that link. A state is tied to an output by the encoding's
+`assemble` ([how a state is on chain](#how-a-state-is-on-chain)), which Scalus has for the usual
+encodings, so a developer writes no thread and no mapping to one. They read `Thread` only in the
+statement of the final theorem, as what "every sequence of transactions" means.
+
+## The general model: items and local steps
+
+Proposed 2026-12-16. The model is not one cell. A cell, one output in and at most one out, is its
+simplest case.
+
+There are two levels, and the developer writes at the upper one only.
+
+**On chain, the contract's state is a bag of items.** An item is one output of the contract: its
+data and what it holds. An auction has one item. An order book has an item for each order. A
+pool with a batcher has the pool and the orders, items of two kinds. Nobody writes this level:
+it is what the chain has.
+
+**A step is local.** A validator sees its own transaction: the items it spends and the items it
+makes. It does not see the contract's other outputs. So a step works on the part of the state
+that its transaction touches.
+
+**The developer writes a `State`, and no item.** `State` is the developer's own type, a case
+class that compiles to Plutus as a datum's type does: what a step needs to know. The auction's
+is `AuctionState`. Vesting's has its configuration and what is locked. A batcher's has the pool
+and the list of the orders it takes. An encoding assembles it from the items the transaction consumes and from
+what the transaction carries, and lays the state a step returns out as the items the transaction
+produces ([how a state is on chain](#how-a-state-is-on-chain)). The step is a function of the
+state alone:
+
+```
+the state assembled from the items consumed, the action, what is observed
+    →  the next state, laid out as the items produced; the requirements; the transfers
+```
+
+The whole state of the contract changes by the frame rule: what is not consumed stays.
+
+```
+the state before = consumed + rest
+the state after  = produced + rest
+```
+
+| A step | Consumes | Produces |
+|---|---|---|
+| a bid, a withdrawal (one cell) | 1 | 1, or 0 at the end |
+| a new instance | 0 | 1 |
+| an order placed | 0 | 1 order |
+| a batch | the pool and N orders | the pool, with transfers to N users |
+| a split, a merge | 1, many | many, 1 |
+
+- **[SM-G1]** A machine's step is a function of a `State`, to a `State`. There is no type of a
+  cell in the API. How many items a state is assembled from, and how many it is laid out as, is
+  the encoding's, and none is fixed by the framework.
+- **[SM-G2]** A first state and an end are no special cases: a step that consumes nothing makes
+  an item, and a step that produces nothing ends one.
+- **[SM-G3]** An item is an output that the machine made. Anyone can make an output at a script's
+  address without the script running (fact 3 of
+  [several transactions](multi-transaction.md#what-the-chain-adds)), so an item carries a token
+  that only a step of the machine mints, and an output without it is no item. Minting is then
+  part of the machine: the mint policy runs the steps that produce items from nothing.
+- **[SM-G4]** An item has a kind where a machine has several, as a pool and an order: the data
+  type is a sum, or each kind has its token name.
+
+**In Lean**, there are the same two levels. The machine is over the developer's state, and what
+a transaction may do to items is derived from it through the encoding:
+
+```lean
+/-- A machine over the developer's state, and how a state is assembled from items. -/
+structure Encoded (Item S I O : Type) where
+  eval : S → I → Option (Step S O)      -- the machine's step, as in "the model in Lean"
+  assemble : List Item → Option S       -- none: these items are no state
+
+/-- The consumed items assemble to a state, the machine steps, and the produced items assemble to
+    the state the step leaves; none is produced at the end. -/
+def Encoded.rule (E : Encoded Item S I O) (consumed : List Item) (i : I)
+    (produced : List Item) (o : O) : Prop :=
+  ∃ s r, E.assemble consumed = some s ∧ E.eval s i = some r ∧ r.out = o ∧
+    (match r.next with
+     | some s' => E.assemble produced = some s'
+     | none => produced = [])
+
+/-- A step of the contract's whole state, a list of items up to their order: the frame rule. -/
+inductive BagStep (E : Encoded Item S I O) : List Item → List Item → Prop
+  | mk : s.Perm (consumed ++ rest) → E.rule consumed i produced o →
+      BagStep E s (produced ++ rest)
+```
+
+`rule` is a relation and no function: the validator does not lay a state out, it checks that what
+was produced assembles to the step's state ([SM-E2]).
+
+An invariant of the developer's state, kept by the machine's step, holds of what a rule produces
+(`state_invariant`). An invariant of the contract's whole state follows from a goal of one rule,
+with the frame proved once for each shape of invariant:
+
+```lean
+-- of every item: a rule keeps it of what it produces, given it of what it consumes
+theorem every_item (P : Item → Prop)
+    (keeps : ∀ consumed i produced o, (∀ x ∈ consumed, P x) →
+      E.rule consumed i produced o → ∀ x ∈ produced, P x) :
+    (∀ x ∈ s0, P x) → Reach E s0 s → ∀ x ∈ s, P x
+```
+
+Built in Scalus's workspace (a spike, 2026-12-16), on Lean's own axioms. A conserved total, as
+"the sum of what the items hold stays", was built of an earlier form of the rule, and is to be
+built again of this one.
+
+**What is hard**, and not designed yet:
+
+- **One step, several runs of the script.** A transaction that spends N items runs the script N
+  times, once for each. The encoding has to check the step once, and to leave no item spent
+  without it: one output must not satisfy the checks of two inputs.
+- **A fact of the whole state**, as "there is one pool". No step sees it. A token minted once
+  says it, so it is a statement of the mint policy.
+- **The chain's side.** `ScalusProofs.Thread` is of one output spent and one left. A bag needs
+  the transactions of a contract with the outputs each spends and makes, and that an output is
+  spent once (fact 4).
+- **The shapes of invariants.** Of every item and of a total are two. An invariant that relates
+  two items, as a pool to its orders, needs a goal of its own.
+
+The machine of the first examples has a state that one item holds: the auction, the counter,
+vesting. Its chain's side is `ScalusProofs.Thread`. The API, requirements, reads, the macro,
+`Spec` clauses, the encodings of the state and of the action, `Machine` with `eval`, and the
+adapter to Blaster are the same for a state of many items.
+
+## The definition in Scala
+
+```scala
+// @Compile: the validator, the builder and the model are this code
+trait StateMachine[P, S, A] {
+    def init(p: P, s: S): Boolean                              // a first state
+    def step(p: P, s: S, a: A, env: Env): Option[Step[S]]      // None: rejected
+    def invariants(p: P, first: S, s: S): Unit = ()            // `Spec.invariant` clauses
+}
+
+case class Step[S](next: Option[S], requires: List[Requirement], transfers: List[Transfer])   // next = None: the end
+enum Requirement { case AuthorizedBy(who: PubKeyHash); case Before(t: PosixTime); case After(t: PosixTime) }
+case class Env(...)                              // what a step observes on chain: see "requirements and reads"
+
+// in the auction's machine: what holds of every state it reaches from the state `first`
+override def invariants(p: Params, first: AuctionState, s: AuctionState): Unit = {
+    Spec.invariant(first.seller === s.seller)
+    Spec.invariant(first.auctionEndTime === s.auctionEndTime)
+}
+```
+
+- **[SM-1]** `step` is a function with no effect: of the parameters, the state, the action and
+  what it reads (`Env`), to what the step asks for (`Step`). No `ScriptContext` and no `Value` in
+  it, as a claim has none ([ST-1](protocol-steps.md#the-step-in-scala)).
+- **[SM-1a]** `S` is the developer's `State`, and no cell. It has what a step needs, and the
+  encoding assembles it: from a datum, from what an output holds, from several outputs, from
+  what the transaction carries. A state is not the datum alone
+  ([a state and a thread](multi-transaction.md#a-state-and-a-thread)): where a step needs what
+  is locked, as vesting's does, the state has it as a field, assembled from the value. What a
+  step leaves is then what the next step is given, so what is locked is tied from one step to
+  the next by the state itself, and an invariant can speak of it.
+- **[SM-1b]** A machine does not speak of a transaction. A step says who must authorize it, when
+  it may happen and what is transferred. A signature, a validity range and an output are how an
+  encoding on Cardano realizes them ([how a state is on chain](#how-a-state-is-on-chain)), and
+  the machine and its proofs are the same under another encoding.
+- **[SM-1c]** A line of a step is a requirement or a read
+  ([requirements and reads](#requirements-and-reads)). A requirement returns nothing and is
+  recorded in the `Step`. A read returns a fact on chain from `Env`, which the lines after it
+  use. A choice of whoever acts is in the action, and is not read.
+- **[SM-2]** The validator is not written. It is the shape of the state's encoding, which reads
+  the state and the `Env` out of the context, calls `step` and checks the transaction against
+  the `Step`: its requirements, its transfers and the output it leaves. No rule is checked
+  outside `step` ([ST-3]).
+- **[SM-3]** The builder is not written either: it reads the state from the chain, calls `step`
+  and builds the transaction that meets the `Step`'s requirements and makes its transfers.
+- **[SM-4]** An invariant is stated in Scala, in the machine, as a clause of `Spec`: the language
+  of `expects`, `ensures`, `ensuring` and `returnsWhen`
+  ([specifications in the function's body](prop-semantics.md#7-specifications-in-the-functions-body)),
+  with one clause more, `Spec.invariant(c)`, of the first state and the current one (decided
+  2026-12-15, plan §7, decision 12). The developer who wrote the machine reads and writes what it
+  guarantees where the code is, as for a function. A property over the history of a machine is
+  an invariant of a state that keeps the history
+  ([which properties are invariants](multi-transaction.md#which-properties-are-invariants)).
+- **[SM-4a]** The clause is a clause as the others are. Its condition is a Boolean expression of
+  compiled code, with the same leaves. It is kept in the SIR and removed before the code is
+  lowered, so it costs nothing on chain and leaves the script's bytes as they are. The verifier
+  finds it where it finds the others (`Verifier.specifications`), names it as it names them, and
+  writes from it the theorem and its two goals. A clause the verifier does not check is reported
+  ([which clauses are checked](specification-checks.md)).
+- **[SM-4b]** A guarantee of one step needs no new clause. `step` is a function, and `Spec.ensures`
+  and `ensuring` on it say what holds of every step it accepts, as "the highest bid does not
+  fall" and "a bid that is accepted transfers the bid before it back to its bidder". It is a contract of `step`,
+  proved as a function's is, and through the refinement statement it holds of every transaction
+  of a thread, the last one included ([`thread_steps`](#the-model-in-lean)). The `machine` macro
+  keeps the clauses at the head of its body and the `ensuring` around it.
+- **[SM-4c]** Which of the two a property is: what compares a state with the one before it is a
+  guarantee of a step, and what compares it with the first is an invariant. "The highest bid
+  never falls" is of a step. As an invariant, `first.highestBid <= c.highestBid`, it would hold
+  of bids of 2, then 10, then 5.
+
+`Step` is the claim of protocol steps, the same for every step of a machine, and
+`step` is its guard and its claim function in one. That is the guard that recomputes
+([two kinds of guard](protocol-steps.md#two-kinds-of-guard)). Where the validator can only check
+a result, a root or the result of a search, the action carries it and `step` checks it.
+
+**Today's transition has effects.** `scalus-utxo-cell` writes
+`transition(state, action, ctx: CellContext): Option[S]`, and the rules are calls on the context:
+`ctx.txInfo.requireSignedBy`, `ctx.txInfo.outputs.add`, `ctx.setContinuingValue`. On chain each is
+a check and off chain each is a builder step (`@OnChainSubstitute`). A Lean model needs a
+function. `UtxoCellTransition(nextState, outputs)` is half of `Step` already.
+
+### Written in direct style
+
+A `Step` built by hand is hard to write: every rule threads what was read and what is owed. So
+`step` is written as today's transition is, a rule a line, and a macro makes the function of it
+(decided 2026-12-15, plan §7, decision 11).
+
+```scala
+def step(p: Params, s: AuctionState, a: AuctionAction) = machine {
+    a match
+        case Bid(bidder, amount) =>
+            requireAuthorizedBy(bidder)
+            requireBefore(s.auctionEndTime)
+            require(amount > s.highestBid)
+            s.highestBidder match
+                case Option.Some(prev) => transfer(prev, s.highestBid)
+                case Option.None       => ()
+            continue(AuctionState(s.seller, Option.Some(bidder), amount, s.auctionEndTime))
+        case Close => ...
+}
+```
+
+The lines are operations of a monad: a reader of `Env`, a writer of what the step asks for, with
+rejection.
+
+```scala
+type StepM[A] = (Env, Out) => Option[(A, Out)]     // Out: the requirements and the transfers
+```
+
+Each operation is two functions: a monadic one, which is compiled, and the one the developer
+calls, which reflects it.
+
+```scala
+def requireAuthorizedByM(who: PubKeyHash): StepM[Unit] = ...            // writes Requirement.AuthorizedBy(who)
+inline def requireAuthorizedBy(who: PubKeyHash)(using CpsMonadContext[StepM]): Unit =
+    reflect(requireAuthorizedByM(who))
+```
+
+`transfer` writes a transfer, `require(c)` rejects where `c` is false, and a read returns a value
+of `Env`, each the same way. So an operation is nothing special to the macro: after inlining it
+is a monadic value reflected, and the transform makes a `flatMap` of it. What the contract's
+outputs hold after the step is not a line of it: the encoding lays the next state out, and the
+auction's output holds its state's highest bid.
+
+- **[SM-10]** `machine { ... }` is a macro of two passes. The first is dotty-cps-async's transform
+  of the body (`Async.transformMonad`), to calls of `flatMap`, `map` and `pure`. The second removes
+  the monad:
+
+  | After the transform | After the second pass |
+  |---|---|
+  | `pure(x)` | `Some((x, out))` |
+  | `flatMap(fa)(x => rest)` | `fa(env, out) match { case None => None; case Some((x, out2)) => rest }` |
+  | `map(fa)(f)` | the same, with the result in `Some` |
+  | a monadic value, as `requireAuthorizedByM(who)` | a call of that `@Compile` function, with `env` and `out` |
+
+- **[SM-11]** What the macro returns is code the compiler plugin compiles to SIR as it is: matches
+  on `Option`, and no closure, no `CpsMonad`. The transform's own output is not such code: it calls
+  a `CpsMonad` instance, a trait of a library.
+- **[SM-12]** The chain, the builder and the model run the same `step`. The operations have one
+  meaning, and not one on chain, another off chain and a third in the model: the validator is
+  then the encoding's shape and `step`, and the refinement statement has one form for every
+  contract.
+- **[SM-13]** `require` is an operation that rejects, `None`, and no exception: `step` returns on
+  every input, and the model's `step` is a function.
+
+**What `UtxoFlow.define` does, and what is new.** `UtxoFlow` has one monadic operation, `suspend`,
+the wait for the next transaction; its other effects are calls on `CellContext`. So after the
+transform a `flatMap` stands only at a `suspend`, and the macro cuts the body there: the lambda
+after it is a chunk, the variables it captures are the fields of the datum, `flatMap(suspend)`
+becomes "leave this datum", and `pure` becomes "the end". Here every rule is monadic, a `flatMap`
+stands at each, and the pass threads `env` and `out` through them. The pass is new. The frame is
+`UtxoFlowMacros`': the context lambda unwrapped, the call of the transform, the matchers of
+`flatMap`, `map` and `pure`, the blocks flattened, and the descent through `if` and `match`.
+
+**An operation inside a lambda**, as `s.orders.foreach(o => transfer(o.owner, o.amount))`, is a
+`reflect` inside a function given to a method of the prelude. dotty-cps-async takes it where the
+collection has shifted forms of its higher-order methods, an `AsyncShift`. Scalus has one for
+its own `List` and `Option`, written once in the library (decided 2026-12-17): `foreach`, `map`,
+`foldLeft` and the others that take a function. A step of many items needs it: a batch transfers
+to each of its users in a loop.
+
+- **[SM-14]** The shifted methods are code of a step, and run on chain. Each is written so that
+  the plugin compiles it, and is counted in a step's budget.
+- **[SM-15]** The macro's second pass meets a call of a shifted method in the transform's result,
+  with the monad as its argument. What it makes of it, so that no `CpsMonad` is left, is part of
+  the macro's spike (step 2).
+
+**Not supported:** a function defined inside the step, with operations in it. `Async.transformMonad`
+does not cover it, and `UtxoFlowMacros` has a transform of its own for it. The macro refuses it
+with a message that names the function and says to loop over a list instead. A local function
+with no operation in it is ordinary code.
+
+### Requirements and reads
+
+Proposed 2026-12-15, settled 2026-12-16 (plan §7, decision 14).
+
+A line of a step is one of two kinds, told apart by what it gives back to the code.
+
+- **A requirement** gives back nothing: `requireAuthorizedBy(bidder)`, `requireBefore(t)`,
+  `transfer(prev, amount)`. The lines after it run the same whatever the transaction has. It is
+  recorded in the `Step`.
+- **A read** gives back a value that the lines after it use: `val price = observe(oracle)`. The
+  value is in `Env`, an input of `step`.
+
+| | A requirement | A read |
+|---|---|---|
+| the validator | checks that the transaction meets it | takes the value from the transaction |
+| the builder | makes the transaction meet it | must have the value before it calls `step` |
+| the model | part of the step's result | part of the step's input |
+
+A requirement costs the builder nothing: it calls `step` and does what the result says. A read
+does: its value comes before the call. So what may be read is what the builder can find first.
+
+- **A fact on chain**, as an oracle's price or another contract's state, is read. The builder
+  looks it up. `Env` holds such observations only.
+- **A choice of whoever acts**, as who authorizes the step, when, and which variant of it, is
+  never read. When the builder runs, no transaction exists to read it from. The action carries
+  the choice, and the step requires what must hold of it:
+
+```scala
+case CloseBySeller => requireAuthorizedBy(s.seller); …      // and not: if isAuthorizedBy(s.seller) then … else …
+case CloseByWinner => requireAuthorizedBy(winner); …
+```
+
+The caller of the builder picks the action. The builder runs `step` and learns who must sign.
+The validator runs the same branch and checks it. In the model the branch is in the step's
+input, and a proof can speak of it. Where the action should not grow in the redeemer for it, its
+encoding reads the choice from the transaction ([SM-A2]).
+
+Today's `OffChainCellContext` keeps the builder out of the same circle the same way: off chain
+each rule is recorded, not tested.
+
+**In the words of the machine.** A requirement and a read are named for what they mean, and an
+encoding says how it realizes each ([SM-1b]):
+
+| The machine | The encoding of a cell on Cardano |
+|---|---|
+| authorized by a key | the key's signature on the transaction |
+| before a time, after a time | the end, the start of the validity range |
+| a transfer of an amount to an address | an output that pays it |
+| the next state | the outputs its encoding lays out, with their data and what they hold |
+| an observation | a reference input, by its datum |
+
+**In the model**, `Env` is part of the step's input, and any value: the model takes nothing of one
+step's `Env` for the next one's. That allows more runs than the chain has, so a safety theorem
+stays sound, and a theorem can assume of an observation only what is stated of it, as that an
+oracle's datum is well formed. Whether a price is right is outside the machine.
+
+Rejected: a read of a choice, with the caller of the builder giving its value (a second way to
+pass the intention, beside the action); and a second reading of the operations, for planning
+(the chain and the builder would run two programs, against [SM-12]).
+
+To be designed with the first contract that needs one: what `Env` has of observations, and how a
+step names what it observes so that the builder can find it (open question 9).
+
+**`Value`.** An amount in a state and a transfer's amount are integers of lovelace here. Lean's model of UPLC has
+no `Value` builtins until the pin moves (plan, M5), and a `Value` in `step` would put them into
+the model. A machine of native tokens has each quantity it needs in its state, as the AMM's
+claim has `held0` and `held1`.
+
+## How a state is on chain
+
+The machine does not say where its state lives. An encoding does, with two functions, as an
+action's has ([below](#how-an-action-is-on-chain)).
+
+```scala
+trait StateEncoding[S] {
+    def assemble(items: List[Item], tx: TxView): S     // a state, from outputs of the contract and what the transaction carries
+    def layOut(s: S): List[Item]                       // the outputs that hold a state
+}
+```
+
+- **[SM-E1]** `assemble` makes a `State` of the items a transaction consumes: of one datum, of a
+  datum and what its output holds, of several outputs of several kinds. It may use what the
+  transaction carries beside them, as a state too large for a datum that the datum has the hash
+  of and the redeemer the whole.
+- **[SM-E2]** On chain the shape assembles the state from the items the transaction spends, runs
+  `step`, and assembles a state from the items the transaction makes: that state must be the
+  step's `next`. So the validator uses `assemble` on both sides and never `layOut`.
+- **[SM-E3]** The builder assembles the state from the outputs it finds on chain, runs `step`,
+  and lays `next` out as the outputs of the transaction. The two functions must agree: what
+  `layOut` makes, `assemble` reads back as the same state. The builder checks it of each
+  transaction it builds, and a property test states it, as for an action ([SM-A3]). A safety
+  proof does not need it ([SM-E2]).
+- **[SM-E4]** Scalus has the usual encodings, and a contract may give its own.
+
+| Encoding | The state is assembled from | Its thread | The origin |
+|---|---|---|---|
+| a beacon cell (`scalus-utxo-cell` today) | the datum of the one output that holds the cell's token | `ScalusProofs.Thread` | the mint policy checks `init`: a statement |
+| a datum and a value (vesting) | the datum and the lovelace of the one output of the script the transaction spends | `ScalusProofs.Thread` | a premise of the theorem |
+| items with a token (an order book, a batcher) | several outputs, of one kind or more ([the general model](#the-general-model-items-and-local-steps)) | a new one, of the outputs each transaction spends and makes | the mint policy runs the steps that make items |
+
+The first two assemble a state from one item and fit the thread as it is. They come first. The
+third is the general case (step 9).
+
+## How an action is on chain
+
+An action is a value of the machine, and what the caller of the builder asks for: the
+intention. It says which branch of `step` to take. How it travels in a transaction is an
+encoding too, of two functions.
+
+```scala
+trait ActionEncoding[A] {
+    def decode(redeemer: Data, tx: TxView): A            // on chain: which action is this transaction?
+    def encode(a: A): (Data, List[Requirement])          // off chain: this action, as a transaction's parts
+}
+```
+
+- **[SM-A1]** By default the action is the redeemer, as in today's cells.
+- **[SM-A2]** A contract may give its own encoding, to keep the redeemer small. `decode` may read
+  the transaction: a close by the seller and a close by the winner can be told apart by who
+  signed, with nothing in the redeemer. That reading is before the step, and `step` has none of
+  it ([requirements and reads](#requirements-and-reads)).
+- **[SM-A3]** The two functions must agree: a transaction built for `a` decodes to `a`. A close
+  built for the winner that the seller signs too would decode as the seller's. The builder
+  checks it of each transaction it builds, by `decode` on the result, and fails where the
+  action differs. A property test states it of generated actions.
+- **[SM-A4]** A safety proof needs no such agreement. The validator runs `step` on what `decode`
+  returned, and the model's input is that value: `input : Context → I` of `Refines` is `decode`.
+
+An intention may be more than an action: "bid a tenth above the highest bid" becomes
+`Bid(bob, 11)` by code off chain, outside the machine
+([what stays outside the step](protocol-steps.md#what-stays-outside-the-step)).
+
+## The model in Lean
+
+```lean
+structure Step (S O : Type) where
+  next : Option S                   -- none: the end
+  out : O                           -- what the step asks for: the requirements and the transfers
+
+structure Machine (S I O : Type) where
+  init : S → Prop
+  eval : S → I → Option (Step S O)  -- none: rejected
+
+def Machine.step (M : Machine S I O) (s : S) (i : I) : Option S := (M.eval s i).bind (·.next)
+
+/-- The states a machine reaches from the first state `s0`. -/
+inductive Reach (M : Machine S I O) (s0 : S) : S → Prop
+  | first : M.init s0 → Reach M s0 s0
+  | next (s : S) (i : I) (s' : S) : Reach M s0 s → M.step s i = some s' → Reach M s0 s'
+
+theorem invariant (M : Machine S I O) (inv : S → S → Prop)
+    (first : ∀ s0, M.init s0 → inv s0 s0)
+    (step : ∀ s0 s i s', M.init s0 → inv s0 s → M.step s i = some s' → inv s0 s') :
+    ∀ s0 s, Reach M s0 s → inv s0 s
+```
+
+`S` is the `State`, `I` the action with `Env`, and `O` the requirements and the transfers. The invariant has the first
+state as a parameter, as vesting's needs
+([an invariant has the thread's first state as a parameter](multi-transaction.md#an-invariant-has-the-threads-first-state-as-a-parameter)).
+
+- **[SM-5]** The model is `Machine`, Scalus's own structure, and not `Blaster.StateMachine`
+  ([below](#blasters-state-machine)).
+- **[SM-5a]** The model has two functions. `eval` is the Scala `step`, with its whole result, and
+  the mapping and the refinement statement are of it. `step` is `eval` with only the state it
+  leaves, and `Reach` and the invariants are of it. With one function of type `S → I → Option S`,
+  the model would drop the requirements and the transfers, and take the end for a rejection: no mapping
+  could tie it to the Scala function, and no guarantee of a transfer would reach a thread.
+- **[SM-6]** The model's types are those `LeanTypes` writes of the Scala types ([ST-8]), and its
+  `eval` has the argument order of the Scala `step` ([ST-5]).
+- **[SM-7]** An invariant is proved by `invariant`, with its two goals of one step each, and no
+  induction in either. Scalus writes the two from the `Spec.invariant` clause, as statements of
+  the language that statements are written in today, of states and actions and no script
+  context:
+
+```scala
+// first: a first state satisfies it
+forAll((s0: S) => init(p, s0) ==>: inv(s0, s0))
+// step: a step keeps it
+forAll((s0: S, s: S, a: A, env: Env) =>
+    (init(p, s0) && inv(s0, s) && stepsTo(p, s, a, env, s1)) ==>: inv(s0, s1))
+```
+
+- **[SM-7a]** The two are statements as any other (decided 2026-12-17). They are lowered and
+  written into the workspace as Lean modules, each with its `statement` and its `proved`
+  ([statements as Lean modules](lean-export.md#a-statement-as-a-lean-module)); `blaster-uplc`
+  proves them over the compiled `step` and the compiled clause, or a proof by hand does, checked
+  by `lean-manual`. Nothing is written in Lean for an invariant, and no function is mapped.
+- **[SM-7b]** The machine's `eval` in Lean is then the run of the compiled `step`, as the
+  statements' lowering has it, and the theorem of every run takes the two `proved` as the
+  hypotheses of `invariant`. A lemma gives them in that form from a statement in the form of
+  its lowering: the lemma from a statement of
+  [several transactions](multi-transaction.md#steps), step 4.
+- **[SM-7c]** `#bmc` and `#kind` need the machine in Lean: a `step` that Lean can run from one
+  depth to the next ([below](#blasters-state-machine)). There are two forms of it. The run of
+  the compiled `step` is one, which the export gives with nothing more written: each depth is
+  then a symbolic run of the CEK machine, and what that costs is to be measured. A `step` of
+  Lean's own functions is the other, with `step` and each invariant mapped to the compiled ones:
+  its goals have no CEK machine in them, and it is also what a step with a loop needs, and an
+  invariant that Blaster does not close over a symbolic run.
+
+```lean
+theorem auction_seller_stays : ∀ s0 s, Reach auction s0 s → s0.seller = s.seller :=
+  invariant auction _ (by blaster) (by blaster)
+```
+
+- **[SM-7d]** A `step` of Lean's own functions is a translation of the SIR of the Scala `step`,
+  and of the SIR of each invariant (decided 2026-12-17). Nobody writes it by hand. The
+  translator is the one of [function mappings](function-mappings.md#one-translator-for-both)
+  (B2, and A3 for compiled code), which is designed and not built. From SIR and not from UPLC:
+  SIR has the types, the case classes and the matches, which become Lean's `structure`s,
+  `inductive`s and `match`, and a recursion that is a `def` with a measure; UPLC has none of
+  them left, and a Lean function made of it would be the run of the CEK machine again. What
+  the macro returns is plain code ([SM-11]), so the translator sees no monad.
+- **[SM-7e]** The translation is tied to the compiled code by a mapping, proved by `blaster-uplc`
+  (A1): the Lean function equals the run of the compiled one. With it the translator is not
+  trusted. Without it a theorem over the translation rests on the translator, and says so.
+
+**Refinement and the two lemmas**, for the encodings that use `ScalusProofs.Thread`:
+
+```lean
+/-- An accepted transaction is a step of the machine, with its whole result: the state it leaves,
+    or none, and what it owes, which the transaction meets. -/
+def Refines (t : Thread.Steps Output Context) (M : Machine S I O)
+    (decode : Output → S) (input : Context → I) (meets : Context → O → Prop) : Prop :=
+  ∀ c, t.accepted c → ∃ r, M.eval (decode (t.ownInput c)) (input c) = some r ∧
+    r.next = (t.continuing c).map decode ∧ meets c r.out
+
+theorem thread_reaches (refines : Refines t M decode input meets)
+    (h0 : M.init (decode o)) (h : Thread t o cs) :
+    ∀ c ∈ cs, Reach M (decode o) (decode (t.ownInput c))
+
+theorem thread_steps (refines : Refines t M decode input meets)
+    (G : S → S → I → Step S O → Prop)
+    (g : ∀ s0 s i r, Reach M s0 s → M.eval s i = some r → G s0 s i r)
+    (h0 : M.init (decode o)) (h : Thread t o cs) :
+    ∀ c ∈ cs, ∃ r, G (decode o) (decode (t.ownInput c)) (input c) r ∧
+      r.next = (t.continuing c).map decode ∧ meets c r.out
+```
+
+`thread_reaches` is the simulation lemma: `Thread.invariant` with `Reach` as the invariant. With
+`invariant` above, every invariant of the machine holds of the input of every transaction of
+every thread from a first state of `init`.
+
+`thread_steps` is for a guarantee of one step ([SM-4b]): what holds of every result of `eval` from
+a state the machine reaches holds of every transaction of a thread, with what the transaction
+meets of it. The last transaction is among them, which leaves no state: "at the close the seller
+is paid" is such a guarantee. `G` may assume an invariant, through `Reach`.
+
+`decode` is the encoding's `assemble`, of an output: the whole state, with what it has of the
+output's value. The ledger's link says that the next transaction spends that output, so the state
+a step leaves is the state the next step is given.
+
+## The ties
+
+| Scala | Lean | Tie | Rests on |
+|---|---|---|---|
+| `step`, compiled | `M.eval` | its run, as a statement's lowering has it ([SM-7b]); or a [function mapping](function-mappings.md) to a Lean function ([SM-7c]) | Lean's model of UPLC; with a mapping, Blaster and Z3 too |
+| the validator | `Refines` | the refinement statement, of one script context | the same |
+| the transactions of a thread | `Reach` | the simulation lemma | the kernel |
+| a `Spec.invariant` clause | an invariant | `invariant`, with its two goals as statements, by `blaster-uplc` or by hand | Blaster and Z3, or the kernel |
+| a clause of `step` | a guarantee of `M.eval` | the contract of `step`, and `thread_steps` | Blaster and Z3, and the kernel |
+| the builder | `M.eval` | the same source ([B1](function-mappings.md#b1-the-same-source-compiled-for-the-proof)) | the JVM agreeing with UPLC |
+
+**The refinement statement** is the first decomposition statement of
+[protocol steps](protocol-steps.md#the-ties), "the guard is necessary", for every action at once:
+
+```scala
+forAllData[ScriptContext](ctx =>
+    succeeds(validator, ctx.toData) ==>:
+        (step(params, assemble(consumed(ctx), ctx), decode(ctx), envOf(ctx)) match
+            case Option.Some(r) => r.next === assembled(produced(ctx), ctx) && meets(ctx, r.requires, r.transfers)
+            case Option.None    => false)
+)
+```
+
+It is `Refines`, of the whole result: the state the transaction leaves or that it leaves none, the
+requirements and the transfers.
+
+The validator is generated, so the statement has one form for each encoding, and Scalus writes it.
+It ranges over script contexts, the costly kind, and is proved with calls as unknowns: the
+validator's call of `step` and the statement's are one call, and so one unknown, and the
+statement is about the shape alone. It needs the contracts of the library's walks that the shape
+uses, as the lookup of the own input and of the output it leaves (plan, M2). Where it holds of
+`step` as an unknown, the shape's part could be proved once for the encoding and not for each
+contract (open question 4).
+
+**The second decomposition statement**, "the guard is sufficient", is what liveness needs: a step
+the model takes is a transaction the validator accepts. It is not part of an invariant.
+
+## Blaster's state machine
+
+`Blaster.StateMachine α β` has `init : α → β`, `next : α → β → β`, `assumptions` and `invariants`
+of an input and the state it gives. `#bmc` searches for a run that breaks the invariants, to a
+depth. `#kind` proves them by k-induction. Both print a verdict and add nothing to Lean's
+environment: no theorem can cite one.
+
+It is not the model, for four reasons:
+
+- `next` is total: a rejected step has no place in it.
+- `init` is a function of the first input: a premise on the first state is not.
+- `assumptions` see the new state only: that the step from the state before was accepted must be
+  kept in the state.
+- A verdict is no theorem.
+
+An adapter, written once, gives a Blaster machine from a `Machine` and an invariant:
+
+```lean
+structure Run (S : Type) where (first cur : S)
+
+def Machine.toBlaster (M : Machine S I) (inv : S → S → Prop) : StateMachine (S × I) (Run S) where
+  init i := ⟨i.1, i.1⟩                      -- an input carries a candidate first state
+  next i st := match M.step st.cur i.2 with
+    | some s' => ⟨st.first, s'⟩
+    | none => st                            -- rejected: the state stays
+  assumptions _ st := M.init st.first
+  invariants _ st := inv st.first st.cur
+```
+
+- **[SM-8]** `#bmc [M.toBlaster inv]` and `#kind [M.toBlaster inv]` are tools of search. `#bmc`
+  gives a run from a first state that breaks an invariant, before a proof is tried. `#kind` at a
+  depth above 1 says whether the invariant holds where its one-step goal fails, and so whether to
+  look for a stronger one. No result rests on either.
+- **[SM-9]** Scalus writes the two commands into the model's module, for each invariant.
+- **[SM-9a]** They step a machine in Lean, in one of the two forms of [SM-7c]. The run of the
+  compiled `step` is tried first, on the counter (step 4). Without either, the search is a
+  counterexample of an invariant's step statement: one step from a state that satisfies the
+  invariant, which may be a state no run reaches.
+
+## What a theorem then says
+
+For the auction, an invariant: "in every thread of the auction's cell from a first state the mint
+policy accepted, the seller and the end time stay the same". And a guarantee
+of a step: "no transaction of such a thread lowers the highest bid". Each rests on what the plan's G1 lists:
+Blaster and Z3, for the refinement statement and for the invariant's two statements or the
+step's contract; the call rule, for the refinement statement; Lean's model of UPLC; the kernel
+for the two inductions; and the premises printed with it, the ledger's link among them. It is
+about the programs compiled for the proof, not the published bytes, until M5. A theorem over a
+`step` of Lean's own functions rests on its mapping too ([SM-7e]).
+
+## What stays outside
+
+- **Time.** A machine's step requires that it is before or after a time, and no step orders the
+  times of two steps (fact 2). An invariant that speaks of a time needs that it holds at a later
+  time too, a statement of its own, as vesting's `does_not_decrease`.
+- **Liveness.** From a state, some step is accepted: `∃` over inputs, and the second decomposition
+  statement.
+- **Several machines in one transaction**, and a machine of several validators
+  ([protocol steps](protocol-steps.md#what-stays-outside-the-step)).
+- **Contention.** Two transactions that spend one state.
+- **The cost of a step on chain.** A `Step` built and then checked costs more budget than checks
+  written inline, as today's cells have them. The macro leaves no closure, so what is left is the
+  record of what is owed and its check. To be measured against today's cells (step 3).
+
+## Where it lives
+
+Decided 2026-12-15 (plan §7, decision 13), in two stages.
+
+1. **A module of its own, `scalus-state-machine`**, package `scalus.statemachine`: not published,
+   and not under MiMa, while the design changes. `scalus-examples` depends on it, as it does on
+   other modules that are not published, so the examples can be written as machines from the
+   start. It takes from `scalus-utxo-cell` what it needs: the beacon cell's shape and the frame
+   of the macro.
+2. **Merged into the main API**, once the counter, the auction and vesting are machines and the
+   design has stopped changing:
+
+   | Part | Goes to |
+   |---|---|
+   | `StateMachine`, `Step`, the encodings of a state and of an action, the operations, the `machine` macro, the encodings' shapes | `scalus-core` |
+   | the encodings' builders | `scalus-cardano-ledger`, which has `TxBuilder` |
+   | the Lean model, the refinement statement, the theorem of every thread | `scalus-verification` |
+
+   `scalus-state-machine` and `scalus-utxo-cell` are then removed. Nothing outside
+   `scalus-utxo-cell` uses it today.
+
+The verification code uses `scalus-verification`, which knows nothing of machines. It is JVM
+only, so until the merge that code is in the JVM part of `scalus-state-machine`, or in the tests
+of the examples, as vesting's is.
+
+Not `scalus-core` from the start: it is under MiMa, and it would take dotty-cps-async as a
+dependency of every user before the design is settled (open question 7). Not `scalus-utxo-cell`:
+the name says how one encoding keeps a state, and the module is to go.
+
+## What exists
+
+- `ScalusProofs.Thread`: `Steps`, `Thread`, `invariant`, `property`.
+- `scalus-utxo-cell`: `CellValidator`, `UtxoCellLib.transitionSpend` and `transitionMint` (the
+  beacon cell's shape), `UtxoCellDef` (its builder), `UtxoCellTransition`, and the auction and
+  the counter as examples.
+- `LeanTypes`, calls as unknowns, contracts as premises, `forAllData[ScriptContext]`.
+- A spike of this note's Lean (2026-12-15), not in the repository: `Machine`, `Reach`,
+  `invariant`, `thread_reaches` over `ScalusProofs.Thread`, and `toBlaster`, built in Scalus's
+  workspace; and, after a review, `eval` with `Step`, `Refines`, `thread_reaches` and
+  `thread_steps`, whose only axiom is `propext`. On a counter of two actions, `#bmc` to depth 5
+  and `#kind` to depth 3 take `[counter.toBlaster inv]` as written and pass, and `#bmc` on a wrong
+  invariant gives a run of four steps. The counter's state is a `Nat`: what a state of a datum's
+  type, with a result of requirements and transfers, costs is not known.
+
+## Steps
+
+0. **The API of the general model**, before any of it is built: `step` over a `State`, with the
+   encodings of the state and of the action, so that a machine of one item and one of many are
+   written with one API.
+1. **The Lean library**: `ScalusProofs.Machine`, with `Machine`, `Step`, `Reach`, `invariant`,
+   `Refines`, `thread_reaches`, `thread_steps` and `toBlaster`, and Blaster's counter as its
+   test. Waits on nothing.
+2. **The `machine` macro**: `StepM`, its operations, the two passes ([SM-10]), and the
+   `AsyncShift` of the prelude's `List` and `Option`. A spike on the counter, and on a loop with
+   an operation in it: the macro's result compiles to SIR, and gives the same answers on the
+   JVM and as UPLC.
+3. **`step` without effects** in `scalus-state-machine`: `StateMachine`, `Step`, `StateEncoding`,
+   `ActionEncoding`, and the beacon cell's shape and builder from a `Step`. The counter first,
+   then **the auction as a machine**, and what its script costs against today's `AuctionCell`.
+   Today's `CounterCell` and `AuctionCell` of `scalus-utxo-cell` stay until their module goes.
+4. **An invariant's statements**: `Spec.invariant` in `scalus-core`'s `Spec`, read where the
+   other clauses are (`Verifier.specifications`); the two statements written by Scalus from a
+   clause and exported as statements are ([SM-7a]), proved on the counter and the auction; the contract of
+   `step` for a guarantee of one step; and `#bmc` over the run of the compiled `step`, on the
+   counter, to measure it ([SM-7c]).
+5. **The refinement statement** of the beacon cell, written by Scalus, proved on the counter and
+   the auction. Needs the contracts of the walks its shape uses (plan, M2).
+6. **The theorem of every thread**, written by Scalus from the refinement statement and the
+   invariant's statements, through the lemma from a statement (plan, M6, item 1), and the origin
+   as a statement of the mint policy
+   ([several transactions](multi-transaction.md#steps), step 6). Two controls. The auction
+   without its check of the bid refutes the step's guarantee that the bid does not fall, by a
+   step from a bid of 10 to one of 5, above the first bid of 2: a comparison with the first
+   state would not see it ([SM-4c]). The auction whose bid may name a new seller refutes the
+   invariant that the seller stays the same, by a counterexample of its step statement, or by a
+   run that `#bmc` finds.
+7. **Vesting as a machine**, in the encoding of a datum and a value, beside the proof by hand.
+8. **A machine of Lean's own functions** ([SM-7c], [SM-7d]), where the run of the compiled
+   `step` is too costly for `#bmc`, or a step has a loop: the types by `LeanTypes`, `step` and
+   the invariants translated from their SIR, with their mappings. Needs the translator
+   (function mappings, steps 2 to 4) and `leanMapping` (plan, M7, item 4).
+9. **A machine of many items** ([the general model](#the-general-model-items-and-local-steps)):
+   the Lean library of bags, the chain's side for it, an encoding that checks a step once for
+   the items it spends, and an order book or a batcher as the example.
+
+## Open questions
+
+1. **An operation inside a lambda.** Settled 2026-12-17: an `AsyncShift` of the prelude's `List`
+   and `Option`, in the library ([written in direct style](#written-in-direct-style)). A local
+   function with operations in it is refused.
+2. **How an invariant's goals reach Lean.** Settled 2026-12-17: as statements of the existing
+   language, exported to Lean as statements are ([SM-7a]). What `#bmc` needs beside them is in
+   [SM-7c].
+3. **Where a `step` of Lean's own functions comes from.** Settled 2026-12-17: from a translation
+   of its SIR ([SM-7d]). Open: whether `#bmc` over the run of the compiled `step` is cheap
+   enough that the translation is rarely needed for it.
+4. **The shape proved once.** With `step` as an unknown, the refinement statement is about the
+   encoding's shape and not about the contract. Whether it can be proved of every `step`, as a
+   contract generic in a function is (plan, §7, decision 8).
+5. **The end of a machine.** A step with `next = None` ends the thread, and `Reach` has no state
+   after it. What holds at the end is a guarantee of the last step (`thread_steps`), as "at the
+   close the seller is paid". Whether the model needs an ended state too, for an invariant that
+   speaks of it.
+6. **The cost in Blaster** of a state of a datum's type, and of a result with lists of requirements
+   and transfers, in the invariant's goals and in `#bmc`.
+7. **dotty-cps-async in `scalus-core`**, at the merge ([where it lives](#where-it-lives)). The
+   macro needs it where a contract is compiled. Its result calls none of it, but the operations'
+   signatures name `CpsDirect`: whether it can be a dependency of compilation only, on the JVM,
+   JS and Native, is not checked.
+8. **`UtxoFlow`** when `scalus-utxo-cell` goes. A flow is a machine whose state is its chunk and
+   the variables the chunk captured, so it could be made over a machine.
+9. **Observations** ([requirements and reads](#requirements-and-reads)). What `Env` has of them,
+   how a step names what it observes so that the builder finds it, and what the model may assume
+   of one from a step to the next.
+10. **The cost on chain of requirements as a record.** The shape checks a list of requirements
+    that `step` built, where today's cell checks each rule as it meets it. With the transfers, to
+    be measured
+    (step 3).
+11. **An invariant of a bag in `Spec`.** `Spec.invariant` of the first state and the current one
+    is of one item. For a bag: a clause of every item, a clause of a total, and what else
+    ([the general model](#the-general-model-items-and-local-steps)).
+12. **`Machine` for a bag.** `BagStep` is a relation, as the choice of what is consumed is not a
+    function of the state. Whether `Machine.eval` takes that choice in its input, or the bag has
+    a structure of its own beside `Machine`, and what the adapter to Blaster gives then.
