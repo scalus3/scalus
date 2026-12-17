@@ -8,7 +8,7 @@ import scala.deriving.Mirror
   * reads and writes `requiredSigners` as code written for that release does. `scalusCompatTest`
   * runs it against the classes of this build.
   */
-object TransactionBodyCaller15 {
+object Scalus150TransactionBodyCaller {
     def requiredSigners(body: TransactionBody): Set[AddrKeyHash] = body.requiredSigners.toSet
 
     def copyRequiredSigners(body: TransactionBody, signers: Set[AddrKeyHash]): TransactionBody =
