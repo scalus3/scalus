@@ -1,6 +1,7 @@
 # Verification in Scalus — plan
 
-Status: **plan**, 2026-11-26. The goals (§1) and the order (§3) are proposed, for review.
+Status: **plan**, 2026-11-26. The goals (§1) are proposed, for review. The order (§3) was
+decided on 2026-12-17.
 
 This document orders the verification work that is not built. [§9 of the
 overview](verification-overview.md#9-plan) records what each phase built, and the designs are in
@@ -56,8 +57,9 @@ side track tests (§4).
 The goals say what a result rests on. What kinds of property are covered is a second axis:
 properties over several transactions, as an invariant of a thread of a contract's outputs;
 arithmetic with loops and proofs by hand (the AMM); a Lean model of a protocol's steps; off-chain
-code; and a protocol of several validators with a thread token as the origin of its state
-(M6 to M9). Whether that axis is part of this plan is §7's first decision.
+code; a protocol of several validators with a thread token as the origin of its state; and a
+contract written as a state machine, from which Scalus writes its validator, its builder and
+the statements of its invariants (M6 to M10). Both axes are this one plan (§7, decision 1).
 
 ## 2. Where we are
 
@@ -83,25 +85,50 @@ code; and a protocol of several validators with a thread token as the origin of 
 - M1 is done (2026-12-09): the copy without the datum check, vesting's negative control, keeps
   the first three guarantees, proved of every context, and accepts a withdrawal that leaves the
   rest under another datum, so only the fourth sees the missing check. G1's check is met.
+- A contract as a state machine is designed (2026-12-15 to 2026-12-17,
+  [state machine](verification-details/state-machine.md)), and none of it is built. Spikes of its
+  Lean built in Scalus's workspace: the machine with the induction, refinement and the
+  simulation lemma over `ScalusProofs.Thread`, an adapter to `Blaster.StateMachine` on which
+  `#bmc` and `#kind` ran on a counter, and the frame lemma for a state of many outputs. They are
+  not in the repository (M10).
 - Results today rest on what G1 lists. Of the exit criteria of §9, phase 0's is met. Phase 1's is
   met but for one part: a suite without a negative control does not fail yet. The criteria of the
   other phases are met in part.
 
 ## 3. Milestones
 
-The milestones are in order within each track. Each has an exit criterion that a test or a Lean
-build checks. M1–M4 lead to the goals of §1, and M6–M9 are the second axis. M5 runs beside
-them, and the side tracks of §4 fit in between.
+Each milestone has an exit criterion that a test or a Lean build checks. M1–M4 lead to the goals
+of §1, and M6–M10 are the second axis. The side tracks of §4 fit in between.
+
+What each milestone waits on:
 
 ```
 M0 ─► M1 ─► M2 ─► M3 ─► M4           G1, G2, then G4 and G5, then the rule for recursion
-M5                                   G3: any time
-M6                                   several transactions: starts now, ends after M1
+M5                                   G3: waits on nothing
+M6                                   several transactions: after M1
 M7 ─► M8 ─► M9                       the AMM, Lean models, off-chain code; M7 also reaches G5
-§4                                   side tracks: any time
+M10                                  a contract as a state machine: items 1 to 6 wait on nothing,
+                                     7 on M2, 8 on M6, 10 on M8
 ```
 
-The first track comes first: it leads to G1 and G2.
+The work is one sequence (§7, decision 1). Its order, decided 2026-12-17:
+
+| # | Work | Why here |
+|---|---|---|
+| 1 | M2: the call rule beyond vesting, and the library's contracts of its walks | the next step to G2, and M10's refinement statement needs those contracts |
+| 2 | M10, items 1 to 5: the API, the Lean library, the macro, the new module, the counter and the auction as machines | wait on nothing; Scala for the most part, so beside M2 |
+| 3 | M6: the lemma from a statement, and vesting over every thread | small, and M10's first theorem needs its item 1 |
+| 4 | M10, items 6 to 8: an invariant's statements, the refinement statement, the theorem of every thread | M10's exit criterion. Item 6 waits on nothing and can start with row 2 |
+| 5 | M5: the published scripts, the `Value` builtins | results about the published bytes; a machine's state can then have native tokens |
+| 6 | M7: the AMM by hand, `leanMapping` | |
+| 7 | M8: protocol steps, the translator | |
+| 8 | M10, items 9 to 11: vesting as a machine, a machine of Lean's own functions, a machine of many outputs | need M6, M7 and M8 |
+| 9 | M3 and M4: the call rule proved, and the rule for recursion | the costliest, and their cost is not known. M3's two spikes, of a few days, can be done before, to learn it |
+| 10 | M9, and M10's item 12, the merge | |
+
+M3 and M4 come after the first theorem of a machine, and not before as the track of the goals
+would have them. They make a result rest on less. A machine changes what a developer can write
+and prove at all, and M3's cost is not known before its spikes.
 
 ### M0. Merge PR #488
 
@@ -440,8 +467,91 @@ translates SIR to Lean. Most of what it was for is now reached another way: indu
 by hand over a mapping (M7), and a callee's contract by the call rule (M1). What remains is A3,
 the translator of off-chain functions applied to on-chain SIR (function mappings, step 4).
 
+A machine's transition function is a second use of A3: its Lean form is a translation of its
+SIR (M10, item 10).
+
 Decide after M8 (§7, decision 6): `lean-direct` as a tactic of its own, or A3 as all of it. The
 same holds for `using`, `split` and `cases`.
+
+### M10. A contract as a state machine (closes phase 3b)
+
+The design is [a contract as a state machine](verification-details/state-machine.md), proposed
+2026-12-15 and revised to 2026-12-17. A developer writes a state, of their own type, its actions,
+and a transition function in direct style, with what must hold of every state as `Spec.invariant`
+clauses. Scalus writes the validator and the builder from it, through an encoding of the state
+and one of the action. An invariant's two goals are statements of one step, exported to Lean as
+statements are. It holds of every thread through a refinement statement of one script context
+and a simulation lemma over `ScalusProofs.Thread`, proved once. The developer writes no thread
+and nothing in Lean. Blaster's `#bmc` and `#kind` run on the machine through an adapter, as
+tools of search.
+
+The items are the steps of the design, with the same numbers from 1 on.
+
+1. The API of the general model, before any of it is built (step 0): a step over a state, with
+   the encodings of the state and of the action, so that a machine of one output and one of
+   many are written with one API (§7, decision 15).
+2. The Lean library, `ScalusProofs.Machine` (step 1): the machine, the states it reaches, the
+   induction, refinement of a step's whole result, the simulation lemma, the lemma for a
+   guarantee of one step, and the adapter to `Blaster.StateMachine`. Spikes of each built in
+   Scalus's workspace (2026-12-15 to 2026-12-17), and are not in the repository.
+3. The `machine` macro (step 2): a transition function written in direct style, a rule a line.
+   The macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
+   plugin has code with no closure and no `CpsMonad` in it; with an `AsyncShift` of the
+   prelude's `List` and `Option`, for an operation in a loop. A spike on the counter first: its
+   result compiles to SIR, and agrees on the JVM and as UPLC.
+4. A new module, `scalus-state-machine` (step 3): the machine's API, the encoding of a beacon
+   cell, and its validator and builder made from a step's result; on the counter.
+5. The auction as a machine, and the cost of its script against today's `AuctionCell` (step 3).
+6. An invariant's statements (step 4): `Spec.invariant` in `scalus-core`, read where the other
+   clauses are; the two statements written by Scalus from a clause and exported to Lean as
+   statements are, with nothing written in Lean and no function mapped; and `#bmc` over the run
+   of the compiled transition function, to measure it.
+7. The refinement statement of the beacon cell, written by Scalus (step 5). Needs the contracts
+   of the walks its shape uses (M2, item 2).
+8. The theorem of every thread, written by Scalus (step 6), for an invariant and for a guarantee
+   of one step, each with a control, and with the origin as a statement of the cell's mint
+   policy. Needs the lemma from a statement (M6, item 1).
+9. Vesting as a machine, beside its proof by hand (step 7). After M6, whose theorem it is
+   compared with.
+10. A machine of Lean's own functions (step 8), where `#bmc` over the compiled transition
+    function is too costly, or a step has a loop: translated from the SIR of the transition
+    function and of the invariants, and tied to the compiled code by a mapping. Needs
+    `leanMapping` (M7, item 4) and the translator (M8, item 2).
+11. A machine of many outputs (step 9): the state assembled from several, a step that consumes
+    some and produces some, with an order book or a batcher as the example.
+12. The merge into the main API, and `scalus-utxo-cell` removed (§7, decision 13). After the
+    exit criterion.
+
+Its place among the others:
+
+- **What its theorems rest on** is what G1 lists: Blaster and Z3, Blaster's optimizer, the CEK
+  model, the call rule, and programs compiled with the tactic's options. M5 moves them to the
+  published scripts, and M3 removes the call rule, for a machine as for any validator. No goal
+  of §1 is the machine's own.
+- **M2**: the refinement statement is a statement of a validator over script contexts, with
+  calls as unknowns, and needs the library's contracts of the walks the shape uses. The mint
+  policy of a cell is a one-shot minting policy, an example of M2.
+- **M6**: the lemma from a statement is shared. M6 uses it for vesting's thread, written by
+  hand; item 8 uses it for every machine.
+- **M8**: its item 1, the AMM's swap, is one step by hand of what a machine has for every
+  action, and stays the first use of `leanMapping` on a guard; the AMM can become a machine
+  after. Its item 2, the translator, is what item 10 needs. Its item 3, the thread token as the
+  origin, is item 8 here for one validator; several validators stay with M8.
+- **M9**: item 10 is a second use of the translation of on-chain SIR, and bears on whether
+  `lean-direct` is a tactic of its own.
+- **The Lean-Proofs workflow**: a suite of a machine has a Lean workspace of its own, as
+  vesting's has, for the modules of its statements and the theorem that cites them.
+- **Phases**: it is phase 3b of [§9 of the overview](verification-overview.md#9-plan), and the
+  exit criterion below is that phase's.
+
+Exit: for the auction, written as a machine, `lean-manual` checks two theorems of every thread
+of its cell from a first state its mint policy accepts, that Scalus wrote from clauses stated in
+the machine: an invariant, that the seller stays the same, and a guarantee of a step, that
+no transaction lowers the highest bid. Their premises are printed with them. Two controls: the
+auction without its check of the bid refutes the step's guarantee, by a step that lowers the bid
+to one still above the first; the auction whose bid may name a new seller refutes
+the invariant, by a counterexample of its step statement or a run that `#bmc` finds, which the
+emulator replays. Items 1 to 8 reach it.
 
 ## 4. Side tracks
 
@@ -530,7 +640,7 @@ Checked on GitHub, 2026-11-26.
 | Function tables from `@Compile` objects, `Logic` pseudo-functions | [statement capture](verification-details/prop-capture.md) | the macros capture what the suites state | defer |
 | The `scalacheck` tactic | overview §6.5; phase 1 | evidence only, and property tests already stand beside the proofs | decide (§7, decision 7) |
 | Statements harvested from `require` | overview §8.3 | no phase has it; with the call rule, a harvested statement costs little | decide (§7, decision 7) |
-| Blaster's `#kind` over a model | several transactions, open question 4 | the thread lemma covers the invariants so far | defer |
+| Blaster's `#kind` over a model | several transactions, open question 4 | a model is now planned, and an adapter gives Blaster's machine from it ([state machine](verification-details/state-machine.md#blasters-state-machine)) | M10, with `#bmc`, as tools of search: no result rests on either |
 | A blueprint's script as the scope of a UAL property; a consumer of the documents | [statements as Lean modules](verification-details/lean-export.md) | the scope fits with M5's script targets | with M5, or defer |
 | A contract of a function for every function it takes (a contract of its argument inside its own), and so obligations of calls inside a function value | [statement semantics](verification-details/prop-semantics.md#call-site-obligations) | a contract generic in the function it takes, proved of every function (M2, item 3), needs no contract of the argument for what the call returns and where it returns | defer |
 | The Scala kernel | overview §6.7; phase 4 | no backlog of lemmas calls for it | not planned |
@@ -538,9 +648,11 @@ Checked on GitHub, 2026-11-26.
 
 ## 7. Decisions needed
 
-1. Whether the second axis of §1 (M6 to M9: properties over several transactions, the AMM by
-   hand, Lean models, off-chain code, a protocol of several validators) is part of this plan, or
-   a plan of its own.
+1. Whether the second axis of §1 (M6 to M10: properties over several transactions, the AMM by
+   hand, Lean models, off-chain code, a protocol of several validators, a contract as a state
+   machine) is part of this plan, or a plan of its own. Decided 2026-12-17: one plan. The work
+   is one sequence, done by the same people, so the milestones of both axes are ordered
+   together, in §3.
 2. Where the library's contracts live. Decided 2026-11-26: in `scalus-core`, stated with `Spec`
    in the functions' code, as `ensuring` of `Value.eq`, `Value.minus` and `Value.lovelace`
    ([the call rule](verification-details/call-rule.md#the-librarys-contracts)). They are one
@@ -586,3 +698,61 @@ Checked on GitHub, 2026-11-26.
     part Scalus's PlutusCore from upstream's. Blaster's rewrite rules
     (input-output-hk/Lean-blaster#472) give none either: a rule is of every call of a Lean
     function, and that a closure returns given answers is the premise of one statement.
+11. A machine's transition function. Decided 2026-12-15: a function with no effect that returns
+    what the step asks for, written in direct style, a rule a line as today's cells are. A
+    macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
+    plugin compiles code with no closure in it; the chain and the model run that one function
+    ([state machine](verification-details/state-machine.md#written-in-direct-style)). Rejected:
+    the result built by hand (hard to write), and today's calls on `CellContext` with a third
+    interpretation for the model (the chain and the model would be two programs, and the
+    refinement statement another for each contract). An operation is a monadic value reflected, and one
+    inside a lambda is taken through an `AsyncShift` of the prelude's `List` and `Option`,
+    written once in the library (2026-12-17).
+12. Where a machine's invariant is stated. Decided 2026-12-15: in Scala, in the machine, as a
+    clause of `Spec`, the language of `expects`, `ensures` and `returnsWhen`, with one clause
+    more, `Spec.invariant`, of the first state and the current one. A guarantee of one step is
+    an `ensures` or an `ensuring` of the transition function, and needs no new clause. The
+    developer who writes the machine must be able to read and to state what it guarantees, and
+    Scalus writes the theorem from it. Rejected: in Lean only. Its two goals are statements of the existing language,
+    exported to Lean as statements are (2026-12-17). `#bmc` and `#kind` need the machine in
+    Lean beside them: the run of the compiled transition function, or Lean's own functions
+    with a mapping.
+13. Which module has the machine. Decided 2026-12-15: a module of its own,
+    `scalus-state-machine`, not published and not under MiMa, which the examples depend on. Once
+    the design is stable it is merged into the main API: the machine, its macro and the shapes
+    into `scalus-core`, the builders into `scalus-cardano-ledger`, the Lean side into
+    `scalus-verification`; then it and `scalus-utxo-cell` are removed
+    ([state machine](verification-details/state-machine.md#where-it-lives)). Rejected:
+    `scalus-core` from the start (MiMa, and dotty-cps-async as a dependency of every user before
+    the design is settled) and `scalus-utxo-cell` (it is to go). Open: whether dotty-cps-async
+    can be a dependency of compilation only at the merge (state machine, open question 7).
+14. Requirements and reads in a machine's step. Decided 2026-12-16, after a review. A line of a
+    step is a requirement, which returns nothing and is recorded in the step's result (who must
+    authorize it, before or after a time, a transfer), or a read, which returns a value of the
+    step's environment. The validator checks a requirement and the builder makes it hold; a
+    read's value the builder must have first, looked up on chain or given by its caller. Both
+    are allowed, and a requirement is the usual way to write a rule. A machine speaks of
+    authorization, time and transfers, and an encoding realizes them as signatures, a validity
+    range and outputs. What is locked is part of the state, so one step's output is the next
+    one's input
+    ([state machine](verification-details/state-machine.md#requirements-and-reads)). Rejected:
+    no reads at all (a contract's logic may need a value), no requirements (the builder would
+    need the transaction before the call that says what to build), and a second reading of the
+    operations for planning. Refined 2026-12-16: a read is of a fact on chain only, which the
+    builder looks up. A choice of whoever acts (who authorizes, when, which variant) is never
+    read: the action carries the intention, and the step requires what must hold. An action has
+    an encoding, the redeemer by default, or a contract's own pair of functions that reads part
+    of the action from the transaction, with the builder checking that what it built decodes to
+    the action asked for. Open: observations (state machine, open question 9).
+15. The model is general. Decided 2026-12-16: there is no cell in the API. A machine has a
+    state of the developer's own type, and its step is a function of a state to a state. An
+    encoding assembles the state from the outputs of the contract that a transaction consumes
+    and from what the transaction carries, and lays the next state out as the outputs it
+    produces: Scalus has the usual ones, and a contract may give its own. Underneath, the
+    contract's whole state is a bag of items, each an output with the machine's token; a step
+    consumes some and produces some, the rest staying as they are, and a first state and an end
+    are steps from nothing and to nothing
+    ([state machine](verification-details/state-machine.md#the-general-model-items-and-local-steps)).
+    The machine of one item is built first, with the API of the general one. Open: a step that
+    spends several items runs the script once for each; facts of the whole state; the chain's
+    side for a bag.

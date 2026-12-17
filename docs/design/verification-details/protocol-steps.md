@@ -250,7 +250,8 @@ script.
 
 1. **A `Step` type in Scalus?** A trait with the claim, the guard and the claim function, from
    which Scalus writes the Lean skeleton of the step (its structures and the signatures of `guard`
-   and `claim`), or a convention only.
+   and `claim`), or a convention only. Proposed 2026-12-15: a machine, with one transition
+   function for all of its steps ([a contract as a state machine](state-machine.md)).
 2. **The rule ID on chain.** A guard that returns the first failing rule costs budget on every
    transaction. A Boolean on chain and the rule functions off chain seem enough.
 3. **The size of the decomposition statements**, over contexts of a real transaction, and the
