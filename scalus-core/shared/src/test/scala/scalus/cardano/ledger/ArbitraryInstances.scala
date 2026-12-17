@@ -944,7 +944,9 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
             mint <- genOptional(arbitrary[Mint])
             scriptDataHash <- genOptional(arbitrary[ScriptDataHash])
             collateralInputs <- setOf[TransactionInput](genOptionalCount)
-            requiredSigners <- setOf[AddrKeyHash](genOptionalCount)
+            // Key hashes only, so that a body decodes below protocol version 12 too, in the
+            // order of the set: guards keep any order
+            keyHashGuards <- setOf[AddrKeyHash](genOptionalCount)
             networkId <- genOptional(Gen.oneOf(0, 1))
             collateralReturnOutput <- genOptional(arbitrary[Sized[TransactionOutput]])
             totalCollateral <- genOptional(arbitrary[Coin])
@@ -971,7 +973,7 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
           mint,
           scriptDataHash,
           TaggedSortedSet.from(collateralInputs),
-          TaggedSortedSet.from(requiredSigners),
+          TaggedSortedSet.empty,
           networkId,
           collateralReturnOutput,
           totalCollateral,
@@ -979,7 +981,9 @@ trait ArbitraryInstances extends scalus.cardano.address.ArbitraryInstances {
           votingProcedures,
           TaggedOrderedSet.from(proposalProcedures),
           currentTreasuryValue,
-          donation
+          donation,
+          if keyHashGuards.isEmpty then TaggedOrderedStrictSet.empty
+          else TaggedOrderedStrictSet.from(keyHashGuards.toSeq.map(Credential.KeyHash(_)))
         )
 
     given Arbitrary[TransactionBody] = Arbitrary(genTransactionBody)

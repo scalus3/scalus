@@ -436,10 +436,10 @@ class TransactionBuilderTest extends AnyFunSuite, ScalaCheckPropertyChecks {
         // Witnesses no longer carry signers, so expectedSigners should be empty
         assert(built.expectedSigners == Set.empty[AddrKeyHash])
 
-        // requiredSigners in tx body should be empty since witnesses don't carry signers
+        // the guards in tx body should be empty since witnesses don't carry signers
         val obtained =
-            built.toCtxTuple |> transactionL.andThen(txBodyL).refocus(_.requiredSigners).get |> (
-              s => s.toSet.toSet
+            built.toCtxTuple |> transactionL.andThen(txBodyL).refocus(_.guards).get |> (s =>
+                s.toSeq.toSet
             )
 
         assert(obtained == Set.empty)

@@ -1,10 +1,8 @@
 package scalus.cardano.ledger
 
-import io.bullet.borer.{Cbor, Encoder, Tag, Writer}
+import io.bullet.borer.Cbor
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.uplc.builtin.ByteString
-
-import scala.util.Try
 
 /** The map of a transaction body decodes as the ledger's keyed decoder reads it (`decodeSparse` in
   * cardano-ledger-binary, Decoding/Coders.hs), at every protocol version: a definite or an
@@ -14,7 +12,7 @@ import scala.util.Try
   * one in the UTXO rule, not when decoding. Upstream's Dijkstra fixtures (`Binary/Golden.hs`) have
   * such a body.
   */
-class TransactionBodyMapTest extends AnyFunSuite {
+class TransactionBodyMapTest extends AnyFunSuite with TransactionBodyCbor {
     private val v7 = ProtocolVersion.vasilPV
     private val v8 = ProtocolVersion.valentinePV
     private val v9 = ProtocolVersion.conwayPV
@@ -24,54 +22,9 @@ class TransactionBodyMapTest extends AnyFunSuite {
     private def input(byte: String) =
         TransactionInput(TransactionHash.fromByteString(ByteString.fromHex(byte * 32)), 0)
 
-    /** Writes CBOR by hand, so that a test can write what the encoder never writes. */
-    private final class Raw(val write: Writer => Unit)
-    private given Encoder[Raw] = (w, raw) => { raw.write(w); w }
-    private def cbor(write: Writer => Unit): Array[Byte] = Cbor.encode(Raw(write)).toByteArray
-    private def value[A: Encoder](a: A): Writer => Unit = _.write(a)
-
-    private def cborArray(items: (Writer => Unit)*): Writer => Unit = { w =>
-        w.writeArrayOpen(items.size)
-        items.foreach(_(w))
-        w.writeArrayClose()
-    }
-    private def tagged(items: (Writer => Unit)*): Writer => Unit =
-        w => cborArray(items*)(w.writeTag(Tag.Other(258)))
-
     private val inputs = 0 -> cborArray(value(input("01")))
     private val outputs = 1 -> cborArray()
     private val fee = 2 -> value(Coin(0))
-
-    /** A body of `fields`, in their order, as a map of a definite or an indefinite length */
-    private def bodyBytes(fields: Seq[(Int, Writer => Unit)], indefinite: Boolean): Array[Byte] =
-        cbor { w =>
-            if indefinite then w.writeMapStart() else w.writeMapHeader(fields.size)
-            fields.foreach((key, write) => write(w.writeInt(key)))
-            if indefinite then w.writeBreak()
-        }
-
-    private def decode(bytes: Array[Byte], pv: ProtocolVersion): Try[TransactionBody] = {
-        given OriginalCborByteArray = OriginalCborByteArray(bytes)
-        given ProtocolVersion = pv
-        Cbor.decode(bytes).to[TransactionBody].valueTry
-    }
-
-    private def body(pv: ProtocolVersion, indefinite: Boolean = false)(
-        fields: (Int, Writer => Unit)*
-    ): Try[TransactionBody] = decode(bodyBytes(fields, indefinite), pv)
-
-    /** Asserts that decoding failed, and that `reason` is among the messages of the failure. */
-    private def assertRejected(result: Try[?], reason: String): Unit = {
-        assert(result.isFailure, s"decoded: $result")
-        val messages = Iterator
-            .iterate(result.failed.get)(_.getCause)
-            .takeWhile(_ != null)
-            .map(e => String.valueOf(e.getMessage))
-            .toList
-        assert(messages.exists(_.contains(reason)), messages)
-    }
-
-    private def hex(bytes: Array[Byte]): String = ByteString.unsafeFromArray(bytes).toHex
 
     test("a body without inputs, outputs or fee fails to decode, naming the missing keys") {
         for pv <- Seq(v7, v9, v12) do

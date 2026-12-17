@@ -118,7 +118,7 @@ object AllNeededKeyHashes {
 
     def allNeededRequiredSignersKeyHashes(
         transaction: Transaction
-    ): Set[AddrKeyHash] = transaction.body.value.requiredSigners.toSet
+    ): Set[AddrKeyHash] = transaction.body.value.keyHashGuards.toSet
 
     private def neededInputsKeyHashes[
         ExceptionT <: TransactionException.BadInputsUTxOException |

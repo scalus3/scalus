@@ -1190,14 +1190,25 @@ private class TransactionStepsProcessor(private var _ctx: Context) {
         if existing.toSet.contains(input) then Left(InputAlreadyExists(input, step))
         else Ok
 
+    /** Adds the signer as a key-hash guard, once: two steps that require one key require it once.
+      * Without a script guard the key hashes stay sorted, as the required signers of a Conway body,
+      * so a built body encodes key 14 as before. With one, the key hash comes last.
+      */
     private def useRequireSignature(
         step: TransactionBuilderStep.RequireSignature
     ): Result[Unit] = {
         val hash = step.signer
+        val guard = Credential.KeyHash(hash)
         modify0(
           (Focus[Context](_.transaction) >>> txBodyL)
-              .refocus(_.requiredSigners)
-              .modify((s: TaggedSortedSet[AddrKeyHash]) => TaggedSortedSet(s.toSet + hash))
+              .refocus(_.guards)
+              .modify { (guards: TaggedOrderedStrictSet[Credential]) =>
+                  val current = guards.toSeq
+                  if current.contains(guard) then guards
+                  else if current.forall(_.isKeyHash) then
+                      TaggedOrderedStrictSet.from((current :+ guard).sorted)
+                  else TaggedOrderedStrictSet.from(current :+ guard)
+              }
         )
         modify0(ctx => ctx.copy(expectedSigners = ctx.expectedSigners + hash))
         Ok
