@@ -142,6 +142,13 @@ scalus.compiler.sir.lowering.CodecModule$.roundtrip | sir-types.term.match.branc
 scalus.compiler.sir.lowering.OrderReprDefs$.viaList | sir-types.term.constr.argument/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.sir.lowering.QueueModule$.emptyQueue | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.sir.lowering.UnboxedNilFixtures$.bigIntEmpty | sir-types.term.cast.depth/depth | 1 | depth flow, unexamined, pinned 2026-12-09
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.optUnit | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.unitInOption | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.unitTuple | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.useListOfUnit | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.useNativeFoldInt | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.useNativeFoldUnit | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-18
+scalus.compiler.sir.lowering.UnitTypeArgFixtures$.useNativeGetOrElse | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-18
 scalus.importstest.ExportsUse$.datumHash | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.importstest.ExportsUse$.owner | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.importstest.ExportsUse$.sameBound | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09

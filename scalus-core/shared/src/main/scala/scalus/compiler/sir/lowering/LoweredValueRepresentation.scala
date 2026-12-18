@@ -1595,7 +1595,7 @@ sealed trait PrimitiveRepresentation(val isPackedData: Boolean, val isDataCentri
 object PrimitiveRepresentation {
     case object PackedData extends PrimitiveRepresentation(true, true) with PackedDataDefaultUni {
         override def isCompatibleWithType(tp: SIRType)(using LoweringContext): Boolean =
-            super.isCompatibleWithType(tp) && tp != SIRType.Unit && tp != SIRType.BLS12_381_MlResult
+            super.isCompatibleWithType(tp) && tp != SIRType.BLS12_381_MlResult
         override def isCompatibleOn(
             tp: SIRType,
             repr: LoweredValueRepresentation,
