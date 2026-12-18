@@ -572,7 +572,7 @@ object SirTypeUplcGenerator {
               elementReprFor(fstType),
               elementReprFor(sndType)
             )
-        else if elemType == SIRType.TypeNothing || elemType == SIRType.Unit then
+        else if elemType == SIRType.TypeNothing then
             TypeVarRepresentation(SIRType.TypeVarKind.Fixed)
         else
             elemType match

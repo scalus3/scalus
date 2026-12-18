@@ -10,29 +10,32 @@ case class OneElementWrapperEmitter(
     argGenerator: SirTypeUplcGenerator,
 ) extends SirTypeUplcGenerator {
 
+    // `argGenerator` generates the one field, so it is asked of the field's type
+    // (`OneElementWrapperEmitter.fieldType`), never of the wrapper's: a generator of a list reads
+    // the list's element type from the type it is given, and the generator of a type variable, the
+    // field of a wrapper with a type parameter, accepts no other type.
+
     override def defaultRepresentation(
         tp: SIRType
     )(using LoweringContext): LoweredValueRepresentation =
         ProductCaseClassRepresentation.OneElementWrapper(
-          argGenerator.defaultRepresentation(tp)
+          argGenerator.defaultRepresentation(OneElementWrapperEmitter.fieldType(tp))
         )
 
     override def defaultDataRepresentation(
         tp: SIRType
     )(using LoweringContext): LoweredValueRepresentation =
         ProductCaseClassRepresentation.OneElementWrapper(
-          argGenerator.defaultDataRepresentation(tp)
+          argGenerator.defaultDataRepresentation(OneElementWrapperEmitter.fieldType(tp))
         )
 
     override def defaultTypeVarReperesentation(
         tp: SIRType
     )(using lctx: LoweringContext): LoweredValueRepresentation =
         ProductCaseClassRepresentation.OneElementWrapper(
-          argGenerator.defaultTypeVarReperesentation(tp)
+          argGenerator.defaultTypeVarReperesentation(OneElementWrapperEmitter.fieldType(tp))
         )
 
-    // `argGenerator` generates the one field, so it is asked of the field's type: a generator of a
-    // list reads the list's element type from the type it is given.
     override def canBeConvertedToData(tp: SIRType)(using lctx: LoweringContext): Boolean =
         argGenerator.canBeConvertedToData(OneElementWrapperEmitter.fieldType(tp))
 
@@ -238,7 +241,9 @@ case class OneElementWrapperEmitter(
                     )
             case (_: OneElementWrapper, ProdDataList) =>
                 val argInData = argLoweredValue(input).toRepresentation(
-                  argGenerator.defaultDataRepresentation(input.sirType),
+                  argGenerator.defaultDataRepresentation(
+                    OneElementWrapperEmitter.fieldType(input.sirType)
+                  ),
                   pos
                 )
                 lvBuiltinApply2(
@@ -262,8 +267,13 @@ case class OneElementWrapperEmitter(
                     case Unwrapped | Fixed =>
                         val targetUnderlying =
                             if tvr.kind == Unwrapped then
-                                argGenerator.defaultRepresentation(input.sirType)
-                            else argGenerator.defaultTypeVarReperesentation(input.sirType)
+                                argGenerator.defaultRepresentation(
+                                  OneElementWrapperEmitter.fieldType(input.sirType)
+                                )
+                            else
+                                argGenerator.defaultTypeVarReperesentation(
+                                  OneElementWrapperEmitter.fieldType(input.sirType)
+                                )
                         val argValue = argLoweredValue(input)
                         val convertedArg = argValue.toRepresentation(targetUnderlying, pos)
                         new TypeRepresentationProxyLoweredValue(
@@ -299,6 +309,7 @@ object OneElementWrapperEmitter {
             )
         case SIRType.TypeProxy(ref)      => fieldType(ref)
         case SIRType.Annotated(inner, _) => fieldType(inner)
+        case SIRType.TypeLambda(_, body) => fieldType(body)
         case other =>
             throw IllegalArgumentException(
               s"a one-element wrapper is a case class of one field, not ${other.show}"

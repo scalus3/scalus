@@ -5,6 +5,7 @@ import scala.quoted.*
 private object ToDataMacros {
 
     import scalus.uplc.builtin.internal.UplcReprMacroUtils.{getUplcRepr, resolveOpaqueAlias}
+    import scalus.uplc.builtin.internal.CaseClassMacroUtils.{caseFields, childClassType, unapplyFun}
 
     /** Summon ToData for a field type, falling back to translucentSuperType for opaque types. */
     private def summonToDataForField(using
@@ -92,15 +93,14 @@ private object ToDataMacros {
         Quotes
     ): Expr[Data] = {
         import quotes.reflect.*
-        val classSym = TypeTree.of[A].symbol
-        val constr = classSym.primaryConstructor
-        val params = constr.paramSymss.flatten
-        if params.size != 1 then
+        val classTpe = TypeRepr.of[A].dealias.widen
+        val fields = caseFields(classTpe, "ToData")
+        if fields.size != 1 then
             report.errorAndAbort(
-              s"@UplcRepr(ProductCaseOneElement) requires exactly one constructor parameter, but ${classSym.fullName} has ${params.size}"
+              s"@UplcRepr(ProductCaseOneElement) requires exactly one constructor parameter, but ${classTpe.typeSymbol.fullName} has ${fields.size}"
             )
-        val param = params.head
-        val tpe = param.termRef.widen.dealias
+        val (field, fieldTpe) = fields.head
+        val tpe = fieldTpe.widen.dealias
         tpe.asType match
             case '[t] =>
                 Expr.summon[ToData[t]] match
@@ -109,8 +109,7 @@ private object ToDataMacros {
                           s"Could not find given ToData[${tpe.show}] for @UplcRepr(ProductCaseOneElement) derivation of ${TypeRepr.of[A].show}"
                         )
                     case Some(toDataInner) =>
-                        val fieldAccess =
-                            Select(a.asTerm, classSym.fieldMember(param.name)).asExprOf[t]
+                        val fieldAccess = Select(a.asTerm, field).asExprOf[t]
                         '{ $toDataInner($fieldAccess) }
     }
 
@@ -120,12 +119,13 @@ private object ToDataMacros {
     )(using quotes0: Quotes): Expr[Data] = {
         import quotes.reflect.*
 
-        val classSym = TypeTree.of[A].symbol
-        val companionModuleRef = classSym.companionModule
-        val unapplyRef = companionModuleRef.methodMember("unapply").head.termRef
-        val constr = classSym.primaryConstructor
-        val params = constr.paramSymss.flatten
-        val paramsNameType = params.map(p => p.name -> p.termRef.widen)
+        val classTpe = TypeRepr.of[A].dealias.widen
+        // `unapply` of a class with type parameters is applied to the type arguments of `A`, and
+        // the fields have their types in `A`: for `A = Box[T]` the field `value: A` of
+        // `case class Box[A](value: A)` is encoded with the `ToData[T]` in scope
+        val unapply = unapplyFun(classTpe, "ToData")
+        val paramsNameType =
+            caseFields(classTpe, "ToData").map((field, fieldTpe) => field.name -> fieldTpe)
 
         /*
         Generate a pattern match to introduce all the params,
@@ -150,7 +150,7 @@ private object ToDataMacros {
             val uncheckedProdTerm = annotateUnchecked(using quotes0)(prodTerm)
             Match(
               uncheckedProdTerm,
-              scala.List(CaseDef(Unapply(Ident(unapplyRef), Nil, bindings), None, rhs))
+              scala.List(CaseDef(Unapply(unapply, Nil, bindings), None, rhs))
             )
         }
 
@@ -204,15 +204,11 @@ private object ToDataMacros {
                     val rhs = genRhs(tag, Nil).asTerm
                     CaseDef(Ident(childTypeSymbol.termRef), None, rhs)
                 else
-                    val classSym = childTypeSymbol
-                    val companionModuleRef = classSym.companionModule
-                    val unapplyRef = companionModuleRef.methodMember("unapply").head.termRef
-                    val constr = classSym.primaryConstructor
-                    val constrNudeType = TypeIdent(classSym).tpe
-                    val params = constr.paramSymss.flatten
-
-                    val paramsNameType = params.map { p =>
-                        p.name -> p.termRef.widen
+                    // the case with the type arguments of `A`: `Just[T]` for `Maybe[T]`
+                    val childTpe = childClassType(using quotes0)(tpe, childTypeSymbol, "ToData")
+                    val unapply = unapplyFun(using quotes0)(childTpe, "ToData")
+                    val paramsNameType = caseFields(using quotes0)(childTpe, "ToData").map {
+                        (field, fieldTpe) => field.name -> fieldTpe
                     }
                     val bindingsSymbols = paramsNameType.map { (name, tpe) =>
                         (Symbol.newBind(Symbol.noSymbol, name, Flags.EmptyFlags, tpe), tpe)
@@ -225,10 +221,10 @@ private object ToDataMacros {
 
                     // bug in scalac:  TypeTree.ref not set position, which later trigger assertion.
                     //  Inferred set position to the position of macro-expansion.
-                    val childTypeRef = Inferred(TypeTree.ref(childTypeSymbol).tpe)
+                    val childTypeRef = Inferred(childTpe)
                     CaseDef(
                       Typed(
-                        Unapply(Ident(unapplyRef), Nil, bindings).asInstanceOf[Term],
+                        Unapply(unapply, Nil, bindings).asInstanceOf[Term],
                         childTypeRef
                       ),
                       None,
