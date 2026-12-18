@@ -38,7 +38,9 @@ object TpCellInstances {
 /** A type parameter that no field uses. */
 case class TpTagged[A](amount: BigInt)
 
-@Compile
+// Not @Compile: its givens take no parameter, and the SIR type checker reports such a polymorphic
+// definition as a forall move on Scala 3.9 and later but not on 3.3, while sir-types-flows.txt
+// is one file for all versions. Only the off-chain encoding is tested here.
 object TpTagged {
     given [A]: ToData[TpTagged[A]] = ToData.derived
     given [A]: FromData[TpTagged[A]] = FromData.derived
