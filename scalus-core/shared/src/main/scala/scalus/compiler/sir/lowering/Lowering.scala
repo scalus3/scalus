@@ -176,9 +176,18 @@ object Lowering {
                                 // if this is type variable, try to resolve it
                                 lctx.tryResolveTypeVar(tv) match
                                     case Some(resolvedType) =>
+                                        // As in `TypeVarSirTypeGenerator.makeResolvedProxy`: the
+                                        // bytes of an Unwrapped value are in the default form of
+                                        // the resolved type, those of a Fixed value in its
+                                        // type-variable (Data) form.
                                         val representation = value.representation match
                                             case tvr: TypeVarRepresentation if tvr.isBuiltin =>
                                                 tvr
+                                            case TypeVarRepresentation(
+                                                  SIRType.TypeVarKind.Unwrapped
+                                                ) =>
+                                                typegens.SirTypeUplcGenerator
+                                                    .defaultRepresentation(resolvedType)
                                             case _: TypeVarRepresentation =>
                                                 typegens.SirTypeUplcGenerator
                                                     .defaultTypeVarReperesentation(resolvedType)

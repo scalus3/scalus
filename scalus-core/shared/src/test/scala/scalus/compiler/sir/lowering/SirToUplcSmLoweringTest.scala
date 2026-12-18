@@ -5,6 +5,7 @@ import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 import scalus.*
 import scalus.cardano.ledger.MajorProtocolVersion
 import scalus.uplc.builtin.ByteString.*
+import scalus.uplc.builtin.Data
 import scalus.uplc.builtin.Data.I
 import scalus.compiler.sir.lowering.typegens.SirTypeUplcGenerator
 import scalus.compiler.sir.*
@@ -138,9 +139,28 @@ class SirToUplcSmLoweringTest
           ae
         )
         val uplc = lower(sir)
-        // sscala type-vars are represented as Data.
-        val expected = lam("x1")(vr"x1") $ Constant.Unit
+        // Scala type-vars are represented as Data: the unit goes in as `Constr 0 []`, and the
+        // result is evaluated and turned back into `()`.
+        val expected = lam("_unit")(Term.Const(Constant.Unit)) $
+            (lam("x1")(vr"x1") $ Term.Const(Constant.Data(Data.unit)))
         assert(uplc alphaEq expected)
+    }
+
+    test("a Unit labelled with a Transparent type-var goes into a Fixed type-var") {
+        import SIRType.{TypeVar, Unit}
+        val x = SIR.Var("x", TypeVar("X", Some(2), SIRType.TypeVarKind.Fixed), ae)
+        val y = SIR.Var("y", TypeVar("Y", Some(3), SIRType.TypeVarKind.Transparent), ae)
+        val passthrough = SIR.Apply(
+          SIR.LamAbs(y, y, List.empty, ae),
+          SIR.Const(Constant.Unit, Unit, ae),
+          Unit,
+          ae
+        )
+        val sir = SIR.Apply(SIR.LamAbs(x, x, List.empty, ae), passthrough, Unit, ae)
+        val uplc = lower(sir, representation = PrimitiveRepresentation.Constant)
+        uplc.evaluateDebug match
+            case Result.Success(v, _, _, _) => assert(v == Term.Const(Constant.Unit))
+            case other                      => fail(s"evaluation failed: $other")
     }
 
     test("lower builtins") {

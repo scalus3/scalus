@@ -35,10 +35,11 @@ scalus.compiler.intrinsics.BuiltinListOperationsV11$.distinct | sir-types.term.e
 scalus.compiler.intrinsics.SortedMapIntrinsics$.empty | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
 scalus.compiler.intrinsics.SortedMapIntrinsics$.singleton | sir-types.term.external.type | 1 | typeProxyRepr: the definition has a second parameter for the representation, and the plugin stores * → T at the use and writes that argument as an annotation
 
-# Irregular declarations: 6 case classes with type parameters.
+# Irregular declarations: 7 case classes with type parameters.
 scalus.cardano.onchain.plutus.prelude.AssocMap | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
 scalus.cardano.onchain.plutus.prelude.SortedMap | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
 scalus.cardano.onchain.plutus.prelude.Varargs | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
+scalus.compiler.sir.lowering.UnitTypeArgTagged | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
 scalus.uplc.eval.SortCandidates$.Parts3 | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
 scalus.uplc.eval.SortCandidates$.Split | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
 scalus.uplc.eval.SortCandidates$.Taken | sir-types.decl.product-params | 1 | a case class with type parameters: the declaration that the plugin makes at a constructor application has no type parameter, and its constructor has them; open question 9
