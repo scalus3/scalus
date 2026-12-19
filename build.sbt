@@ -357,6 +357,8 @@ lazy val root: Project = project
       scalusExamples.jvm,
       scalusUtxoCell.js,
       scalusUtxoCell.jvm,
+      scalusStateMachine.js,
+      scalusStateMachine.jvm,
       scalusDesignPatterns,
       bench,
       scalusVerification,
@@ -384,6 +386,7 @@ lazy val jvm: Project = project
       scalusStreamingFs2.jvm,
       scalusExamples.jvm,
       scalusUtxoCell.jvm,
+      scalusStateMachine.jvm,
       scalusDesignPatterns,
       bench,
       llmApiGen,
@@ -406,6 +409,7 @@ lazy val js: Project = project
       scalusStreamingFs2.js,
       scalusExamples.js,
       scalusUtxoCell.js,
+      scalusStateMachine.js,
     )
     .settings(
       publish / skip := true
@@ -1093,6 +1097,23 @@ lazy val scalusUtxoCell = crossProject(JSPlatform, JVMPlatform)
       PluginDependency,
       libraryDependencies += "org.scalatest" %% "scalatest" % scalatestVersion % "test",
       libraryDependencies += "com.lihaoyi" %% "pprint" % pprintVersion % "test",
+      libraryDependencies += "io.github.dotty-cps-async" %% "dotty-cps-async" % "1.3.4",
+      publish / skip := true
+    )
+    .jvmSettings(Test / fork := true)
+    .jsSettings(jsModuleSettings *)
+
+lazy val scalusStateMachine = crossProject(JSPlatform, JVMPlatform)
+    .in(file("scalus-state-machine"))
+    .dependsOn(scalus % "compile->compile;compile->test")
+    // Not published: a contract as a state machine is being built here, and is to be merged into
+    // scalus-core, scalus-cardano-ledger and scalus-verification (docs/design/verification-plan.md, M10).
+    .disablePlugins(MimaPlugin)
+    .settings(
+      name := "scalus-state-machine",
+      scalacOptions ++= commonScalacOptions,
+      PluginDependency,
+      libraryDependencies += "org.scalatest" %% "scalatest" % scalatestVersion % "test",
       libraryDependencies += "io.github.dotty-cps-async" %% "dotty-cps-async" % "1.3.4",
       publish / skip := true
     )

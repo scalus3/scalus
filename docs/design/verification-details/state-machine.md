@@ -283,7 +283,7 @@ def step(p: Params, s: AuctionState, a: AuctionAction) = machine {
         case Bid(bidder, amount) =>
             requireAuthorizedBy(bidder)
             requireBefore(s.auctionEndTime)
-            require(amount > s.highestBid)
+            requireThat(amount > s.highestBid)
             s.highestBidder match
                 case Option.Some(prev) => transfer(prev, s.highestBid)
                 case Option.None       => ()
@@ -296,44 +296,77 @@ The lines are operations of a monad: a reader of `Env`, a writer of what the ste
 rejection.
 
 ```scala
-type StepM[A] = (Env, Out) => Option[(A, Out)]     // Out: the requirements and the transfers
+opaque type M[A] = (Env, Out) => Option[Ran[A]]   // Out: what is asked for so far; Ran: a value and the Out after it
+type StepM[A] = StepOps.M[A]
 ```
 
-Each operation is two functions: a monadic one, which is compiled, and the one the developer
-calls, which reflects it.
+The monad and its operations are compiled code, in the object `StepOps`: `pure`, `map`,
+`flatMap`, `run`, and an operation each. The developer calls a function that reflects the
+operation.
 
 ```scala
-def requireAuthorizedByM(who: PubKeyHash): StepM[Unit] = ...            // writes Requirement.AuthorizedBy(who)
+def requireAuthorizedByM(who: PubKeyHash): M[Unit] = ...                // writes Requirement.AuthorizedBy(who)
 inline def requireAuthorizedBy(who: PubKeyHash)(using CpsMonadContext[StepM]): Unit =
-    reflect(requireAuthorizedByM(who))
+    await(StepOps.requireAuthorizedByM(who))
 ```
 
-`transfer` writes a transfer, `require(c)` rejects where `c` is false, and a read returns a value
+The type is opaque: with an alias of a function type, dotty-cps-async takes a method whose
+result is `StepM[Unit]` for an asynchronous function, and refuses the loop.
+
+`transfer` writes a transfer, `requireThat(c)` rejects where `c` is false, and a read returns a value
 of `Env`, each the same way. So an operation is nothing special to the macro: after inlining it
 is a monadic value reflected, and the transform makes a `flatMap` of it. What the contract's
 outputs hold after the step is not a line of it: the encoding lays the next state out, and the
 auction's output holds its state's highest bid.
 
-- **[SM-10]** `machine { ... }` is a macro of two passes. The first is dotty-cps-async's transform
-  of the body (`Async.transformMonad`), to calls of `flatMap`, `map` and `pure`. The second removes
-  the monad:
+- **[SM-10]** `machine { ... }` is dotty-cps-async's transform of the body
+  (`Async.transformMonad`), to calls of `flatMap`, `map` and `pure`, and the monad stays in the
+  result (decided 2026-12-19). The transform calls these on a `CpsMonad`, a trait of a library
+  the plugin has not compiled, so the macro puts the functions of `StepOps` of the same names
+  there. It does nothing else to the result: it knows no method of a collection and no form of
+  control.
+- **[SM-10a]** Why the monad stays. SIR has no side effects, so what a step does beside its
+  value (a requirement or a transfer recorded, a rejection) is a value in its SIR, and the monad
+  is the structure of these values. The translator to Lean maps `flatMap`, `map` and `pure` to
+  those of a Lean monad of the same shape, a step in Lean is a `do` block that reads as the
+  Scala source does, and a proof goes by the monad's laws and a lemma an operation.
+- **[SM-10b]** Rejected: a second pass that removes the monad, which the spike had first. It
+  passed `env` and `out` from one line to the next as matches inside matches, with no closure
+  but a loop's. The translator would have had nested matches to give to Lean and no monad, and
+  the pass had to know each method that takes a function with an operation in it: it replaced
+  the call of `foreach` by a loop written for it. It did cost less on chain ([SM-11b]).
+- **[SM-11]** What the macro returns is code the compiler plugin compiles to SIR as it is: calls
+  of compiled functions, and no `CpsMonad`. The macro checks its result, and stops with an error
+  where a value of dotty-cps-async is left.
+- **[SM-11a]** A line that gives nothing back is an `M[Unit]`. A `Unit` in a field whose type is
+  a type parameter did not lower to UPLC when the spike began (issue 552, fixed 2026-12-18).
+- **[SM-11b]** The cost on chain, measured on the spike's two machines (2026-12-19). Each number
+  is a whole test script, which also decodes its arguments and compares the result as data, so a
+  step alone differs by more.
 
-  | After the transform | After the second pass |
-  |---|---|
-  | `pure(x)` | `Some((x, out))` |
-  | `flatMap(fa)(x => rest)` | `fa(env, out) match { case None => None; case Some((x, out2)) => rest }` |
-  | `map(fa)(f)` | the same, with the result in `Some` |
-  | a monadic value, as `requireAuthorizedByM(who)` | a call of that `@Compile` function, with `env` and `out` |
+  | Script, action | Monad kept: memory, CPU | Monad removed: memory, CPU |
+  |---|---|---|
+  | counter, `Increment` (no operation) | 23047, 8.3M | 13543, 5.3M |
+  | counter, `Decrement` | 38640, 13.1M | 20292, 7.4M |
+  | counter, `Reset` | 37833, 12.8M | 19885, 7.2M |
+  | pool, `Deposit` | 90957, 31.8M | 56285, 21.3M |
+  | pool, `PayAll` (a loop of two) | 95973, 31.0M | 57645, 19.5M |
+  | pool, `Adjust` | 69202, 23.6M | 39750, 14.7M |
 
-- **[SM-11]** What the macro returns is code the compiler plugin compiles to SIR as it is: matches
-  on `Option`, and no closure, no `CpsMonad`. The transform's own output is not such code: it calls
-  a `CpsMonad` instance, a trait of a library.
+  The scripts are 722 and 1382 bytes with the monad, 575 and 1510 without. So the monad costs
+  from a half more to nearly twice. What an optimization of `flatMap` of a known function gives
+  back, in the compiler and not in the macro, is not measured. Operations as operations of SIR
+  with checks written on chain, and a monadic reading of SIR for Lean, are the alternative, and
+  are not designed.
 - **[SM-12]** The chain, the builder and the model run the same `step`. The operations have one
   meaning, and not one on chain, another off chain and a third in the model: the validator is
   then the encoding's shape and `step`, and the refinement statement has one form for every
   contract.
-- **[SM-13]** `require` is an operation that rejects, `None`, and no exception: `step` returns on
+- **[SM-13]** `requireThat` is an operation that rejects, `None`, and no exception: `step` returns on
   every input, and the model's `step` is a function.
+- **[SM-13a]** It is not named `require`. `scala.Predef` and the prelude each have a `require`
+  that throws, and a step that called one of them by mistake would compile, and throw where it
+  should reject. The macro refuses a call of either in a step, and says to write `requireThat`.
 
 **What `UtxoFlow.define` does, and what is new.** `UtxoFlow` has one monadic operation, `suspend`,
 the wait for the next transaction; its other effects are calls on `CellContext`. So after the
@@ -353,14 +386,26 @@ to each of its users in a loop.
 
 - **[SM-14]** The shifted methods are code of a step, and run on chain. Each is written so that
   the plugin compiles it, and is counted in a step's budget.
-- **[SM-15]** The macro's second pass meets a call of a shifted method in the transform's result,
-  with the monad as its argument. What it makes of it, so that no `CpsMonad` is left, is part of
-  the macro's spike (step 2).
+- **[SM-15]** The form of a method that takes a function with an operation in it is found by
+  dotty-cps-async's own convention: `foreach_async` beside `foreach`. It is ordinary compiled
+  code, written with `flatMap` and `pure`, and the macro does not know it. The spike has
+  `foreach_async` only.
+- **[SM-15a]** The transform looks for `foreach_async` in the object `List` of the prelude,
+  whose extension methods the list's are. While `scalus-state-machine` is apart from the prelude
+  it cannot be there: it is in `StepOps`, and the transform is led to it by an
+  `AsyncShift[List.type]`, whose method `name` the macro reads as `StepOps.name_async`. Code in
+  another package imports the given (`import scalus.statemachine.given`). Both go when the
+  module is merged and `foreach_async` is beside `foreach`.
 
 **Not supported:** a function defined inside the step, with operations in it. `Async.transformMonad`
 does not cover it, and `UtxoFlowMacros` has a transform of its own for it. The macro refuses it
-with a message that names the function and says to loop over a list instead. A local function
-with no operation in it is ordinary code.
+with a message that names the function and says to loop over a list instead. A value of
+the monad written as a statement is refused too: it would do nothing, and the operation is
+meant. So is an operation in a function bound to a name, as
+`val pay = (t: Transfer) => transfer(t.to, t.amount)`: such a function is written where it is
+given to a method. An operation that would run later than the line it is written on, or not at all,
+is refused the same way: in a `lazy val`, in an argument passed by name, and in a class or an
+object defined inside the step. A local function with no operation in it is ordinary code.
 
 ### Requirements and reads
 
@@ -574,7 +619,8 @@ theorem auction_seller_stays : ∀ s0 s, Reach auction s0 s → s0.seller = s.se
   SIR has the types, the case classes and the matches, which become Lean's `structure`s,
   `inductive`s and `match`, and a recursion that is a `def` with a measure; UPLC has none of
   them left, and a Lean function made of it would be the run of the CEK machine again. What
-  the macro returns is plain code ([SM-11]), so the translator sees no monad.
+  the macro returns has the monad in it ([SM-10a]): the translator maps `flatMap`, `map` and
+  `pure` of `StepOps` to those of a Lean monad, and an operation to its Lean counterpart.
 - **[SM-7e]** The translation is tied to the compiled code by a mapping, proved by `blaster-uplc`
   (A1): the Lean function equals the run of the compiled one. With it the translator is not
   trusted. Without it a theorem over the translation rests on the translator, and says so.
@@ -712,8 +758,8 @@ about the programs compiled for the proof, not the published bytes, until M5. A 
   ([protocol steps](protocol-steps.md#what-stays-outside-the-step)).
 - **Contention.** Two transactions that spend one state.
 - **The cost of a step on chain.** A `Step` built and then checked costs more budget than checks
-  written inline, as today's cells have them. The macro leaves no closure, so what is left is the
-  record of what is owed and its check. To be measured against today's cells (step 3).
+  written inline, as today's cells have them, and the monad costs on top of it ([SM-11b]). To
+  be measured against today's cells (step 3).
 
 ## Where it lives
 
@@ -758,6 +804,14 @@ the name says how one encoding keeps a state, and the module is to go.
   and `#kind` to depth 3 take `[counter.toBlaster inv]` as written and pass, and `#bmc` on a wrong
   invariant gives a run of four steps. The counter's state is a `Nat`: what a state of a datum's
   type, with a result of requirements and transfers, costs is not known.
+- A spike of the `machine` macro (2026-12-17), in `scalus-state-machine`: `StepM`, its
+  operations as compiled functions, the macro and `foreach_async`. It first removed the monad
+  in a second pass, and keeps it since 2026-12-19 ([SM-10]). Two machines are its tests: a
+  counter, and a pool made to have a branch in the middle of a step with and without a value, a
+  read, and a transfer in a loop. For each, the macro's result gives the expected steps on the
+  JVM, and the compiled script, given the JVM's result, accepts it and refuses another. The
+  counter's result agrees with the same step written with the monad by hand. Its tests
+  pass on the JVM and on JS.
 
 ## Steps
 
@@ -767,10 +821,15 @@ the name says how one encoding keeps a state, and the module is to go.
 1. **The Lean library**: `ScalusProofs.Machine`, with `Machine`, `Step`, `Reach`, `invariant`,
    `Refines`, `thread_reaches`, `thread_steps` and `toBlaster`, and Blaster's counter as its
    test. Waits on nothing.
-2. **The `machine` macro**: `StepM`, its operations, the two passes ([SM-10]), and the
-   `AsyncShift` of the prelude's `List` and `Option`. A spike on the counter, and on a loop with
+2. **The `machine` macro**: `StepM`, its operations, the transform ([SM-10]), and the
+   `_async` forms of the methods of the prelude's `List` and `Option`. A spike on the counter, and on a loop with
    an operation in it: the macro's result compiles to SIR, and gives the same answers on the
-   JVM and as UPLC.
+   JVM and as UPLC. The spike is done (2026-12-17, [what exists](#what-exists)). Left: the
+   `_async` forms of `map`, `foldLeft` and the list's other methods, and of `Option`'s; and
+   what the monad costs on chain ([SM-11b]). After a
+   review (2026-12-17) the macro also refuses, each with a message of its own: an operation in
+   a function that is not written as the argument of a call, a value of the monad written as a
+   statement, and a `require` that throws ([SM-13a]).
 3. **`step` without effects** in `scalus-state-machine`: `StateMachine`, `Step`, `StateEncoding`,
    `ActionEncoding`, and the beacon cell's shape and builder from a `Step`. The counter first,
    then **the auction as a machine**, and what its script costs against today's `AuctionCell`.
@@ -802,8 +861,8 @@ the name says how one encoding keeps a state, and the module is to go.
 
 ## Open questions
 
-1. **An operation inside a lambda.** Settled 2026-12-17: an `AsyncShift` of the prelude's `List`
-   and `Option`, in the library ([written in direct style](#written-in-direct-style)). A local
+1. **An operation inside a lambda.** Settled 2026-12-17, and changed 2026-12-19: the `_async` forms
+   of the methods of the prelude's `List` and `Option`, in the library ([SM-15]) ([written in direct style](#written-in-direct-style)). A local
    function with operations in it is refused.
 2. **How an invariant's goals reach Lean.** Settled 2026-12-17: as statements of the existing
    language, exported to Lean as statements are ([SM-7a]). What `#bmc` needs beside them is in
