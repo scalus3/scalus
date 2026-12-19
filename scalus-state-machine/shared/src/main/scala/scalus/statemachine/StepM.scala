@@ -6,103 +6,98 @@ import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.{PosixTime, PubKeyHash}
 import scalus.uplc.builtin.Data
 
-/** A line that gives nothing back: a requirement, a transfer. It reads `Env`, adds to `Out`, and
-  * may reject (`None`). Not `Read[Unit]`: a `Unit` in a field of a type parameter does not lower to
-  * UPLC, and this shape costs less.
-  */
-type Line = (Env, Out) => Option[Out]
-
-/** A line that gives a value back: a read. */
-type Read[A] = (Env, Out) => Option[Ran[A]]
-
-/** The monad of a step's lines, for dotty-cps-async's transform.
+/** The monad of a step's lines, and its operations. All of it is compiled: what the `machine` macro
+  * returns calls these functions, so the SIR of a step has the monad in it, and the effects of a
+  * step are values.
   *
-  * It is a class and no alias of a function type: the transform takes a shifted method whose result
-  * is a function for an asynchronous function. The `machine` macro removes it, so no value of it is
-  * in the code that is compiled. Its instance of `CpsMonad` is the meaning of a step's lines, and
-  * what the macro's result is tested against.
-  */
-final class StepM[A](val run: Read[A])
-
-object StepM {
-
-    given stepMonad: CpsMonad[StepM] with CpsPureMonadInstanceContext[StepM] with {
-        override def pure[A](a: A): StepM[A] = StepM((_, out) => Option.Some(Ran(a, out)))
-        override def map[A, B](fa: StepM[A])(f: A => B): StepM[B] = StepM((env, out) =>
-            fa.run(env, out) match
-                case Option.None    => Option.None
-                case Option.Some(r) => Option.Some(Ran(f(r.value), r.out))
-        )
-        override def flatMap[A, B](fa: StepM[A])(f: A => StepM[B]): StepM[B] = StepM((env, out) =>
-            fa.run(env, out) match
-                case Option.None    => Option.None
-                case Option.Some(r) => f(r.value).run(env, r.out)
-        )
-    }
-
-    /** A line as a value of the monad. The `machine` macro calls the line itself. */
-    def line(l: Line): StepM[Unit] = StepM((env, out) =>
-        l(env, out) match
-            case Option.None       => Option.None
-            case Option.Some(out2) => Option.Some(Ran((), out2))
-    )
-
-    /** A read as a value of the monad. The `machine` macro calls the read itself. */
-    def read[A](r: Read[A]): StepM[A] = StepM(r)
-
-    /** A step written with the monad, run. What `machine` makes of the same lines must agree. */
-    def run[S](env: Env)(m: StepM[Option[S]]): Option[Step[S]] =
-        m.run(env, Out.empty) match
-            case Option.None    => Option.None
-            case Option.Some(r) => Option.Some(Step(r.value, r.out.requires, r.out.transfers))
-}
-
-/** The operations of a step. These are compiled; a developer calls the functions of the same names
-  * without the last letter, which reflect them.
-  *
-  * A requirement gives nothing back, and is a [[Line]]. A read gives a value back, and is a
-  * [[Read]].
+  * A developer calls the operations by the names without the last letter (`requireAuthorizedBy`),
+  * which reflect them.
   */
 @Compile
 object StepOps {
 
-    def requireL(condition: Boolean): Line = (env, out) =>
-        if condition then Option.Some(out) else Option.None
+    /** A line of a step: it reads `Env`, adds to `Out`, gives a value back, and may reject
+      * (`None`).
+      *
+      * Opaque, so that dotty-cps-async's transform does not take a value of it for a function.
+      */
+    opaque type M[A] = (Env, Out) => Option[Ran[A]]
 
-    def requireAuthorizedByL(who: PubKeyHash): Line = (env, out) =>
-        Option.Some(Out(List.Cons(Requirement.AuthorizedBy(who), out.requires), out.transfers))
+    def pure[A](a: A): M[A] = (env, out) => Option.Some(Ran(a, out))
 
-    def requireBeforeL(time: PosixTime): Line = (env, out) =>
-        Option.Some(Out(List.Cons(Requirement.Before(time), out.requires), out.transfers))
+    def map[A, B](fa: M[A])(f: A => B): M[B] = (env, out) =>
+        fa(env, out) match
+            case Option.None    => Option.None
+            case Option.Some(r) => Option.Some(Ran(f(r.value), r.out))
 
-    def requireAfterL(time: PosixTime): Line = (env, out) =>
-        Option.Some(Out(List.Cons(Requirement.After(time), out.requires), out.transfers))
+    def flatMap[A, B](fa: M[A])(f: A => M[B]): M[B] = (env, out) =>
+        fa(env, out) match
+            case Option.None    => Option.None
+            case Option.Some(r) => f(r.value)(env, r.out)
 
-    def transferL(to: PubKeyHash, amount: BigInt): Line = (env, out) =>
-        Option.Some(Out(out.requires, List.Cons(Transfer(to, amount), out.transfers)))
+    /** The lines of a step, run. */
+    def run[S](env: Env)(m: M[Option[S]]): Option[Step[S]] =
+        m(env, Out.empty) match
+            case Option.None    => Option.None
+            case Option.Some(r) => Option.Some(Step(r.value, r.out.requires, r.out.transfers))
+
+    def requireM(condition: Boolean): M[Unit] = (env, out) =>
+        if condition then Option.Some(Ran((), out)) else Option.None
+
+    def requireAuthorizedByM(who: PubKeyHash): M[Unit] = (env, out) =>
+        Option.Some(
+          Ran((), Out(List.Cons(Requirement.AuthorizedBy(who), out.requires), out.transfers))
+        )
+
+    def requireBeforeM(time: PosixTime): M[Unit] = (env, out) =>
+        Option.Some(Ran((), Out(List.Cons(Requirement.Before(time), out.requires), out.transfers)))
+
+    def requireAfterM(time: PosixTime): M[Unit] = (env, out) =>
+        Option.Some(Ran((), Out(List.Cons(Requirement.After(time), out.requires), out.transfers)))
+
+    def transferM(to: PubKeyHash, amount: BigInt): M[Unit] = (env, out) =>
+        Option.Some(Ran((), Out(out.requires, List.Cons(Transfer(to, amount), out.transfers))))
 
     /** A read: the observation at `index`. The step is rejected where `Env` has none there. */
-    def observeR(index: BigInt): Read[Data] = (env, out) =>
+    def observeM(index: BigInt): M[Data] = (env, out) =>
         env.observations.get(index) match
             case Option.None    => Option.None
             case Option.Some(d) => Option.Some(Ran(d, out))
 
-    /** `f` for each element, in order, as a step's lines. The form of `List.foreach` with an
-      * operation in its function, after the monad is removed.
+    /** `List.foreach` with an operation of a step in its function.
+      *
+      * The name is dotty-cps-async's for the form of `foreach` that takes such a function. Its
+      * place is beside `foreach` in the prelude's `List`, where the transform finds it by the name;
+      * it is here while this module is apart from the prelude, and [[PreludeListAsyncShift]] leads
+      * to it.
       */
-    def foreachStep[A](list: List[A], out: Out, f: (A, Out) => Option[Out]): Option[Out] =
-        list match
-            case List.Nil => Option.Some(out)
-            case List.Cons(head, tail) =>
-                f(head, out) match
-                    case Option.None       => Option.None
-                    case Option.Some(out2) => foreachStep(tail, out2, f)
+    def foreach_async[A](self: List[A])(f: A => M[Unit]): M[Unit] =
+        self match
+            case List.Nil              => pure(())
+            case List.Cons(head, tail) => flatMap(f(head))(_ => foreach_async(tail)(f))
 }
 
-/** The prelude's `List` with an operation of a step in the function given to it. dotty-cps-async
-  * asks for it by the object `List`, whose extension methods the list's are. The `machine` macro
-  * replaces a call of it by the compiled loop (`StepOps.foreachStep`), so this is the meaning and
-  * is not compiled.
+type StepM[A] = StepOps.M[A]
+
+object StepMonad {
+
+    /** What dotty-cps-async's transform is given. The `machine` macro puts the functions of
+      * [[StepOps]] of the same names where the transform calls these.
+      */
+    given stepMonad: CpsMonad[StepM] with CpsPureMonadInstanceContext[StepM] with {
+        override def pure[A](a: A): StepM[A] = StepOps.pure(a)
+        override def map[A, B](fa: StepM[A])(f: A => B): StepM[B] = StepOps.map(fa)(f)
+        override def flatMap[A, B](fa: StepM[A])(f: A => StepM[B]): StepM[B] =
+            StepOps.flatMap(fa)(f)
+    }
+}
+
+/** The prelude's `List` with an operation of a step in the function given to one of its methods.
+  * dotty-cps-async asks for it by the object `List`, whose extension methods the list's are.
+  *
+  * A method `name` here says that `StepOps.name_async` is the form of the list's `name` that takes
+  * such a function, and the `machine` macro calls that one. It goes when `name_async` is beside
+  * `name` in the prelude's `List`.
   */
 object PreludeListAsyncShift extends AsyncShift[List.type] {
     def foreach[F[_], A](o: List.type, m: CpsMonad[F])(self: List[A])(f: A => F[Unit]): F[Unit] =
@@ -119,22 +114,22 @@ given preludeListAsyncShift: PreludeListAsyncShift.type = PreludeListAsyncShift
   * that called one of them by mistake would compile. The `machine` macro refuses both.
   */
 inline def requireThat(condition: Boolean)(using CpsMonadContext[StepM]): Unit =
-    await[StepM, Unit, StepM](StepM.line(StepOps.requireL(condition)))
+    await[StepM, Unit, StepM](StepOps.requireM(condition))
 
 inline def requireAuthorizedBy(who: PubKeyHash)(using CpsMonadContext[StepM]): Unit =
-    await[StepM, Unit, StepM](StepM.line(StepOps.requireAuthorizedByL(who)))
+    await[StepM, Unit, StepM](StepOps.requireAuthorizedByM(who))
 
 inline def requireBefore(time: PosixTime)(using CpsMonadContext[StepM]): Unit =
-    await[StepM, Unit, StepM](StepM.line(StepOps.requireBeforeL(time)))
+    await[StepM, Unit, StepM](StepOps.requireBeforeM(time))
 
 inline def requireAfter(time: PosixTime)(using CpsMonadContext[StepM]): Unit =
-    await[StepM, Unit, StepM](StepM.line(StepOps.requireAfterL(time)))
+    await[StepM, Unit, StepM](StepOps.requireAfterM(time))
 
 inline def transfer(to: PubKeyHash, amount: BigInt)(using CpsMonadContext[StepM]): Unit =
-    await[StepM, Unit, StepM](StepM.line(StepOps.transferL(to, amount)))
+    await[StepM, Unit, StepM](StepOps.transferM(to, amount))
 
 inline def observe(index: BigInt)(using CpsMonadContext[StepM]): Data =
-    await[StepM, Data, StepM](StepM.read(StepOps.observeR(index)))
+    await[StepM, Data, StepM](StepOps.observeM(index))
 
 /** The step leaves the state `s`. */
 inline def continue[S](s: S): Option[S] = Option.Some(s)

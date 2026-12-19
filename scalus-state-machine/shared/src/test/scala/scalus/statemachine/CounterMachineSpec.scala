@@ -66,16 +66,16 @@ class CounterMachineSpec extends AnyFunSuite {
         a: CounterAction,
         env: Env
     ): Option[Step[CounterState]] = {
-        val m = StepM.stepMonad
-        StepM.run(env)(a match
+        val m = StepMonad.stepMonad
+        StepOps.run(env)(a match
             case CounterAction.Increment =>
                 m.pure(Option.Some(CounterState(s.owner, s.count + BigInt(1))))
             case CounterAction.Decrement =>
-                m.map(StepM.line(StepOps.requireL(s.count > BigInt(0))))(_ =>
+                m.map(StepOps.requireM(s.count > BigInt(0)))(_ =>
                     Option.Some(CounterState(s.owner, s.count - BigInt(1)))
                 )
             case CounterAction.Reset =>
-                m.map(StepM.line(StepOps.requireAuthorizedByL(s.owner)))(_ => Option.None))
+                m.map(StepOps.requireAuthorizedByM(s.owner))(_ => Option.None))
     }
 
     private val states = Seq(CounterState(owner, 0), CounterState(owner, 1), CounterState(owner, 7))
@@ -136,7 +136,7 @@ class CounterMachineSpec extends AnyFunSuite {
         refused(
           scala.compiletime.testing.typeCheckErrors("""
             def step(s: CounterState, env: Env): Option[Step[CounterState]] = machine(env) {
-                StepM.line(StepOps.requireAuthorizedByL(s.owner))
+                StepOps.requireAuthorizedByM(s.owner)
                 continue(s)
             }
           """),

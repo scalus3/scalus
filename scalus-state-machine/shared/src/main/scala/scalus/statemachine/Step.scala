@@ -61,7 +61,5 @@ case class Step[S](next: Option[S], requires: List[Requirement], transfers: List
 
 @Compile
 object Step {
-    // Written by hand: `ToData.derived` does not take a case class with a type parameter.
-    given [S: ToData]: ToData[Step[S]] = (s: Step[S]) =>
-        Data.Constr(0, List(s.next.toData, s.requires.toData, s.transfers.toData))
+    given [S: ToData]: ToData[Step[S]] = ToData.derived
 }

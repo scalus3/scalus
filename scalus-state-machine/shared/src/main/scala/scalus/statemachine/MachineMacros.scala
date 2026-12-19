@@ -3,14 +3,14 @@ package scalus.statemachine
 import scala.quoted.*
 import cps.*
 import cps.macros.Async
-import scalus.cardano.onchain.plutus.prelude.{List as PList, Option as POption}
+import scalus.cardano.onchain.plutus.prelude.Option as POption
 
-/** The `machine` macro: a step written in direct style, to a function with no monad in it.
+/** The `machine` macro: a step written in direct style, to the same step written with the monad.
   *
-  * Two passes (docs/design/verification-details/state-machine.md, SM-10):
-  *   1. dotty-cps-async's transform of the body, to calls of `flatMap`, `map` and `pure`;
-  *   1. the monad removed: `env` and `out` are passed from one line to the next, and a line that
-  *      rejects ends the step with `None`.
+  * It is dotty-cps-async's transform of the body, to calls of `flatMap`, `map` and `pure`
+  * (docs/design/verification-details/state-machine.md, SM-10). The macro then puts the compiled
+  * functions of `StepOps` where the transform calls the `CpsMonad`, and does nothing else to the
+  * result: it knows no method of a collection and no form of control.
   */
 object MachineMacros {
 
@@ -27,7 +27,7 @@ object MachineMacros {
             )
         val ctxParam = ctxParams.head
 
-        val monadExpr: Expr[CpsMonad[StepM]] = '{ StepM.stepMonad }
+        val monadExpr: Expr[CpsMonad[StepM]] = '{ StepMonad.stepMonad }
 
         def isAwait(sym: Symbol): Boolean =
             sym.name == "await" && sym.maybeOwner.fullName.startsWith("cps.")
@@ -44,8 +44,6 @@ object MachineMacros {
             }
             acc.foldTree(false, tree)(Symbol.spliceOwner)
         }
-
-        val preludeList = TypeRepr.of[PList.type].typeSymbol
 
         def lambdaOf(t: Term): Option[DefDef] = t match
             case Inlined(_, Nil, inner)                 => lambdaOf(inner)
@@ -71,6 +69,12 @@ object MachineMacros {
               pos
             )
 
+        def isMonadValue(stat: Statement): Boolean = stat match
+            case term: Term =>
+                val tpe = term.tpe.widen
+                tpe.typeSymbol == TypeRepr.of[StepM[Unit]].typeSymbol
+            case _ => false
+
         def refuseDeferred(what: String, pos: Position): Nothing =
             report.errorAndAbort(
               s"machine: an operation of the step inside $what is not supported: " +
@@ -88,18 +92,25 @@ object MachineMacros {
         // What the step may not have, checked before the transform, which would give its own
         // error for some of it and none for the rest.
         new TreeTraverser {
-            // the functions given to a method that has a form for an operation in its function
-            private var inLoop = Set.empty[Symbol]
+            // the functions written as arguments of a call: the transform finds the form of the
+            // called method that takes a function with an operation in it, or says that none is
+            private var arguments = Set.empty[Symbol]
 
             override def traverseTree(t: Tree)(owner: Symbol): Unit = t match
                 case Inlined(Some(call), _, _) if isThrowingRequire(call.symbol) =>
                     refuseRequire(t.pos)
                 case id: Ident if isThrowingRequire(id.symbol)    => refuseRequire(t.pos)
                 case sel: Select if isThrowingRequire(sel.symbol) => refuseRequire(t.pos)
-                case Apply(fn, args)
-                    if fn.symbol.name == "foreach" && fn.symbol.maybeOwner == preludeList =>
-                    inLoop = inLoop ++ args.flatMap(lambdaOf).map(_.symbol)
+                case Apply(_, args) if args.exists(a => lambdaOf(a).isDefined) =>
+                    arguments = arguments ++ args.flatMap(lambdaOf).map(_.symbol)
                     super.traverseTree(t)(owner)
+                case Block(stats, _) if stats.exists(isMonadValue) =>
+                    val stat = stats.find(isMonadValue).get
+                    report.errorAndAbort(
+                      "machine: this value of the monad is not a line of the step, and would do nothing. " +
+                          "Write the operation, as `requireAuthorizedBy(who)`.",
+                      stat.pos
+                    )
                 case vd: ValDef if vd.symbol.flags.is(Flags.Lazy) && containsOperation(vd) =>
                     refuseDeferred(s"the lazy value `${vd.name}`", vd.pos)
                 case cd: ClassDef if containsOperation(cd) =>
@@ -110,10 +121,10 @@ object MachineMacros {
                       byNameArguments(fn, args).find(containsOperation).get.pos
                     )
                 case dd: DefDef if dd.name.contains("$anonfun") =>
-                    if !inLoop.contains(dd.symbol) && containsOperation(dd) then
+                    if !arguments.contains(dd.symbol) && containsOperation(dd) then
                         report.errorAndAbort(
                           "machine: an operation of the step inside a function is supported only where the function is written " +
-                              "as the argument of `foreach` of the prelude's List (`list.foreach(x => ...)`). " +
+                              "as the argument of a call (`list.foreach(x => ...)`). " +
                               "Keep the other operations in the body of the step.",
                           dd.pos
                         )
@@ -130,8 +141,8 @@ object MachineMacros {
                 case _ => super.traverseTree(t)(owner)
         }.traverseTree(userBody)(Symbol.spliceOwner)
 
-        // ---- the first pass ----
-        val transformedRaw: Term = Async
+        // ---- the transform ----
+        val transformed: Term = Async
             .transformMonad[StepM, POption[S], CpsMonadContext[StepM]](
               userBody.changeOwner(Symbol.spliceOwner).asExprOf[POption[S]],
               monadExpr,
@@ -139,262 +150,61 @@ object MachineMacros {
             )
             .asTerm
 
-        // The transform leaves functions applied where they are written, as
-        // `((x: Unit) => rest).apply(y)`. Reduced here, so that the second pass sees `rest`.
-        // A reduction gives what it reduces the owner of the whole macro, so the result is given
-        // the owner of the place it stands in: a function, or a `val`.
-        val transformed: Term = new TreeMap {
-            override def transformTerm(t: Term)(owner: Symbol): Term =
-                super.transformTerm(t)(owner) match
-                    case app @ Apply(Select(_, "apply"), _) =>
-                        Term.betaReduce(app).map(_.changeOwner(owner)).getOrElse(app)
-                    case other => other
-        }.transformTerm(transformedRaw)(Symbol.spliceOwner)
+        // ---- the monad's functions, compiled ----
+        // The transform calls `flatMap`, `map` and `pure` of the `CpsMonad`, a trait of a library.
+        // `StepOps` has compiled functions of the same names and parameters, and they are put
+        // there. The monad stays in the result: the effects of a step are values in its SIR.
+        val monadType = TypeRepr.of[CpsMonad[StepM]]
+        val shiftType = TypeRepr.of[AsyncShift[?]]
+        val stepOps = Ref(TypeRepr.of[StepOps.type].termSymbol)
 
-        // ---- the second pass ----
         def isNothing(tpe: TypeRepr): Boolean =
             tpe =:= TypeRepr.of[Nothing] || tpe =:= TypeRepr.of[Null]
 
-        val monadType = TypeRepr.of[CpsMonad[StepM]]
-        val shiftType = TypeRepr.of[AsyncShift[?]]
+        def compiled(name: String, pos: Position): Term =
+            if stepOps.symbol.methodMember(name).isEmpty then
+                report.errorAndAbort(
+                  s"machine: the step needs `$name` of the monad's compiled functions, and `StepOps` has none of this name",
+                  pos
+                )
+            else Select.unique(stepOps, name)
 
-        def isMonad(t: Term): Boolean = t.tpe <:< monadType
+        val compiledMonad: Term = new TreeMap {
+            override def transformTerm(t: Term)(owner: Symbol): Term =
+                super.transformTerm(t)(owner) match
+                    // m.flatMap, m.map, m.pure
+                    case sel @ Select(m, name) if !isNothing(m.tpe) && m.tpe <:< monadType =>
+                        compiled(name, sel.pos)
+                    // shift.name[F, T...](obj, m): the form of `name` with an operation in its
+                    // function, which is `StepOps.name_async[T...]`
+                    case app @ Apply(TypeApply(Select(shift, name), _ :: targs), List(_, m))
+                        if shift.tpe <:< shiftType && m.tpe <:< monadType =>
+                        val f = compiled(name + "_async", app.pos)
+                        if targs.isEmpty then f else TypeApply(f, targs)
+                    // the transform's own name for the monad: nothing refers to it now
+                    case Block(stats, expr) =>
+                        val kept = stats.filter {
+                            case vd: ValDef =>
+                                isNothing(vd.tpt.tpe) || !(vd.tpt.tpe <:< monadType)
+                            case _ => true
+                        }
+                        Block(kept, expr)
+                    case other => other
+        }.transformTerm(transformed)(Symbol.spliceOwner)
 
-        val stepMModule = TypeRepr.of[StepM.type].typeSymbol
-        def isStepM(method: Symbol): Boolean = method.maybeOwner == stepMModule
+        val result: Expr[POption[Step[S]]] =
+            '{ StepOps.run[S]($env)(${ compiledMonad.asExprOf[StepM[POption[S]]] }) }
 
-        /** `f(x)`, with `f` a function of the transform's result, reduced where `f` is a lambda. */
-        def applyTo(f: Term, args: List[Term]): Term = {
-            val app = Select.unique(f, "apply").appliedToArgs(args)
-            Term.betaReduce(app).getOrElse(app)
-        }
-
-        type Rest[R] = (Term, Expr[Out]) => Expr[POption[R]]
-
-        def unitTerm: Term = Literal(UnitConstant())
-
-        def isUnit[A: Type]: Boolean = TypeRepr.of[A] =:= TypeRepr.of[Unit]
-
-        /** The lines of `term`, of type `StepM[A]`, and then `rest` of its value and of the `Out`
-          * after it. `None` where a line rejects.
-          *
-          * @param tail
-          *   `rest` is short, and may be written once in each branch of `term`. Where it is not, a
-          *   branching `term` is given a value first, and `rest` is written once.
-          */
-        def run[A: Type, R: Type](
-            term: Term,
-            envRef: Expr[Env],
-            out: Expr[Out],
-            tail: Boolean
-        )(rest: Rest[R]): Expr[POption[R]] =
-            term match
-                case Inlined(_, bindings, inner) =>
-                    if bindings.isEmpty then run[A, R](inner, envRef, out, tail)(rest)
-                    else
-                        Block(bindings, run[A, R](inner, envRef, out, tail)(rest).asTerm)
-                            .asExprOf[POption[R]]
-                case Typed(inner, _)     => run[A, R](inner, envRef, out, tail)(rest)
-                case Block(stats0, expr) =>
-                    // the transform's own name for the monad: nothing refers to it after this pass
-                    val stats = stats0.filter {
-                        // `Nothing` and `Null` are under every type: a `val` of the step's own
-                        case vd: ValDef => isNothing(vd.tpt.tpe) || !(vd.tpt.tpe <:< monadType)
-                        case _          => true
-                    }
-                    if stats.isEmpty then run[A, R](expr, envRef, out, tail)(rest)
-                    else
-                        Block(stats, run[A, R](expr, envRef, out, tail)(rest).asTerm)
-                            .asExprOf[POption[R]]
-                case If(_, _, _) | Match(_, _) if !tail =>
-                    if isUnit[A] then
-                        val value =
-                            run[A, Out](term, envRef, out, true)((_, o) => '{ POption.Some($o) })
-                        bindOut[R](value)(o => rest(unitTerm, o))
-                    else
-                        val value = run[A, Ran[A]](term, envRef, out, true)((x, o) =>
-                            '{ POption.Some(Ran[A](${ x.asExprOf[A] }, $o)) }
-                        )
-                        bindRan[A, R](value)(rest)
-                case If(cond, thenp, elsep) =>
-                    If(
-                      cond,
-                      run[A, R](thenp, envRef, out, tail)(rest).asTerm,
-                      run[A, R](elsep, envRef, out, tail)(rest).asTerm
-                    ).asExprOf[POption[R]]
-                case Match(scrutinee, cases) =>
-                    Match(
-                      scrutinee,
-                      cases.map(c =>
-                          CaseDef(
-                            c.pattern,
-                            c.guard,
-                            run[A, R](c.rhs, envRef, out, tail)(rest).asTerm
-                          )
-                      )
-                    ).asExprOf[POption[R]]
-                // pure(x)
-                case Apply(TypeApply(Select(m, "pure"), _), List(x)) if isMonad(m) =>
-                    rest(x, out)
-                // flatMap(fa)(x => next)
-                case Apply(Apply(TypeApply(Select(m, "flatMap"), List(a, _)), List(fa)), List(f))
-                    if isMonad(m) =>
-                    a.tpe.asType match
-                        case '[a] =>
-                            run[a, R](fa, envRef, out, false)((x, out2) =>
-                                run[A, R](applyTo(f, List(x)), envRef, out2, tail)(rest)
-                            )
-                // map(fa)(x => result)
-                case Apply(Apply(TypeApply(Select(m, "map"), List(a, _)), List(fa)), List(f))
-                    if isMonad(m) =>
-                    a.tpe.asType match
-                        case '[a] =>
-                            run[a, R](fa, envRef, out, false)((x, out2) =>
-                                rest(applyTo(f, List(x)), out2)
-                            )
-                // a line that gives nothing back, as `StepM.line(StepOps.requireAuthorizedByL(who))`
-                case Apply(Select(_, "line"), List(l)) if isStepM(term.symbol) =>
-                    val le = l.asExprOf[Line]
-                    bindOut[R](Expr.betaReduce('{ $le($envRef, $out) }))(o => rest(unitTerm, o))
-                // shifted `foreach` of the prelude's list: an operation inside its function
-                case Apply(
-                      Apply(Apply(TypeApply(Select(shift, "foreach"), _), List(_, m)), List(list)),
-                      List(f)
-                    ) if shift.tpe <:< shiftType && isMonad(m) =>
-                    list.tpe.widen.baseType(TypeRepr.of[PList[?]].typeSymbol) match
-                        case AppliedType(_, List(elem)) =>
-                            elem.asType match
-                                case '[e] =>
-                                    val each = function2[e, Out, POption[Out]]((x, o) =>
-                                        run[Unit, Out](
-                                          applyTo(f, List(x)),
-                                          envRef,
-                                          o.asExprOf[Out],
-                                          true
-                                        )((_, o2) => '{ POption.Some($o2) })
-                                    )
-                                    val listE = list.asExprOf[PList[e]]
-                                    bindOut[R]('{ StepOps.foreachStep[e]($listE, $out, $each) })(
-                                      o => rest(unitTerm, o)
-                                    )
-                        case other =>
-                            report.errorAndAbort(
-                              s"machine: `foreach` with an operation in it is supported on the prelude's List, and this is ${other.show}",
-                              term.pos
-                            )
-                case Apply(_, _) if mentionsShift(term) =>
-                    report.errorAndAbort(
-                      s"machine: an operation of the step inside a function given to this method is not supported yet: ${term.show}",
-                      term.pos
-                    )
-                case Apply(Select(m, name), _) if isMonad(m) =>
-                    report.errorAndAbort(
-                      s"machine: unexpected `$name` of the monad after the transform",
-                      term.pos
-                    )
-                // a line that gives a value back, as `StepM.read(StepOps.observeR(index))`
-                case Apply(TypeApply(Select(_, "read"), _), List(r)) if isStepM(term.symbol) =>
-                    val re = r.asExprOf[Read[A]]
-                    bindRan[A, R](Expr.betaReduce('{ $re($envRef, $out) }))(rest)
-                case _ =>
-                    report.errorAndAbort(
-                      s"machine: this is a value of the monad that is not a line of a step: ${term.show}. " +
-                          "A line is an operation, as `requireAuthorizedBy(who)` or `observe(index)`.",
-                      term.pos
-                    )
-
-        /** `value match { None => None; Some(r) => rest(r.value, r.out) }` */
-        def bindRan[A: Type, R: Type](
-            value: Expr[POption[Ran[A]]]
-        )(rest: Rest[R]): Expr[POption[R]] = {
-            val f = function2[A, Out, POption[R]]((x, o) => rest(x, o.asExprOf[Out]))
-            '{
-                $value match
-                    case POption.None    => POption.None
-                    case POption.Some(r) => ${ Expr.betaReduce('{ $f(r.value, r.out) }) }
-            }
-        }
-
-        /** `value match { None => None; Some(out) => rest(out) }` */
-        def bindOut[R: Type](
-            value: Expr[POption[Out]]
-        )(rest: Expr[Out] => Expr[POption[R]]): Expr[POption[R]] = {
-            val tpe =
-                MethodType(List("out"))(_ => List(TypeRepr.of[Out]), _ => TypeRepr.of[POption[R]])
-            val f = Lambda(
-              Symbol.spliceOwner,
-              tpe,
-              (owner, params) =>
-                  rest(params(0).asInstanceOf[Term].asExprOf[Out]).asTerm.changeOwner(owner)
-            ).asExprOf[Out => POption[R]]
-            '{
-                $value match
-                    case POption.None      => POption.None
-                    case POption.Some(out) => ${ Expr.betaReduce('{ $f(out) }) }
-            }
-        }
-
-        /** A function built so that what `body` returns is owned by the function. It is applied and
-          * reduced where it is used, and none is left in the result but a loop's.
-          */
-        def function2[X: Type, Y: Type, Z: Type](
-            body: (Term, Term) => Expr[Z]
-        ): Expr[(X, Y) => Z] = {
-            val tpe = MethodType(List("x", "out"))(
-              _ => List(TypeRepr.of[X], TypeRepr.of[Y]),
-              _ => TypeRepr.of[Z]
-            )
-            Lambda(
-              Symbol.spliceOwner,
-              tpe,
-              (owner, params) =>
-                  body(params(0).asInstanceOf[Term], params(1).asInstanceOf[Term]).asTerm
-                      .changeOwner(owner)
-            ).asExprOf[(X, Y) => Z]
-        }
-
-        def mentionsShift(tree: Tree): Boolean = {
-            def head(t: Term): Term = t match
-                case Apply(fn, _)     => head(fn)
-                case TypeApply(fn, _) => head(fn)
-                case _                => t
-            tree match
-                case t: Term =>
-                    head(t) match
-                        case Select(q, _) => q.tpe <:< shiftType
-                        case _            => false
-                case _ => false
-        }
-
-        val result: Expr[POption[Step[S]]] = ValDef
-            .let(Symbol.spliceOwner, "env", env.asTerm) { envRef =>
-                run[POption[S], Step[S]](transformed, envRef.asExprOf[Env], '{ Out.empty }, true)(
-                  (next, out) =>
-                      '{
-                          POption.Some(
-                            Step[S](${ next.asExprOf[POption[S]] }, $out.requires, $out.transfers)
-                          )
-                      }
-                ).asTerm
-            }
-            .asExprOf[POption[Step[S]]]
-
-        // No `CpsMonad`, no context of one and no value of the monad may be left: the plugin
-        // compiles what is returned.
+        // No `CpsMonad`, no context of one and no `AsyncShift` may be left: the plugin compiles
+        // what is returned, and these are of a library it has not compiled.
         new TreeTraverser {
             override def traverseTree(t: Tree)(owner: Symbol): Unit = t match
-                case term: Term if !isNothing(term.tpe) && term.tpe <:< TypeRepr.of[StepM[?]] =>
-                    report.errorAndAbort(
-                      s"machine: this value of the monad is not a line of the step, and would do nothing: ${term.show}. " +
-                          "Write the operation, as `requireAuthorizedBy(who)`.",
-                      term.pos
-                    )
                 case term: Term
                     if !isNothing(term.tpe) && (term.tpe <:< monadType ||
                         term.tpe <:< TypeRepr
                             .of[CpsMonadContext[StepM]] || term.tpe <:< shiftType) =>
                     report.errorAndAbort(
-                      s"machine: the monad was not removed here: ${term.show}. Please report this.",
+                      s"machine: a value of dotty-cps-async is left in the step: ${term.show}. Please report this.",
                       term.pos
                     )
                 case _ => super.traverseTree(t)(owner)

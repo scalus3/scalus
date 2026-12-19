@@ -495,12 +495,15 @@ The items are the steps of the design, with the same numbers from 1 on.
    guarantee of one step, and the adapter to `Blaster.StateMachine`. Spikes of each built in
    Scalus's workspace (2026-12-15 to 2026-12-17), and are not in the repository.
 3. The `machine` macro (step 2): a transition function written in direct style, a rule a line.
-   The macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
-   plugin has code with no `CpsMonad` in it, and no closure but a loop's; with an `AsyncShift` of the
-   prelude's `List` and `Option`, for an operation in a loop. A spike on the counter first: its
+   The macro runs dotty-cps-async's transform and keeps the monad, as compiled functions, so
+   that the SIR of a step has its effects as values and the translator to Lean has a monad to
+   map; with the `_async` forms of the methods of the prelude's `List` and `Option`, for an
+   operation in a loop. A spike on the counter first: its
    result compiles to SIR, and agrees on the JVM and as UPLC. The spike is done (2026-12-17), in
    `scalus-state-machine`, on a counter and on a step with branches, a read and a loop. It has
-   `foreach` of the list's shifted methods only.
+   `foreach_async` only. It first removed the monad in a second pass, and keeps it since
+   2026-12-19; the monad costs from a half more to nearly twice on chain, which is to be
+   brought down in the compiler.
 4. A new module, `scalus-state-machine` (step 3): the machine's API, the encoding of a beacon
    cell, and its validator and builder made from a step's result; on the counter.
 5. The auction as a machine, and the cost of its script against today's `AuctionCell` (step 3).
@@ -702,14 +705,14 @@ Checked on GitHub, 2026-11-26.
     function, and that a closure returns given answers is the premise of one statement.
 11. A machine's transition function. Decided 2026-12-15: a function with no effect that returns
     what the step asks for, written in direct style, a rule a line as today's cells are. A
-    macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
-    plugin compiles code with no closure in it; the chain and the model run that one function
+    macro runs dotty-cps-async's transform and keeps the monad, as compiled functions
+    (2026-12-19; a pass that removed it is rejected); the chain and the model run that one function
     ([state machine](verification-details/state-machine.md#written-in-direct-style)). Rejected:
     the result built by hand (hard to write), and today's calls on `CellContext` with a third
     interpretation for the model (the chain and the model would be two programs, and the
     refinement statement another for each contract). An operation is a monadic value reflected, and one
-    inside a lambda is taken through an `AsyncShift` of the prelude's `List` and `Option`,
-    written once in the library (2026-12-17).
+    inside a lambda is taken through the `_async` form of the method it is given to, of the
+    prelude's `List` and `Option`, written once in the library (2026-12-19).
 12. Where a machine's invariant is stated. Decided 2026-12-15: in Scala, in the machine, as a
     clause of `Spec`, the language of `expects`, `ensures` and `returnsWhen`, with one clause
     more, `Spec.invariant`, of the first state and the current one. A guarantee of one step is
