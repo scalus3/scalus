@@ -135,8 +135,9 @@ one release.
   - Step 7 goes into the same release, with one Upgrading section. `PoolRegistration` changes in
     both plans: `blsKey`, and `pledge` and `cost`.
 - **Amounts.**
-  - V4 will have its own standard library, built around `BuiltinValue`, whose quantities are
-    Int128. Section 3 of `03-guard-scripts.md` still says to reuse the V1–V3 `Value`.
+  - V4 will have its own standard library. Its `Value` is `BuiltinValue` itself, or a one-field
+    wrapper with the same representation, whose quantities are Int128. Section 3 of
+    `03-guard-scripts.md` still says to reuse the V1–V3 `Value`.
   - The amount type of step 7 should be one that the ledger and that library can share. Its CEK
     side is measured with the V4 library, not through today's V3 `ScriptContext`.
 - **Ledger state.** plutus4 step 15 needs a note on how the emulator keeps account balances
@@ -373,8 +374,8 @@ one release.
   - Measure only off-chain code (the TxBuilder's balancing, `Value` sums, the emulator) to choose
     between A and E.
   - Measuring `BuiltinValue` through today's V3 `ScriptContext` would not show how it will
-    perform. V4 will have its own standard library, built around `BuiltinValue`. Measure the CEK
-    side with that library.
+    perform. V4 will have its own standard library. Its `Value` is `BuiltinValue` itself, or a
+    one-field wrapper with the same representation. Measure the CEK side with that library.
 - **The size of a `Coin`:**
   - A single ledger `Coin` is at most 2^64 − 1, on the wire and in compact form.
   - Sums pass that, and differences go negative, as Haskell's `Integer` does in memory.
