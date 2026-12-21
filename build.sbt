@@ -570,6 +570,13 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // scalus.uplc.internal: public utilitarian tooling (UPLC source-map renderer, profile
         // report writer) whose contract is the on-disk artifact formats, not the Scala API.
         ProblemFilters.exclude[Problem]("scalus.uplc.internal.*"),
+        // Options gained `sirPasses`, the passes over SIR that the compiler is given, which
+        // changes the arity of the generated constructor, apply and copy. It is declared last, so
+        // no positional accessor (_N, copy$default$N) shifts, and it has a default: code that
+        // names its arguments or calls copy() compiles as before, and must be compiled again.
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.this"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.copy"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.apply"),
         // scalus.utils.scalajs.internal: Scala.js-only conversion helpers, all private[scalus].
         ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*"),
         // scalus.json: the mutable JSON tree over jsoniter-scala. It is meant to move to

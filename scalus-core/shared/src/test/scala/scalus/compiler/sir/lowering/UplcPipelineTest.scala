@@ -3,9 +3,10 @@ package scalus.compiler.sir.lowering
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.*
 import scalus.cardano.ledger.{Language, MajorProtocolVersion}
-import scalus.cardano.onchain.plutus.prelude.{log, require}
+import scalus.cardano.onchain.plutus.prelude.{log, require, Spec}
 import scalus.compiler.sir.SirDSL.*
-import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRBuiltins, SIRType, TargetLoweringBackend}
+import scalus.compiler.sir.transform.EraseSpecifications
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRBuiltins, SIRType, SirPass, TargetLoweringBackend}
 import scalus.compiler.{compile, Options}
 import scalus.uplc.eval.{PlutusVM, Result}
 import scalus.uplc.transform.V3Optimizer
@@ -173,5 +174,77 @@ class UplcPipelineTest extends AnyFunSuite {
         Term.Apply(optimized, Term.Const(Constant.Integer(4))).evaluateDebug match
             case s: Result.Success => assert(s.term == Term.Const(Constant.Bool(true)))
             case f                 => fail(s"optimized mutual recursion failed: $f")
+    }
+
+    private def negated = compile { (x: BigInt) => -x }
+
+    private def specified = compile { (x: BigInt) =>
+        Spec.expects(x > BigInt(0))
+        x
+    }
+
+    /** Whether `sir` has a variable of this name: a call of the function is one. */
+    private def mentions(sir: SIR, name: String): Boolean =
+        SIR.accumulate[Boolean](
+          sir,
+          false,
+          Set.empty,
+          (node, _, found) =>
+              found || (node match
+                  case SIR.Var(n, _, _)            => n == name
+                  case SIR.ExternalVar(_, n, _, _) => n == name
+                  case _                           => false)
+        )
+
+    test("a pass of Options.sirPasses gives the SIR that is lowered") {
+        val pass = SirPass("negate")(_ => negated)
+        val withPass = fixtureSir.toUplc(using Options(sirPasses = Seq(pass)))()
+        assert(withPass == negated.toUplc(using Options())())
+        assert(withPass != fixtureSir.toUplc(using Options())())
+    }
+
+    test("a CompiledPlutus runs the passes of its options") {
+        val pass = SirPass("negate")(_ => negated)
+        given Options = releaseNoTag.copy(sirPasses = Seq(pass))
+        val compiled = PlutusV3.compile { (x: BigInt) => if x > BigInt(0) then x else -x }
+        // the same SIR lowered with no pass: the terms have their source positions in them
+        val expected = UplcPipeline.run(
+          negated,
+          releaseNoTag,
+          Language.PlutusV3,
+          new V3Optimizer(releaseNoTag.cseIterations, releaseNoTag.cceEnabled)
+        )
+        assert(compiled.program.term == expected)
+    }
+
+    test("a pass is given a program with the parameter that was applied to it") {
+        var roots = List.empty[Boolean]
+        val pass = SirPass("root") { sir =>
+            roots = roots :+ sir.isInstanceOf[SIR.Apply]
+            sir
+        }
+        given Options = releaseNoTag.copy(sirPasses = Seq(pass))
+        val compiled = PlutusV3.compile { (x: BigInt) => (y: BigInt) => x + y }
+        val applied = compiled(BigInt(2))
+        applied.program
+        assert(roots == List(true))
+    }
+
+    test("the passes run in the order given, before the compiler's own") {
+        var seen = List.empty[(String, Boolean)]
+        def recording(name: String) = SirPass(name) { sir =>
+            seen = seen :+ (name -> mentions(sir, EraseSpecifications.Expects))
+            sir
+        }
+        val options = Options(sirPasses = Seq(recording("first"), recording("second")))
+        val term = specified.toUplc(using options)()
+        // each pass is given the clause, which `EraseSpecifications` removes after them
+        assert(seen == List("first" -> true, "second" -> true))
+        // a pass that changes nothing leaves the script as it is
+        assert(term == specified.toUplc(using Options())())
+        assert(
+          UplcPipeline.sirPasses(options, optimizeBooleans = false).map(_._1).take(3) ==
+              List("first", "second", "EraseSpecifications")
+        )
     }
 }

@@ -246,19 +246,22 @@ object FunctionDef {
     }
 
     /** Adds what compiling a function gives: its SIR, its UPLC program and that program's
-      * signature.
+      * signature. The SIR is the one the program is lowered from, after the passes of the options
+      * (`Options.sirPasses`), so what is read of the SIR is of the script.
       */
     def fromCompiled[A, R](
         entry: FunctionDef[A, R],
         compiled: PlutusV3[?]
-    ): FunctionDef[A, R] =
+    ): FunctionDef[A, R] = {
+        val sir = compiled.options.withSirPasses(compiled.sir)
         entry
-            .withRepresentation(Representation.Sir, compiled.sir)
+            .withRepresentation(Representation.Sir, sir)
             .withRepresentation(Representation.Uplc, compiled.program)
             .withRepresentation(
               Representation.UplcSignature,
-              UplcSignature.of(compiled.sir.tp, entry.arity, compiled.options, compiled.language)
+              UplcSignature.of(sir.tp, entry.arity, compiled.options, compiled.language)
             )
+    }
 
     /** A one-parameter `@Compile` method, named after it and compiled with the module's pinned
       * options ([[scalus.verify.uplcblaster.UplcBlaster.options]]): `FunctionDef(Helpers.double)`.
