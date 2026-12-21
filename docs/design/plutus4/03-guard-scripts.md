@@ -218,7 +218,7 @@ lowering encodes every record as `Constr`. Details in
 
 ### 3. On-chain types: `scalus.cardano.onchain.plutus.v4`
 
-Milestone 2.
+Milestone 2. V4 gets its own standard library, not the V1–V3 one with new records.
 
 - `ScriptContext`, `TxInfo`, `TxInInfo`, `TxOut`, `TxOutRef`, `Address`, `AccountId`,
   `POSIXTimeRange`, `ScriptPurpose`, `ScriptInfo`, `TxCert`, `AccountBalanceInterval`,
@@ -226,8 +226,58 @@ Milestone 2.
 - The governance types that V4 redefines because they are now list-encoded: `ProposalProcedure`,
   `GovernanceAction`, `GovernanceActionId`, `ProtocolVersion`, `Constitution`, `Committee`, and
   `Rational`.
-- Reuse the V1–V3 types that `PlutusLedgerApi.V4` imports unchanged, for example `Credential`,
-  `Value`, `OutputDatum` and `MintValue`. Check each import before reusing a type.
+- Reuse the V1–V3 types whose Data form and Scala form both stay the same, for example
+  `Credential`, `OutputDatum`, `TxId` and `ScriptHash`. Check each import of `PlutusLedgerApi.V4`
+  before reusing a type. `Value` and `MintValue` are not on this list; see the next item.
+- **`Value` and `MintValue`.** There are two questions here, which earlier versions of this note
+  ran together.
+  - **The Data form in the context does not change.** It is a map from policy to a map from token
+    name to quantity, as in V1–V3: `V4/Tx.hs` imports `PlutusLedgerApi.V1.Value`, and
+    `txInfoMint` is a `V3.MintValue`. The encoding tests of step 8 check this form.
+    - `valueData` and `unValueData` use the same form: `Map ByteString (Map ByteString Integer)`
+      (`BuiltinValueApi.toData`).
+    - So the Data of a plain `Value` is the Data of a `BuiltinValue`. `ValueIntrinsicsV11`
+      already relies on this: it passes a V1 `Value` to `unValueData` through a zero-cost
+      `typeProxy[Data]`.
+  - **The Scala type is free.** In the V4 library, `Value` is `BuiltinValue`, or a one-field
+    wrapper with the same representation (pure syntax).
+    - Its operations go straight to the CIP-153 builtins: `lookupCoin`, `insertCoin`,
+      `unionValue`, `valueContains` and `scaleValue`.
+    - Proposed: `MintValue` uses the same type, because a `BuiltinValue` holds negative
+      quantities.
+  - **Why the type changes.**
+    - In V1–V3, from protocol version 11, `ValueIntrinsicsV11`
+      (`compiler/intrinsics/ValueIntrinsics.scala`; design in
+      `docs/superpowers/specs/2026-08-18-t7-value-builtins-lowering-design.md`) lowers each
+      `Value` operation in three parts: `unValueData` of every argument, the builtin, then
+      `valueData` of the result.
+    - So each operation pays for the conversion, which is costed by the node count of the Data.
+    - With `BuiltinValue` as the type, a script converts a value once.
+    - For the same reason, measure the cost with the V4 library, not through the V3
+      `ScriptContext`.
+  - **To decide** ([plan, open questions](plan.md#open-questions)):
+    - **Where the context's Data becomes a `BuiltinValue`:** in the `FromData` of the field, at
+      each read of the field, or once when the record is decoded. A field of a list-encoded record
+      stays Data until it is read ([02](02-list-encoded-case-classes.md)).
+    - **The API of the V4 `Value`.** What V1–V3 offers through a traversal (`toSortedMap`,
+      `flatten`, iteration over policies) goes either through `valueData` and the map, or through
+      batch 7 (`policies`, `assetCount`, `keepPolicies`, `dropPolicies`). plutus 1.73 enables
+      batch 7 at protocol version 12, but still calls it "not yet approved for release".
+    - **The canonical form.** `unValueData` fails on a map that is not canonical:
+      - keys not strictly ascending;
+      - a zero quantity, or an empty inner map;
+      - a key longer than 32 bytes;
+      - a quantity outside Int128.
+
+      Check that every value the V4 translation emits is canonical, in Haskell and in
+      `getTxInfoV4` (step 9). In V1 and V2, `txInfoMint` had a zero-ada entry.
+    - **The off-chain side.**
+      - The emulator and the tests run V4 code on the JVM, with `scalus.uplc.builtin.BuiltinValue`,
+        whose quantities are `BigInt`.
+      - The translation turns the ledger's `Value` into that type.
+      - The ledger's own amount type is chosen in
+        [#566](https://github.com/scalus3/scalus/issues/566). A type that can hold Int128 lets the
+        ledger and this library share code.
 - Helpers matching Plutus: `txGuardedBy`, `txSignedBy`, `isTopLevelTx`, `guardingTopTxInfo`,
   `findOwnInput`.
 - A `v4.Validator` trait like the V3 one (`onchain/plutus/v3/Validator.scala`), with a `guard`
