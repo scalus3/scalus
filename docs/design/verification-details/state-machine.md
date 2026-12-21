@@ -311,23 +311,36 @@ continue(s)                                    Step(continue(s), out2.requires, 
   a transfer are added to it, a read takes a value of its `Env`, and `requireThat(false)` leaves
   the step, which `machine` returns as `None`. This is what the builder runs.
 - **[SM-10a]** In SIR an operation is a call of a function known by its name, with the context
-  as an argument, as a clause of `Spec` is a call ([SM-4a]). The plugin compiles a step as it
-  compiles any code. No macro rewrites the step, and dotty-cps-async is not used.
+  as its first argument. The plugin compiles a step as it compiles any code: `StepContext` is a
+  trait with an on-chain substitute (`@OnChainSubstitute`, as `CellContext` has), so a call of
+  its method is a call of a function of `StepContextOps`. No macro rewrites the step, and
+  dotty-cps-async is not used.
+- **[SM-10b]** `machine(env) { ... }` is `env.runStep(context => ...)`, written inline. `Env`
+  extends a trait, `StepRunner`, with a substitute too: on the JVM `runStep` makes the
+  collecting context and runs the lines, and in SIR it is a call that the pass finds, and
+  that marks a step.
 - **[SM-11]** A pass over SIR, `ThreadStepContext`, removes the context. It is a function from
   SIR to SIR in `scalus-state-machine`, and the compiler does not know it. It runs on linked
   SIR, before the compiler's own passes, and the translation to Lean reads the SIR after it, so
-  the script and the model are made of the same SIR ([SM-12]).
+  the script and the model are made of the same SIR ([SM-12]). After it the SIR has no effect
+  but `Error`: what is asked for is a value, `Out`, passed from one line to the next in local
+  values.
 - **[SM-11f]** The compiler is taught to run passes it is given (2026-12-21): its options carry
   a list of functions from SIR to SIR, as they carry `uplcOptimizers` for UPLC, and
   `UplcPipeline` runs them at the head of its own. A machine is then compiled as any script
   is, with the options the module gives, and a script with no such pass pays nothing. This is
-  a change of `scalus-core`, small and of use beyond machines. To check: `Options` is a case
-  class of a package under MiMa, so a new field needs its filter or another carrier. After it the SIR has no effect but `Error`: what is asked for is a
-  value, `Out`, passed from one line to the next in local values.
-- **[SM-11a]** What has an effect is told by the context, and nothing is inferred. An expression
-  has an effect where a variable of the type `StepContext` is free in it. A function has one
-  where it has a parameter of this type: so a step may call a function of the developer's with
-  operations in it, written `def payAll(list: List[Transfer])(using StepContext): Unit`.
+  a change of `scalus-core`, small and of use beyond machines. Built: `Options.sirPasses` and
+  `SirPass`. `Options` is a case class of a package under MiMa, and the new field has its three
+  filters. The verifier reads the SIR after the passes (`Options.withSirPasses`).
+- **[SM-11a]** What has an effect is told by the context. An expression has an effect where a
+  context, or a function with an effect, is free in it. A function has one where it is given
+  the context: so a step may call a function of the developer's with operations in it, written
+  `def payAll(list: List[Transfer])(using StepContext): Unit`.
+- **[SM-11g]** The context is not told by its type. A trait with a substitute has the type
+  `Data` in SIR, so a variable of the context is like any other of this type. The pass follows
+  it from where it is bound: the parameter of the function that `runStep` is given, then the
+  parameter of a function that is given it. A context that is left after the pass, kept in
+  data or returned, is refused ([SM-11d]).
 - **[SM-11b]** The pass, with `out` the local value that is current:
 
   | Before | After |
@@ -335,11 +348,15 @@ continue(s)                                    Step(continue(s), out2.requires, 
   | `machine(env)(ctx => body)` | `body` with `out0 = Out.empty`; then `Step(value, out.requires, out.transfers)` |
   | an operation that gives nothing back, `op(ctx, args)` | `val out2 = op(args, out)` |
   | a read, `observe(ctx, index)` | `observe(index, env)`, with no new `out` |
-  | `requireThat(ctx, c)` | `val out2 = if c then out else Error` |
-  | a call of a function with a context parameter, `f(args)(ctx)` | `val r = f(args, env, out)`, and `r` is the value and the new `out` |
-  | the function itself | it takes `env` and `out` for the context, and returns its value with its last `out`; only the `out` where its value is a `Unit` |
-  | `if` and `match` with an effect in a branch | each branch returns its value with its `out`, and one `val` after it takes them |
+  | `requireThat(ctx, c)` | `if c then` the lines after it `else Error` |
+  | a call of a function that is given the context, `f(args)(ctx)` | `val out2 = f2(args, out)`, with `f2` its second definition ([SM-11c]) |
+  | a function with an effect | it takes `out` after its parameters, and returns the `out` after it |
+  | `if` and `match` with an effect in a branch | the lines after it are a local function of its value and of `out`, which each branch calls; at the end of a step each branch has the end itself |
   | an expression with no effect | as it is |
+
+  No value is paired with an `out`. The lines after a branch take the two as two arguments,
+  and a function with an effect returns only its `out`: so one that returns a value is not
+  threaded yet ([SM-11d]).
 
   Where operations are inside one expression, as `f(observe(0), observe(1))`, the pass names
   them in SIR's order of evaluation first.
@@ -348,12 +365,19 @@ continue(s)                                    Step(continue(s), out2.requires, 
   definition of `foreach`, and the pass makes a second one from it, in which this parameter is
   a function with an effect: each call of the parameter is threaded as [SM-11b] says, and so is
   the recursion. So no method of a collection is written twice, and none is known to the pass.
-  An argument passed by name is a function in SIR, and is threaded the same way.
+  A function that is given the context gets its second definition the same way, with that
+  parameter left out. One second definition is made for a function and the places of what it
+  is given, whatever the number of its calls. An argument passed by name is a function in SIR,
+  and should be threaded the same way: not built, and not tried.
 - **[SM-11d]** Refused, with a message: a function with an effect that is stored in a value of
   a data type, returned from a function, or given to a builtin or to a function whose definition
-  the SIR does not have. The pass cannot follow where such a function is called.
+  the SIR does not have. The pass cannot follow where such a function is called. Refused in
+  the version that is built, and to be added: a function with an effect that returns a value, a
+  read in a function outside the step, and an operation under `&&`, `||` or a lazy value.
 - **[SM-11e]** A step that is rejected is `Error` in SIR. On chain it fails the script, which is
-  what a validator does with a step it rejects, and no `Option` is built or matched. The model
+  what a validator does with a step it rejects, and no `Option` is built or matched at a line.
+  The version that is built still makes one `Some` at the end of a step, so that `step` keeps
+  its type for the code that calls it. The model
   takes `Error` as the translator to Lean reads it in any code; whether `step` in Lean is then
   a function to `Option` is open (question 13).
 - **[SM-12]** The chain and the model are one SIR, the one after the pass. The JVM runs the
@@ -383,17 +407,20 @@ and `pure`.
   whole test script, which also decodes its arguments and compares the result as data, so a
   step alone differs by more.
 
-  | Script, action | Monad kept: memory, CPU | Monad removed: memory, CPU |
-  |---|---|---|
-  | counter, `Increment` (no operation) | 23047, 8.3M | 13543, 5.3M |
-  | counter, `Decrement` | 38640, 13.1M | 20292, 7.4M |
-  | counter, `Reset` | 37833, 12.8M | 19885, 7.2M |
-  | pool, `Deposit` | 90957, 31.8M | 56285, 21.3M |
-  | pool, `PayAll` (a loop of two) | 95973, 31.0M | 57645, 19.5M |
-  | pool, `Adjust` | 69202, 23.6M | 39750, 14.7M |
+  | Script, action | Monad kept: memory, CPU | Monad removed: memory, CPU | The pass: memory, CPU |
+  |---|---|---|---|
+  | counter, size in bytes | 722 | 575 | 255 |
+  | counter, `Increment` (no operation) | 23047, 8.3M | 13543, 5.3M | 14603, 5.8M |
+  | counter, `Decrement` | 38640, 13.1M | 20292, 7.4M | 15504, 6.0M |
+  | counter, `Reset` | 37833, 12.8M | 19885, 7.2M | 15497, 5.9M |
+  | pool, size in bytes | 1382 | 1510 | 673 |
+  | pool, `Deposit` | 90957, 31.8M | 56285, 21.3M | 39841, 15.7M |
+  | pool, `PayAll` (a loop of two) | 95973, 31.0M | 57645, 19.5M | 38809, 13.1M |
+  | pool, `Adjust` | 69202, 23.6M | 39750, 14.7M | 25534, 9.8M |
 
-  The second column is close to what the pass of [SM-11] should give. It still has an `Option`
-  built and matched at each line, which [SM-11e] removes.
+  The last column is the pass of [SM-11], measured 2026-12-21 on the same scripts and inputs.
+  It costs least but for a step with no operation, where it is a tenth above the second
+  column: `Out` is made at the start of every step.
 - **[SM-14c]** Not taken now: a requirement checked on chain where it is written, with no
   record of it, as today's cells do. It would cost least. Only a transfer needs a value passed
   on, since two transfers to one receiver must be added before they are compared with the
@@ -815,13 +842,18 @@ the name says how one encoding keeps a state, and the module is to go.
   pull request 554), in a module `scalus-state-machine`: a monad
   `StepM`, its operations as compiled functions, a macro over dotty-cps-async's transform, and
   `foreach_async`. It first removed the monad in a second pass of the macro, and keeps it since
-  2026-12-19. Both forms are rejected ([SM-14], [SM-14a]); the pass of [SM-11] is designed and
-  not built. Two machines are its tests: a
+  2026-12-19. Both forms are rejected ([SM-14], [SM-14a]). Two machines are its tests: a
   counter, and a pool made to have a branch in the middle of a step with and without a value, a
   read, and a transfer in a loop. For each, the macro's result gives the expected steps on the
   JVM, and the compiled script, given the JVM's result, accepts it and refuses another. The
   counter's result agrees with the same step written with the monad by hand. Its tests
   pass on the JVM and on JS.
+- The pass (2026-12-21), in `scalus-state-machine`, with `Options.sirPasses` in `scalus-core`:
+  `StepContext` and its collecting context, `machine`, and `ThreadStepContext`. Its tests are
+  the two machines above, and steps with a function that is given the context and with a
+  local function: for each, the script made with the pass accepts the JVM's result and
+  refuses another, and a step the JVM rejects fails. They pass on the JVM and on JS. What it
+  refuses is in [SM-11d], and what it costs in [SM-14b].
 
 ## Steps
 
@@ -836,8 +868,8 @@ the name says how one encoding keeps a state, and the module is to go.
    over SIR that removes the context ([SM-11]). A spike on the counter, and on a step
    with branches, a read and a loop: the step gives the same answers on the JVM and as UPLC.
    A spike with a monad is done (2026-12-17 to 2026-12-19, [what exists](#what-exists)), and
-   the monad is rejected for its cost ([SM-14]). Left: the pass, on the same two machines, with
-   the same tests, and its cost beside [SM-14b]'s.
+   the monad is rejected for its cost ([SM-14]). The pass is built on the same two machines,
+   with the same tests (2026-12-21). Left: the forms it refuses ([SM-11d]).
 3. **`step` without effects** in `scalus-state-machine`: `StateMachine`, `Step`, `StateEncoding`,
    `ActionEncoding`, and the beacon cell's shape and builder from a `Step`. The counter first,
    then **the auction as a machine**, and what its script costs against today's `AuctionCell`.
@@ -909,7 +941,9 @@ the name says how one encoding keeps a state, and the module is to go.
     The translator must read `Error` for any compiled code. Whether its reading gives the model
     a `step` to `Option`, as `Machine` has it, or a statement must say that the step does not
     fail, is to be settled with the translator (B2).
-14. **The pass, not built.** How a branch returns its value with its `out` where the value is of
-    a type parameter; how many second definitions [SM-11c] makes of one function given
-    functions in several places; and that the plugin leaves a call of an operation in SIR with
-    the context as an argument.
+14. **The pass.** Settled by the version that is built (2026-12-21): the plugin leaves a call of
+    an operation in SIR with the context as an argument ([SM-10a]); a branch gives its value
+    and its `out` as two arguments of a local function, so no pair is made ([SM-11b]); and one
+    second definition is made for a function and the places of what it is given ([SM-11c]).
+    Open: a function with an effect that returns a value, which needs a pair or a function
+    for the lines after its call; and the `Some` at the end of a step ([SM-11e]).
