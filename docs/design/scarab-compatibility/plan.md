@@ -134,6 +134,11 @@ one release.
   - The Dijkstra release records breaks in `PoolRegistration` and `AlonzoFormat`.
   - Step 7 goes into the same release, with one Upgrading section. `PoolRegistration` changes in
     both plans: `blsKey`, and `pledge` and `cost`.
+- **Amounts.**
+  - V4 will have its own standard library, built around `BuiltinValue`, whose quantities are
+    Int128. Section 3 of `03-guard-scripts.md` still says to reuse the V1–V3 `Value`.
+  - The amount type of step 7 should be one that the ledger and that library can share. Its CEK
+    side is measured with the V4 library, not through today's V3 `ScriptContext`.
 - **Ledger state.** plutus4 step 15 needs a note on how the emulator keeps account balances
   (direct deposits, balance intervals). Step 5 asks whether the instant stake changes with each
   transaction. That is the same bookkeeping, so decide step 5 in that note.
@@ -348,8 +353,34 @@ one release.
     - `Value` and `Coin` are signed arithmetic types today (differences, balancing,
       `negativeAssets`). With `Word64` amounts they need a second, signed type for that
       arithmetic, which reaches the TxBuilder.
-    - The CEK keeps `Word64`'s wrapping `+`, `-` and `*` for `constr` tags. Amounts would use
-      checked versions added beside them.
+    - `Word64` is the `constr` tag type in the CEK's hot path. So under D it may only gain
+      things: checked versions of `+`, `-` and `*` for amounts, beside the wrapping ones that the
+      CEK keeps. Its operators and representation stay as they are.
+    - It can only be the ledger's type: a `BuiltinValue` quantity is Int128.
+  - **E. A hybrid number inside `Coin`, and a `Quantity` type.** `Coin` keeps a `long` field,
+    and adds a `BigInteger` field that is `null` while the value fits in a `long`.
+    - Arithmetic is `Math.addExact` and one branch. It stays one object per `Coin`, as today.
+    - Values may be negative and unbounded, so differences, balancing and Plutus amounts fit.
+    - `Coin(1000L)` and `coin.value` (a `Long` that throws past the range) keep compiling. The
+      change from a case class to a plain class still breaks MiMa.
+- **Performance:**
+  - A, C and E leave the CEK alone: the interpreter, the builtins, the costing and the JIT do not
+    use `Coin`, `MultiAsset` or the ledger `Value`. The Value builtins work on `BuiltinValue`,
+    whose quantities are `BigInt`.
+  - A doubles the allocation of off-chain `Coin` arithmetic: a `BigInt` and a `Coin` per result.
+    E avoids that. Asset quantities cost about the same under A as today, because map values are
+    boxed either way.
+  - Measure only off-chain code (the TxBuilder's balancing, `Value` sums, the emulator) to choose
+    between A and E.
+  - Measuring `BuiltinValue` through today's V3 `ScriptContext` would not show how it will
+    perform. V4 will have its own standard library, built around `BuiltinValue`. Measure the CEK
+    side with that library.
+- **The size of a `Coin`:**
+  - A single ledger `Coin` is at most 2^64 − 1, on the wire and in compact form.
+  - Sums pass that, and differences go negative, as Haskell's `Integer` does in memory.
+  - Wrapping arithmetic would be unsound: outputs that sum to 2^64 + x would wrap to x.
+  - A `BuiltinValue` quantity, lovelace included, is Int128. So a type shared by the ledger and
+    `BuiltinValue` must be A or E.
 - **Found on the way:** the `Word64` decoder reads a negative CBOR integer as a large unsigned
   value, which `decodeWord64` rejects. `Metadata` keys are `Word64`, so a transaction with a
   negative metadata label decodes in Scalus, and the node rejects it. This needs a fix whatever
@@ -357,10 +388,12 @@ one release.
 - **Proposed:**
   - **7a, now, with no type change:** compute conservation and balancing in `BigInt` internally.
     This fixes case 2.
-  - **7b:** option A, with `Word64` as the codec of the wire range and `ProtocolVersion.minor` as
-    a `Long`, in the MiMa-breaking release of plutus4 step 14 (see
-    [Relation to plutus4](#relation-to-plutus4)). Option D is the alternative, if compact,
-    sign-typed storage is worth a second arithmetic type.
+  - **7b: one wide amount type in memory, E, or A if measurements show no difference.**
+    - The codecs check the ledger's ranges through `Word64`.
+    - `ProtocolVersion.minor` becomes a `Long`.
+    - It goes in the MiMa-breaking release of plutus4 step 14 (see
+      [Relation to plutus4](#relation-to-plutus4)).
+  - D remains an option for storage only.
 - **Decide,** in #566: the option and the release.
 - **Depends on:** 7a on nothing; 7b on a release that may break MiMa.
 - **Done when:**
