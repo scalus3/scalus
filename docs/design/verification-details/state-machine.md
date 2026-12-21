@@ -60,7 +60,7 @@ Read as an argument:
 
 | Who | Writes |
 |---|---|
-| the developer | the state, the actions, `step`, the invariants, and where Blaster does not close a goal, its proof |
+| the developer | the state, the actions, `step`, the invariant, and where Blaster does not close a goal, its proof |
 | Scalus, for each contract | the validator, the builder, an invariant's two statements, the refinement statement, the theorem of every thread |
 | Scalus, once | `Machine`, `Reach`, the induction, the simulation lemma, the usual encodings, the adapter to Blaster |
 
@@ -197,7 +197,7 @@ adapter to Blaster are the same for a state of many items.
 trait StateMachine[P, S, A] {
     def init(p: P, s: S): Boolean                              // a first state
     def step(p: P, s: S, a: A, env: Env): Option[Step[S]]      // None: rejected
-    def invariants(p: P, first: S, s: S): Unit = ()            // `Spec.invariant` clauses
+    def invariant(p: P, first: S, s: S): Boolean = true        // what holds of every state
 }
 
 case class Step[S](next: Option[S], requires: List[Requirement], transfers: List[Transfer])   // next = None: the end
@@ -205,10 +205,8 @@ enum Requirement { case AuthorizedBy(who: PubKeyHash); case Before(t: PosixTime)
 case class Env(...)                              // what a step observes on chain: see "requirements and reads"
 
 // in the auction's machine: what holds of every state it reaches from the state `first`
-override def invariants(p: Params, first: AuctionState, s: AuctionState): Unit = {
-    Spec.invariant(first.seller === s.seller)
-    Spec.invariant(first.auctionEndTime === s.auctionEndTime)
-}
+override def invariant(p: Params, first: AuctionState, s: AuctionState): Boolean =
+    first.seller === s.seller && first.auctionEndTime === s.auctionEndTime
 ```
 
 - **[SM-1]** `step` is a function with no effect: of the parameters, the state, the action and
@@ -235,26 +233,31 @@ override def invariants(p: Params, first: AuctionState, s: AuctionState): Unit =
   outside `step` ([ST-3]).
 - **[SM-3]** The builder is not written either: it reads the state from the chain, calls `step`
   and builds the transaction that meets the `Step`'s requirements and makes its transfers.
-- **[SM-4]** An invariant is stated in Scala, in the machine, as a clause of `Spec`: the language
-  of `expects`, `ensures`, `ensuring` and `returnsWhen`
-  ([specifications in the function's body](prop-semantics.md#7-specifications-in-the-functions-body)),
-  with one clause more, `Spec.invariant(c)`, of the first state and the current one (decided
-  2026-12-15, plan §7, decision 12). The developer who wrote the machine reads and writes what it
-  guarantees where the code is, as for a function. A property over the history of a machine is
-  an invariant of a state that keeps the history
+- **[SM-4]** The invariant is stated in Scala, in the machine, as a function of the first state
+  and the current one to `Boolean`: `invariant` (decided 2026-12-15 that it is in the machine,
+  and 2026-12-20 that it is a function and no clause of `Spec`; plan §7, decision 12). The
+  developer who wrote the machine reads and writes what it guarantees where the code is. A
+  property over the history of a machine is an invariant of a state that keeps the history
   ([which properties are invariants](multi-transaction.md#which-properties-are-invariants)).
-- **[SM-4a]** The clause is a clause as the others are. Its condition is a Boolean expression of
-  compiled code, with the same leaves. It is kept in the SIR and removed before the code is
-  lowered, so it costs nothing on chain and leaves the script's bytes as they are. The verifier
-  finds it where it finds the others (`Verifier.specifications`), names it as it names them, and
-  writes from it the theorem and its two goals. A clause the verifier does not check is reported
-  ([which clauses are checked](specification-checks.md)).
+- **[SM-4a]** A machine has one invariant, and several properties are its conjunction, written
+  with `&&`. It is compiled code, as `step` is, and a condition as the conditions of `Spec`'s
+  clauses are, with the same leaves. The validator does not call it, so it is not in the
+  script. It runs: a test on the JVM, and `#bmc`, evaluate it of a state.
+- **[SM-4d]** Why one, and not a theorem for each property: a property is often kept by a step
+  only where another holds before the step. The goal of a step assumes the whole invariant
+  ([SM-7]). The price is that the properties are proved together: nothing is a theorem of every
+  state until the step goal of each is closed.
+- **[SM-4e]** Not `Prop`: a `Prop` is a value on the JVM that holds SIR, in
+  `scalus-verification`, and no compiled function returns one. The verifier takes the
+  function as a `Prop` (`Prop.Bool`), as `returnsWhen` takes a `Boolean`. A property that
+  needs a quantifier over what is not in the state is a statement written beside the machine,
+  with the theorem `invariant` used by hand.
 - **[SM-4b]** A guarantee of one step needs no new clause. `step` is a function, and `Spec.ensures`
   and `ensuring` on it say what holds of every step it accepts, as "the highest bid does not
   fall" and "a bid that is accepted transfers the bid before it back to its bidder". It is a contract of `step`,
   proved as a function's is, and through the refinement statement it holds of every transaction
-  of a thread, the last one included ([`thread_steps`](#the-model-in-lean)). The `machine` macro
-  keeps the clauses at the head of its body and the `ensuring` around it.
+  of a thread, the last one included ([`thread_steps`](#the-model-in-lean)). The pass of
+  [SM-11] keeps the clauses at the head of the body and the `ensuring` around it.
 - **[SM-4c]** Which of the two a property is: what compares a state with the one before it is a
   guarantee of a step, and what compares it with the first is an invariant. "The highest bid
   never falls" is of a step. As an invariant, `first.highestBid <= c.highestBid`, it would hold
@@ -274,16 +277,16 @@ function. `UtxoCellTransition(nextState, outputs)` is half of `Step` already.
 ### Written in direct style
 
 A `Step` built by hand is hard to write: every rule threads what was read and what is owed. So
-`step` is written as today's transition is, a rule a line, and a macro makes the function of it
-(decided 2026-12-15, plan §7, decision 11).
+`step` is written as today's transition is, a rule a line, and a pass over its SIR makes the function
+of it (decided 2026-12-15, plan §7, decision 11; how, proposed 2026-12-19).
 
 ```scala
-def step(p: Params, s: AuctionState, a: AuctionAction) = machine {
+def step(p: Params, s: AuctionState, a: AuctionAction, env: Env) = machine(env) {
     a match
         case Bid(bidder, amount) =>
             requireAuthorizedBy(bidder)
             requireBefore(s.auctionEndTime)
-            require(amount > s.highestBid)
+            requireThat(amount > s.highestBid)
             s.highestBidder match
                 case Option.Some(prev) => transfer(prev, s.highestBid)
                 case Option.None       => ()
@@ -292,75 +295,116 @@ def step(p: Params, s: AuctionState, a: AuctionAction) = machine {
 }
 ```
 
-The lines are operations of a monad: a reader of `Env`, a writer of what the step asks for, with
-rejection.
+The lines are operations with an effect: each adds to what the step asks for, reads `Env`, or
+rejects the step. Scala has the effect as it is written. SIR has no effects, so a pass over SIR
+gives each line a local value for what is asked for so far (proposed 2026-12-19).
 
 ```scala
-type StepM[A] = (Env, Out) => Option[(A, Out)]     // Out: the requirements and the transfers
+// what the developer writes                  // its SIR after the pass
+requireAuthorizedBy(s.owner)                   val out1 = requireAuthorizedBy(s.owner, out0)
+transfer(s.owner, 10)                          val out2 = transfer(s.owner, 10, out1)
+continue(s)                                    Step(continue(s), out2.requires, out2.transfers)
 ```
 
-Each operation is two functions: a monadic one, which is compiled, and the one the developer
-calls, which reflects it.
+- **[SM-10]** An operation is a method of the step's context, `StepContext`, which `machine`
+  gives to its body as a context parameter. On the JVM the context collects: a requirement and
+  a transfer are added to it, a read takes a value of its `Env`, and `requireThat(false)` leaves
+  the step, which `machine` returns as `None`. This is what the builder runs.
+- **[SM-10a]** In SIR an operation is a call of a function known by its name, with the context
+  as an argument, as a clause of `Spec` is a call ([SM-4a]). The plugin compiles a step as it
+  compiles any code. No macro rewrites the step, and dotty-cps-async is not used.
+- **[SM-11]** A pass over SIR, `ThreadStepContext`, removes the context. It is a function from
+  SIR to SIR in `scalus-state-machine`, and the compiler does not know it. It runs on linked
+  SIR, before the compiler's own passes, and the translation to Lean reads the SIR after it, so
+  the script and the model are made of the same SIR ([SM-12]).
+- **[SM-11f]** The compiler is taught to run passes it is given (2026-12-21): its options carry
+  a list of functions from SIR to SIR, as they carry `uplcOptimizers` for UPLC, and
+  `UplcPipeline` runs them at the head of its own. A machine is then compiled as any script
+  is, with the options the module gives, and a script with no such pass pays nothing. This is
+  a change of `scalus-core`, small and of use beyond machines. To check: `Options` is a case
+  class of a package under MiMa, so a new field needs its filter or another carrier. After it the SIR has no effect but `Error`: what is asked for is a
+  value, `Out`, passed from one line to the next in local values.
+- **[SM-11a]** What has an effect is told by the context, and nothing is inferred. An expression
+  has an effect where a variable of the type `StepContext` is free in it. A function has one
+  where it has a parameter of this type: so a step may call a function of the developer's with
+  operations in it, written `def payAll(list: List[Transfer])(using StepContext): Unit`.
+- **[SM-11b]** The pass, with `out` the local value that is current:
 
-```scala
-def requireAuthorizedByM(who: PubKeyHash): StepM[Unit] = ...            // writes Requirement.AuthorizedBy(who)
-inline def requireAuthorizedBy(who: PubKeyHash)(using CpsMonadContext[StepM]): Unit =
-    reflect(requireAuthorizedByM(who))
-```
-
-`transfer` writes a transfer, `require(c)` rejects where `c` is false, and a read returns a value
-of `Env`, each the same way. So an operation is nothing special to the macro: after inlining it
-is a monadic value reflected, and the transform makes a `flatMap` of it. What the contract's
-outputs hold after the step is not a line of it: the encoding lays the next state out, and the
-auction's output holds its state's highest bid.
-
-- **[SM-10]** `machine { ... }` is a macro of two passes. The first is dotty-cps-async's transform
-  of the body (`Async.transformMonad`), to calls of `flatMap`, `map` and `pure`. The second removes
-  the monad:
-
-  | After the transform | After the second pass |
+  | Before | After |
   |---|---|
-  | `pure(x)` | `Some((x, out))` |
-  | `flatMap(fa)(x => rest)` | `fa(env, out) match { case None => None; case Some((x, out2)) => rest }` |
-  | `map(fa)(f)` | the same, with the result in `Some` |
-  | a monadic value, as `requireAuthorizedByM(who)` | a call of that `@Compile` function, with `env` and `out` |
+  | `machine(env)(ctx => body)` | `body` with `out0 = Out.empty`; then `Step(value, out.requires, out.transfers)` |
+  | an operation that gives nothing back, `op(ctx, args)` | `val out2 = op(args, out)` |
+  | a read, `observe(ctx, index)` | `observe(index, env)`, with no new `out` |
+  | `requireThat(ctx, c)` | `val out2 = if c then out else Error` |
+  | a call of a function with a context parameter, `f(args)(ctx)` | `val r = f(args, env, out)`, and `r` is the value and the new `out` |
+  | the function itself | it takes `env` and `out` for the context, and returns its value with its last `out`; only the `out` where its value is a `Unit` |
+  | `if` and `match` with an effect in a branch | each branch returns its value with its `out`, and one `val` after it takes them |
+  | an expression with no effect | as it is |
 
-- **[SM-11]** What the macro returns is code the compiler plugin compiles to SIR as it is: matches
-  on `Option`, and no closure, no `CpsMonad`. The transform's own output is not such code: it calls
-  a `CpsMonad` instance, a trait of a library.
-- **[SM-12]** The chain, the builder and the model run the same `step`. The operations have one
-  meaning, and not one on chain, another off chain and a third in the model: the validator is
-  then the encoding's shape and `step`, and the refinement statement has one form for every
-  contract.
-- **[SM-13]** `require` is an operation that rejects, `None`, and no exception: `step` returns on
-  every input, and the model's `step` is a function.
+  Where operations are inside one expression, as `f(observe(0), observe(1))`, the pass names
+  them in SIR's order of evaluation first.
+- **[SM-11c]** A function given to a function. In `list.foreach(t => transfer(t.to, t.amount))`
+  the function given has an effect, and `foreach` has no context parameter. Linked SIR has the
+  definition of `foreach`, and the pass makes a second one from it, in which this parameter is
+  a function with an effect: each call of the parameter is threaded as [SM-11b] says, and so is
+  the recursion. So no method of a collection is written twice, and none is known to the pass.
+  An argument passed by name is a function in SIR, and is threaded the same way.
+- **[SM-11d]** Refused, with a message: a function with an effect that is stored in a value of
+  a data type, returned from a function, or given to a builtin or to a function whose definition
+  the SIR does not have. The pass cannot follow where such a function is called.
+- **[SM-11e]** A step that is rejected is `Error` in SIR. On chain it fails the script, which is
+  what a validator does with a step it rejects, and no `Option` is built or matched. The model
+  takes `Error` as the translator to Lean reads it in any code; whether `step` in Lean is then
+  a function to `Option` is open (question 13).
+- **[SM-12]** The chain and the model are one SIR, the one after the pass. The JVM runs the
+  Scala code with the collecting context ([SM-10]). So the operations have two implementations:
+  the functions the pass calls, and the context's methods on the JVM. They are a line each, and
+  are tested against each other: the compiled script is given the JVM's result and must accept
+  it and no other, as the spike's tests do.
+- **[SM-13]** `requireThat` is the operation that rejects. On the JVM `step` still returns on
+  every input, with `None`.
+- **[SM-13a]** It is not named `require`. `scala.Predef` and the prelude each have a `require`
+  that throws, and a step that called one of them by mistake would compile. On the JVM the
+  builder would then throw where it should return `None`.
 
-**What `UtxoFlow.define` does, and what is new.** `UtxoFlow` has one monadic operation, `suspend`,
-the wait for the next transaction; its other effects are calls on `CellContext`. So after the
-transform a `flatMap` stands only at a `suspend`, and the macro cuts the body there: the lambda
-after it is a chunk, the variables it captures are the fields of the datum, `flatMap(suspend)`
-becomes "leave this datum", and `pure` becomes "the end". Here every rule is monadic, a `flatMap`
-stands at each, and the pass threads `env` and `out` through them. The pass is new. The frame is
-`UtxoFlowMacros`': the context lambda unwrapped, the call of the transform, the matchers of
-`flatMap`, `map` and `pure`, the blocks flattened, and the descent through `if` and `match`.
+**Why not a monad.** Two forms with a monad were built first (2026-12-17 to 2026-12-19), in
+`scalus-state-machine`, both with dotty-cps-async's transform of the body to `flatMap`, `map`
+and `pure`.
 
-**An operation inside a lambda**, as `s.orders.foreach(o => transfer(o.owner, o.amount))`, is a
-`reflect` inside a function given to a method of the prelude. dotty-cps-async takes it where the
-collection has shifted forms of its higher-order methods, an `AsyncShift`. Scalus has one for
-its own `List` and `Option`, written once in the library (decided 2026-12-17): `foreach`, `map`,
-`foldLeft` and the others that take a function. A step of many items needs it: a batch transfers
-to each of its users in a loop.
+- **[SM-14]** Rejected: the monad kept in the SIR, as compiled functions. The effects are then
+  values and the translator to Lean has a monad to map, but each line is a closure and builds a
+  value, and the script costs from a half more to nearly twice ([SM-14b]). A method that takes
+  a function with an operation needs a second form written by hand (`foreach_async`).
+- **[SM-14a]** Rejected: the monad removed by a second pass of the macro, over Scala trees. It
+  gave the local values this design has, but the macro had to know each form of control and
+  each method that takes a function, and replaced the call of `foreach` by a loop written for
+  it. SIR is the smaller language, and has the definitions of the library's functions.
+- **[SM-14b]** The cost measured on the spike's two machines (2026-12-19). Each number is a
+  whole test script, which also decodes its arguments and compares the result as data, so a
+  step alone differs by more.
 
-- **[SM-14]** The shifted methods are code of a step, and run on chain. Each is written so that
-  the plugin compiles it, and is counted in a step's budget.
-- **[SM-15]** The macro's second pass meets a call of a shifted method in the transform's result,
-  with the monad as its argument. What it makes of it, so that no `CpsMonad` is left, is part of
-  the macro's spike (step 2).
+  | Script, action | Monad kept: memory, CPU | Monad removed: memory, CPU |
+  |---|---|---|
+  | counter, `Increment` (no operation) | 23047, 8.3M | 13543, 5.3M |
+  | counter, `Decrement` | 38640, 13.1M | 20292, 7.4M |
+  | counter, `Reset` | 37833, 12.8M | 19885, 7.2M |
+  | pool, `Deposit` | 90957, 31.8M | 56285, 21.3M |
+  | pool, `PayAll` (a loop of two) | 95973, 31.0M | 57645, 19.5M |
+  | pool, `Adjust` | 69202, 23.6M | 39750, 14.7M |
 
-**Not supported:** a function defined inside the step, with operations in it. `Async.transformMonad`
-does not cover it, and `UtxoFlowMacros` has a transform of its own for it. The macro refuses it
-with a message that names the function and says to loop over a list instead. A local function
-with no operation in it is ordinary code.
+  The second column is close to what the pass of [SM-11] should give. It still has an `Option`
+  built and matched at each line, which [SM-11e] removes.
+- **[SM-14c]** Not taken now: a requirement checked on chain where it is written, with no
+  record of it, as today's cells do. It would cost least. Only a transfer needs a value passed
+  on, since two transfers to one receiver must be added before they are compared with the
+  outputs. But the script and the model would then be two readings of the operations, and the
+  mapping between them a statement to prove for each. To be weighed when the cost of the record
+  is measured against today's cells (step 3).
+
+**What is new against `UtxoFlow` and today's cells.** A cell's rules are calls on `CellContext`,
+which on chain are checks of the transaction (`@OnChainSubstitute`) and off chain are steps of
+the builder. The context here is the same idea with one change: on chain it is not the
+transaction but the record of what is asked for, and a pass makes it a value.
 
 ### Requirements and reads
 
@@ -531,23 +575,25 @@ state as a parameter, as vesting's needs
   could tie it to the Scala function, and no guarantee of a transfer would reach a thread.
 - **[SM-6]** The model's types are those `LeanTypes` writes of the Scala types ([ST-8]), and its
   `eval` has the argument order of the Scala `step` ([ST-5]).
-- **[SM-7]** An invariant is proved by `invariant`, with its two goals of one step each, and no
-  induction in either. Scalus writes the two from the `Spec.invariant` clause, as statements of
+- **[SM-7]** The invariant is proved by `invariant`, with its two goals of one step each, and no
+  induction in either. Scalus writes the two from the function `invariant`, as statements of
   the language that statements are written in today, of states and actions and no script
-  context:
+  context. `inv` is the whole function, and `part` is one operand of its `&&` at the top:
+  the verifier writes the two for each `part`, named by its place, so that a goal that fails
+  names the property. The goals of all the parts together are the two goals of `inv`.
 
 ```scala
 // first: a first state satisfies it
-forAll((s0: S) => init(p, s0) ==>: inv(s0, s0))
-// step: a step keeps it
+forAll((s0: S) => init(p, s0) ==>: part(s0, s0))
+// step: a step keeps it, where the whole invariant held before
 forAll((s0: S, s: S, a: A, env: Env) =>
-    (init(p, s0) && inv(s0, s) && stepsTo(p, s, a, env, s1)) ==>: inv(s0, s1))
+    (init(p, s0) && inv(s0, s) && stepsTo(p, s, a, env, s1)) ==>: part(s0, s1))
 ```
 
 - **[SM-7a]** The two are statements as any other (decided 2026-12-17). They are lowered and
   written into the workspace as Lean modules, each with its `statement` and its `proved`
   ([statements as Lean modules](lean-export.md#a-statement-as-a-lean-module)); `blaster-uplc`
-  proves them over the compiled `step` and the compiled clause, or a proof by hand does, checked
+  proves them over the compiled `step` and the compiled `invariant`, or a proof by hand does, checked
   by `lean-manual`. Nothing is written in Lean for an invariant, and no function is mapped.
 - **[SM-7b]** The machine's `eval` in Lean is then the run of the compiled `step`, as the
   statements' lowering has it, and the theorem of every run takes the two `proved` as the
@@ -558,23 +604,30 @@ forAll((s0: S, s: S, a: A, env: Env) =>
   depth to the next ([below](#blasters-state-machine)). There are two forms of it. The run of
   the compiled `step` is one, which the export gives with nothing more written: each depth is
   then a symbolic run of the CEK machine, and what that costs is to be measured. A `step` of
-  Lean's own functions is the other, with `step` and each invariant mapped to the compiled ones:
+  Lean's own functions is the other, with `step` and `invariant` mapped to the compiled ones:
   its goals have no CEK machine in them, and it is also what a step with a loop needs, and an
   invariant that Blaster does not close over a symbolic run.
 
 ```lean
-theorem auction_seller_stays : ∀ s0 s, Reach auction s0 s → s0.seller = s.seller :=
+theorem auction_invariant : ∀ s0 s, Reach auction s0 s →
+    s0.seller = s.seller ∧ s0.auctionEndTime = s.auctionEndTime :=
   invariant auction _ (by blaster) (by blaster)
+
+theorem auction_seller_stays : ∀ s0 s, Reach auction s0 s → s0.seller = s.seller :=
+  fun s0 s r => (auction_invariant s0 s r).1
 ```
 
+The theorem of every state is one, of the whole invariant, and a property is a part of it.
+
 - **[SM-7d]** A `step` of Lean's own functions is a translation of the SIR of the Scala `step`,
-  and of the SIR of each invariant (decided 2026-12-17). Nobody writes it by hand. The
+  and of the SIR of `invariant` (decided 2026-12-17). Nobody writes it by hand. The
   translator is the one of [function mappings](function-mappings.md#one-translator-for-both)
   (B2, and A3 for compiled code), which is designed and not built. From SIR and not from UPLC:
   SIR has the types, the case classes and the matches, which become Lean's `structure`s,
   `inductive`s and `match`, and a recursion that is a `def` with a measure; UPLC has none of
   them left, and a Lean function made of it would be the run of the CEK machine again. What
-  the macro returns is plain code ([SM-11]), so the translator sees no monad.
+  the translator reads is the SIR after the pass of [SM-11]: local values and matches, with no
+  monad and no effect but `Error`.
 - **[SM-7e]** The translation is tied to the compiled code by a mapping, proved by `blaster-uplc`
   (A1): the Lean function equals the run of the compiled one. With it the translator is not
   trusted. Without it a theorem over the translation rests on the translator, and says so.
@@ -621,7 +674,7 @@ a step leaves is the state the next step is given.
 | `step`, compiled | `M.eval` | its run, as a statement's lowering has it ([SM-7b]); or a [function mapping](function-mappings.md) to a Lean function ([SM-7c]) | Lean's model of UPLC; with a mapping, Blaster and Z3 too |
 | the validator | `Refines` | the refinement statement, of one script context | the same |
 | the transactions of a thread | `Reach` | the simulation lemma | the kernel |
-| a `Spec.invariant` clause | an invariant | `invariant`, with its two goals as statements, by `blaster-uplc` or by hand | Blaster and Z3, or the kernel |
+| `invariant`, compiled | the invariant | `invariant`, with its two goals as statements, by `blaster-uplc` or by hand | Blaster and Z3, or the kernel |
 | a clause of `step` | a guarantee of `M.eval` | the contract of `step`, and `thread_steps` | Blaster and Z3, and the kernel |
 | the builder | `M.eval` | the same source ([B1](function-mappings.md#b1-the-same-source-compiled-for-the-proof)) | the JVM agreeing with UPLC |
 
@@ -684,7 +737,8 @@ def Machine.toBlaster (M : Machine S I) (inv : S → S → Prop) : StateMachine 
   gives a run from a first state that breaks an invariant, before a proof is tried. `#kind` at a
   depth above 1 says whether the invariant holds where its one-step goal fails, and so whether to
   look for a stronger one. No result rests on either.
-- **[SM-9]** Scalus writes the two commands into the model's module, for each invariant.
+- **[SM-9]** Scalus writes the two commands into the model's module, once, for the whole
+  invariant.
 - **[SM-9a]** They step a machine in Lean, in one of the two forms of [SM-7c]. The run of the
   compiled `step` is tried first, on the counter (step 4). Without either, the search is a
   counterexample of an invariant's step statement: one step from a state that satisfies the
@@ -712,8 +766,8 @@ about the programs compiled for the proof, not the published bytes, until M5. A 
   ([protocol steps](protocol-steps.md#what-stays-outside-the-step)).
 - **Contention.** Two transactions that spend one state.
 - **The cost of a step on chain.** A `Step` built and then checked costs more budget than checks
-  written inline, as today's cells have them. The macro leaves no closure, so what is left is the
-  record of what is owed and its check. To be measured against today's cells (step 3).
+  written inline, as today's cells have them ([SM-14c]). To be measured against today's cells
+  (step 3).
 
 ## Where it lives
 
@@ -722,14 +776,13 @@ Decided 2026-12-15 (plan §7, decision 13), in two stages.
 1. **A module of its own, `scalus-state-machine`**, package `scalus.statemachine`: not published,
    and not under MiMa, while the design changes. `scalus-examples` depends on it, as it does on
    other modules that are not published, so the examples can be written as machines from the
-   start. It takes from `scalus-utxo-cell` what it needs: the beacon cell's shape and the frame
-   of the macro.
+   start. It takes from `scalus-utxo-cell` what it needs: the beacon cell's shape.
 2. **Merged into the main API**, once the counter, the auction and vesting are machines and the
    design has stopped changing:
 
    | Part | Goes to |
    |---|---|
-   | `StateMachine`, `Step`, the encodings of a state and of an action, the operations, the `machine` macro, the encodings' shapes | `scalus-core` |
+   | `StateMachine`, `Step`, the encodings of a state and of an action, the step's context and its operations, the encodings' shapes, and the pass of [SM-11] | `scalus-core` |
    | the encodings' builders | `scalus-cardano-ledger`, which has `TxBuilder` |
    | the Lean model, the refinement statement, the theorem of every thread | `scalus-verification` |
 
@@ -740,8 +793,8 @@ The verification code uses `scalus-verification`, which knows nothing of machine
 only, so until the merge that code is in the JVM part of `scalus-state-machine`, or in the tests
 of the examples, as vesting's is.
 
-Not `scalus-core` from the start: it is under MiMa, and it would take dotty-cps-async as a
-dependency of every user before the design is settled (open question 7). Not `scalus-utxo-cell`:
+Not `scalus-core` from the start: it is under MiMa, and the design is not settled. One change
+of `scalus-core` comes before the merge: the passes the compiler is given ([SM-11f]). Not `scalus-utxo-cell`:
 the name says how one encoding keeps a state, and the module is to go.
 
 ## What exists
@@ -758,6 +811,17 @@ the name says how one encoding keeps a state, and the module is to go.
   and `#kind` to depth 3 take `[counter.toBlaster inv]` as written and pass, and `#bmc` on a wrong
   invariant gives a run of four steps. The counter's state is a `Nat`: what a state of a datum's
   type, with a result of requirements and transfers, costs is not known.
+- A spike of the `machine` macro (2026-12-17), not in the repository (the branch of the closed
+  pull request 554), in a module `scalus-state-machine`: a monad
+  `StepM`, its operations as compiled functions, a macro over dotty-cps-async's transform, and
+  `foreach_async`. It first removed the monad in a second pass of the macro, and keeps it since
+  2026-12-19. Both forms are rejected ([SM-14], [SM-14a]); the pass of [SM-11] is designed and
+  not built. Two machines are its tests: a
+  counter, and a pool made to have a branch in the middle of a step with and without a value, a
+  read, and a transfer in a loop. For each, the macro's result gives the expected steps on the
+  JVM, and the compiled script, given the JVM's result, accepts it and refuses another. The
+  counter's result agrees with the same step written with the monad by hand. Its tests
+  pass on the JVM and on JS.
 
 ## Steps
 
@@ -767,17 +831,20 @@ the name says how one encoding keeps a state, and the module is to go.
 1. **The Lean library**: `ScalusProofs.Machine`, with `Machine`, `Step`, `Reach`, `invariant`,
    `Refines`, `thread_reaches`, `thread_steps` and `toBlaster`, and Blaster's counter as its
    test. Waits on nothing.
-2. **The `machine` macro**: `StepM`, its operations, the two passes ([SM-10]), and the
-   `AsyncShift` of the prelude's `List` and `Option`. A spike on the counter, and on a loop with
-   an operation in it: the macro's result compiles to SIR, and gives the same answers on the
-   JVM and as UPLC.
+2. **A step in direct style**: the passes the compiler is given, in `scalus-core` ([SM-11f]);
+   the step's context and its operations ([SM-10]); and the pass
+   over SIR that removes the context ([SM-11]). A spike on the counter, and on a step
+   with branches, a read and a loop: the step gives the same answers on the JVM and as UPLC.
+   A spike with a monad is done (2026-12-17 to 2026-12-19, [what exists](#what-exists)), and
+   the monad is rejected for its cost ([SM-14]). Left: the pass, on the same two machines, with
+   the same tests, and its cost beside [SM-14b]'s.
 3. **`step` without effects** in `scalus-state-machine`: `StateMachine`, `Step`, `StateEncoding`,
    `ActionEncoding`, and the beacon cell's shape and builder from a `Step`. The counter first,
    then **the auction as a machine**, and what its script costs against today's `AuctionCell`.
    Today's `CounterCell` and `AuctionCell` of `scalus-utxo-cell` stay until their module goes.
-4. **An invariant's statements**: `Spec.invariant` in `scalus-core`'s `Spec`, read where the
-   other clauses are (`Verifier.specifications`); the two statements written by Scalus from a
-   clause and exported as statements are ([SM-7a]), proved on the counter and the auction; the contract of
+4. **The invariant's statements**: `invariant` in `StateMachine`; the two statements written by
+   Scalus for each part of it ([SM-7]) and exported as statements are ([SM-7a]), proved on the
+   counter and the auction; the contract of
    `step` for a guarantee of one step; and `#bmc` over the run of the compiled `step`, on the
    counter, to measure it ([SM-7c]).
 5. **The refinement statement** of the beacon cell, written by Scalus, proved on the counter and
@@ -794,7 +861,7 @@ the name says how one encoding keeps a state, and the module is to go.
 7. **Vesting as a machine**, in the encoding of a datum and a value, beside the proof by hand.
 8. **A machine of Lean's own functions** ([SM-7c], [SM-7d]), where the run of the compiled
    `step` is too costly for `#bmc`, or a step has a loop: the types by `LeanTypes`, `step` and
-   the invariants translated from their SIR, with their mappings. Needs the translator
+   `invariant` translated from their SIR, with their mappings. Needs the translator
    (function mappings, steps 2 to 4) and `leanMapping` (plan, M7, item 4).
 9. **A machine of many items** ([the general model](#the-general-model-items-and-local-steps)):
    the Lean library of bags, the chain's side for it, an encoding that checks a step once for
@@ -802,9 +869,9 @@ the name says how one encoding keeps a state, and the module is to go.
 
 ## Open questions
 
-1. **An operation inside a lambda.** Settled 2026-12-17: an `AsyncShift` of the prelude's `List`
-   and `Option`, in the library ([written in direct style](#written-in-direct-style)). A local
-   function with operations in it is refused.
+1. **An operation inside a lambda.** Settled 2026-12-17, and changed 2026-12-19: the pass makes
+   the form of the method it is given to from the method's definition ([SM-11c]) ([written in direct style](#written-in-direct-style)). A local
+   function with operations in it takes the context, and is threaded ([SM-11a]).
 2. **How an invariant's goals reach Lean.** Settled 2026-12-17: as statements of the existing
    language, exported to Lean as statements are ([SM-7a]). What `#bmc` needs beside them is in
    [SM-7c].
@@ -820,10 +887,9 @@ the name says how one encoding keeps a state, and the module is to go.
    speaks of it.
 6. **The cost in Blaster** of a state of a datum's type, and of a result with lists of requirements
    and transfers, in the invariant's goals and in `#bmc`.
-7. **dotty-cps-async in `scalus-core`**, at the merge ([where it lives](#where-it-lives)). The
-   macro needs it where a contract is compiled. Its result calls none of it, but the operations'
-   signatures name `CpsDirect`: whether it can be a dependency of compilation only, on the JVM,
-   JS and Native, is not checked.
+7. **dotty-cps-async in `scalus-core`.** Settled 2026-12-19: not needed, as the pass of [SM-11]
+   is over SIR. What the pass needs of `scalus-core` is that the compiler runs a pass it is
+   given ([SM-11f], 2026-12-21).
 8. **`UtxoFlow`** when `scalus-utxo-cell` goes. A flow is a machine whose state is its chunk and
    the variables the chunk captured, so it could be made over a machine.
 9. **Observations** ([requirements and reads](#requirements-and-reads)). What `Env` has of them,
@@ -833,9 +899,17 @@ the name says how one encoding keeps a state, and the module is to go.
     that `step` built, where today's cell checks each rule as it meets it. With the transfers, to
     be measured
     (step 3).
-11. **An invariant of a bag in `Spec`.** `Spec.invariant` of the first state and the current one
-    is of one item. For a bag: a clause of every item, a clause of a total, and what else
+11. **An invariant of a bag.** `invariant` of the first state and the current one
+    is of one item. For a bag: a function of every item, one of a total, and what else
     ([the general model](#the-general-model-items-and-local-steps)).
 12. **`Machine` for a bag.** `BagStep` is a relation, as the choice of what is consumed is not a
     function of the state. Whether `Machine.eval` takes that choice in its input, or the bag has
     a structure of its own beside `Machine`, and what the adapter to Blaster gives then.
+13. **A rejected step in Lean** ([SM-11e]). After the pass a step that is rejected is `Error`.
+    The translator must read `Error` for any compiled code. Whether its reading gives the model
+    a `step` to `Option`, as `Machine` has it, or a statement must say that the step does not
+    fail, is to be settled with the translator (B2).
+14. **The pass, not built.** How a branch returns its value with its `out` where the value is of
+    a type parameter; how many second definitions [SM-11c] makes of one function given
+    functions in several places; and that the plugin leaves a call of an operation in SIR with
+    the context as an argument.

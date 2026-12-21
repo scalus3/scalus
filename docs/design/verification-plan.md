@@ -477,8 +477,8 @@ same holds for `using`, `split` and `cases`.
 
 The design is [a contract as a state machine](verification-details/state-machine.md), proposed
 2026-12-15 and revised to 2026-12-17. A developer writes a state, of their own type, its actions,
-and a transition function in direct style, with what must hold of every state as `Spec.invariant`
-clauses. Scalus writes the validator and the builder from it, through an encoding of the state
+and a transition function in direct style, with what must hold of every state as a function to
+`Boolean`, `invariant`. Scalus writes the validator and the builder from it, through an encoding of the state
 and one of the action. An invariant's two goals are statements of one step, exported to Lean as
 statements are. It holds of every thread through a refinement statement of one script context
 and a simulation lemma over `ScalusProofs.Thread`, proved once. The developer writes no thread
@@ -494,16 +494,22 @@ The items are the steps of the design, with the same numbers from 1 on.
    induction, refinement of a step's whole result, the simulation lemma, the lemma for a
    guarantee of one step, and the adapter to `Blaster.StateMachine`. Spikes of each built in
    Scalus's workspace (2026-12-15 to 2026-12-17), and are not in the repository.
-3. The `machine` macro (step 2): a transition function written in direct style, a rule a line.
-   The macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
-   plugin has code with no closure and no `CpsMonad` in it; with an `AsyncShift` of the
-   prelude's `List` and `Option`, for an operation in a loop. A spike on the counter first: its
-   result compiles to SIR, and agrees on the JVM and as UPLC.
+3. A step in direct style (step 2): a transition function written a rule a line, with
+   operations of a step's context. First, in `scalus-core`: the compiler's options carry
+   passes from SIR to SIR, which the pipeline runs before its own (2026-12-21). Then a pass
+   over SIR, a function in `scalus-state-machine` that the compiler is given, removes the
+   context: what the step asks for
+   is passed from one line to the next in local values, so the script and the model are made of
+   one SIR with no effect in it, and the pass makes the form of `foreach` with an operation in
+   its function from the definition of `foreach`. Proposed 2026-12-19, and not built. A spike
+   with a monad and dotty-cps-async's transform is done (2026-12-17 to 2026-12-19), in
+   `scalus-state-machine`, on a counter and on a step with branches, a read and a loop; the
+   monad kept costs from a half more to nearly twice on chain, and is rejected.
 4. A new module, `scalus-state-machine` (step 3): the machine's API, the encoding of a beacon
    cell, and its validator and builder made from a step's result; on the counter.
 5. The auction as a machine, and the cost of its script against today's `AuctionCell` (step 3).
-6. An invariant's statements (step 4): `Spec.invariant` in `scalus-core`, read where the other
-   clauses are; the two statements written by Scalus from a clause and exported to Lean as
+6. The invariant's statements (step 4): `invariant` in `StateMachine`; the two statements
+   written by Scalus for each part of its conjunction and exported to Lean as
    statements are, with nothing written in Lean and no function mapped; and `#bmc` over the run
    of the compiled transition function, to measure it.
 7. The refinement statement of the beacon cell, written by Scalus (step 5). Needs the contracts
@@ -700,18 +706,21 @@ Checked on GitHub, 2026-11-26.
     function, and that a closure returns given answers is the premise of one statement.
 11. A machine's transition function. Decided 2026-12-15: a function with no effect that returns
     what the step asks for, written in direct style, a rule a line as today's cells are. A
-    macro runs dotty-cps-async's transform and then removes the monad, so that the compiler
-    plugin compiles code with no closure in it; the chain and the model run that one function
+    pass over SIR removes the step's context and passes what is asked for in local values
+    (proposed 2026-12-19; a monad made by dotty-cps-async's transform is rejected for its cost
+    on chain); the chain and the model are that one SIR
     ([state machine](verification-details/state-machine.md#written-in-direct-style)). Rejected:
     the result built by hand (hard to write), and today's calls on `CellContext` with a third
     interpretation for the model (the chain and the model would be two programs, and the
-    refinement statement another for each contract). An operation is a monadic value reflected, and one
-    inside a lambda is taken through an `AsyncShift` of the prelude's `List` and `Option`,
-    written once in the library (2026-12-17).
-12. Where a machine's invariant is stated. Decided 2026-12-15: in Scala, in the machine, as a
-    clause of `Spec`, the language of `expects`, `ensures` and `returnsWhen`, with one clause
-    more, `Spec.invariant`, of the first state and the current one. A guarantee of one step is
-    an `ensures` or an `ensuring` of the transition function, and needs no new clause. The
+    refinement statement another for each contract). An operation is a method of the step's context, and for one
+    inside a lambda the pass makes a second definition of the method the lambda is given to
+    (2026-12-19).
+12. Where a machine's invariant is stated. Decided 2026-12-15: in Scala, in the machine.
+    Changed 2026-12-20: as a function of the first state and the current one to `Boolean`,
+    `invariant`, and not as a clause of `Spec` (`Spec.invariant`, 2026-12-15). A machine has
+    one invariant, the conjunction of its properties, and the goal of a step assumes the whole
+    of it. Rejected: a function to `Prop`, which is no compiled code. A guarantee of one step is
+    an `ensures` or an `ensuring` of the transition function. The
     developer who writes the machine must be able to read and to state what it guarantees, and
     Scalus writes the theorem from it. Rejected: in Lean only. Its two goals are statements of the existing language,
     exported to Lean as statements are (2026-12-17). `#bmc` and `#kind` need the machine in
