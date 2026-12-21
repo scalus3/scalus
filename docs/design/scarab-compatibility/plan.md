@@ -1,0 +1,286 @@
+# Scarab compatibility: plan
+
+[Scarab](https://github.com/KD5UJC-XYZ/scarab) is a Cardano node written in Scala. Since
+[scarab#1859](https://github.com/KD5UJC-XYZ/scarab/pull/1859) it can run unmodified Scalus as its
+Plutus VM (`--plutus-vm scalus`). It also checks `scalus-cardano-ledger` against its own ledger
+rules. GitHub user `ottobot-ai` compared Scalus, Scarab and the Haskell `plutus` and
+`cardano-ledger` on Scalus 1.5.0 and on the snapshot `1.5.0+339-86b3bfa6`. They filed the
+differences as issues on their fork:
+
+- [ottobot-ai/scalus#1](https://github.com/ottobot-ai/scalus/issues/1): costing (non-BMP strings,
+  `insertCoin`, extreme cost models);
+- [#2](https://github.com/ottobot-ai/scalus/issues/2): Flat admission and `UplcParser` string
+  escapes;
+- [#3](https://github.com/ottobot-ai/scalus/issues/3): a cancellation hook and allocation in the
+  CEK machine;
+- [#4](https://github.com/ottobot-ai/scalus/issues/4): ledger CBOR decoders and
+  `stakeDistribution`;
+- [#5](https://github.com/ottobot-ai/scalus/issues/5): an RFC on splitting
+  `scalus-cardano-ledger`.
+
+Scarab waits for a Scalus release that replays Preview and preprod from genesis with the same
+results as `db-analyser` ([scarab#1879](https://github.com/KD5UJC-XYZ/scarab/issues/1879)). That
+is the goal of this plan. A different verdict or budget breaks such a replay.
+
+The findings were checked by reading the code against these versions:
+
+- Scalus master `7d420e89a` (2026-12-21);
+- plutus 1.73.0.0 (`plutus-next`);
+- cardano-ledger-conway 1.23.0.0.
+
+None was reproduced by running it, so each step starts with a failing test.
+
+## Tracking
+
+- The umbrella issue on `scalus3/scalus` (#TBD) has one checklist line for each step.
+- Steps 1 to 6 are small defects, each with its own issue (#558 to #563). Each is one PR that
+  closes its issue.
+- Steps 7 and 9 get their own issues when they are discussed with ottobot-ai. Step 8 waits for
+  their data.
+- Steps 1 to 6 are independent. Steps 1 to 4 come first, because they change a verdict, a budget,
+  or whether a valid transaction decodes.
+
+## Findings
+
+| Finding | From | On master | Step |
+|---|---|---|---|
+| Flat drops leftover constant type tags | #2 | Scalus accepts a script the node rejects | 1 |
+| `MultiAsset` zero amounts, empty asset maps, duplicate keys | found while checking #4 | Scalus accepts a transaction the node rejects | 2 |
+| Non-BMP strings counted by UTF-16 units in variants A–C | #1 | budget differs | 3 |
+| Indefinite-length CBOR in `TransactionOutput` and other decoders | #4 | Scalus cannot decode a valid transaction | 4 |
+| `State.stakeDistribution` never written | #4 | rules correct, `Emulator.ledgerState` stale | 5 |
+| `UplcParser` string escapes | #2 | differs, off the ledger path | 6 |
+| Output asset quantity ≥ 2^63 | #4 | Scalus cannot decode a valid transaction or UTxO | 7 |
+| `Coin` ≥ 2^63, `ProtocolVersion.minor` > `Int.MaxValue` | #4 | fails at decode, Haskell fails in a rule | 7 |
+| Extreme cost-model arithmetic (506 of 5,661 cases) | #1 | unknown, needs their cases | 8 |
+| 410–780 KB allocated per evaluation | #3 | unknown, needs a profile | 8 |
+| Cancellation hook `Stop[S]` | #3 | request | 9 |
+| Separate pure-STS module, public epoch API, UTxO lookup | #5 | RFC | 9 |
+| `insertCoin` budgets (31 cases) | #1 | not a defect | — |
+| Program version component wider than an `Int` | #2 | fixed by #511, in their snapshot | — |
+| Empty input set fails at decode | #4 | fixed by `04bf138a9`, unreleased | — |
+| Failure names differ from Haskell | #4 | not a defect | — |
+
+## Not defects
+
+- **`insertCoin` budgets.** The costing function and the argument sizes match. The 31 budgets
+  differ only in the parameters:
+  - Their harness gave Scalus the mainnet cost model (`blockfrost-params-epoch-645.json`: cpu
+    356924 + 18413·u, memory 45 + 21·u).
+  - The 1.71 and 1.72 corpora expect the reference cost model of that plutus (390841 + 30257·u,
+    47 + 27·u).
+  - `PlutusConformanceNextJvmTest` runs the 1.73 corpus with its reference cost models, and passes.
+  - A harness has to build the `PlutusVM` from the corpus's cost model.
+- **Program version.** #419 was fixed by #511, and #425 by the version check at setup. A
+  component too wide for an `Int` becomes `Int.MaxValue`, so it can never wrap to a known version.
+  The check at setup then rejects it, as `mkTermToEvaluate` does. Their snapshot already has this.
+  The finding was about 1.5.0.
+- **Empty input set.** Since `04bf138a9` (2026-12-16) the body decoder reads key 0 as a set that
+  may be empty, so `EmptyInputsValidator` reports `InputSetEmptyUTxO`. The CDDL has
+  `0 : set<transaction_input>`, not `nonempty_set`. Not released yet.
+- **Failure names.** Scalus emits the constructor names of cardano-ledger-conway 1.23
+  (`ledgerNames` in `ledger/Entities.scala`): `MissingVKeyWitnessesUTXOW`, `WrongNetwork`,
+  `ZeroTreasuryWithdrawals`, `VotersDoNotExist` and `UnelectedCommitteeVoters`.
+  - `MissingVerificationKeyWitnessesUTXOW`, `WrongNetworkInTxOutput` and
+    `TreasuryWithdrawalsAllZeros` are not Haskell names.
+  - On `00171` both voter checks fail, and the two sides list them in a different order. Haskell
+    applies a transaction through MEMPOOL, which seems to reverse the failures of LEDGER. This
+    comes from reading the source, not from a run.
+
+## Steps
+
+### 1. Flat: leftover constant type tags
+
+- **Issue:** [#558](https://github.com/scalus3/scalus/issues/558).
+- **Scope:**
+  - The constant decoder in `Constant.scala` reads the list of type tags. It then keeps only the
+    type: `val (tpe, _) = decodeUni(tags)`. Tags left over are dropped.
+  - Haskell fails when any tag is left over: `decodeKindedUni` in `Universe/Core.hs` matches
+    `(x, [])`, and the Flat instance turns the failure into "Failed to decode a universe".
+  - Throw `FlatDecodingError` when tags remain. Check that the JIT and every other reader of Flat
+    constants go through the same code.
+- **Example:** `01 00 00 48 40 01` is `(program 1.0.0 (con integer 0))` with the tags `[0, 0]`.
+  The canonical form is `01 00 00 48 00 01`. `[7, 5, 0, 0]` likewise reads as `list(integer)`
+  with one tag left over.
+- **Impact:** phase 1. The node rejects a witness or reference script with such bytes
+  (`MalformedScriptWitnesses`, `MalformedReferenceScripts`). `ScriptsWellFormedValidator`
+  accepts it, and the evaluator runs it.
+- **Depends on:** nothing.
+- **Done when:**
+  - the example fails to decode, and the canonical form decodes;
+  - a ledger test rejects a transaction that carries the example as a witness script.
+
+### 2. Ledger: `MultiAsset` from protocol version 9
+
+- **Issue:** [#559](https://github.com/scalus3/scalus/issues/559).
+- **Scope:**
+  - The `MultiAsset` decoder in `Types.scala` reads the maps with `Decoder.forTreeMap`, then calls
+    `MultiAsset.apply`. That drops zero amounts and empty policy maps, and a repeated key keeps its
+    last value.
+  - From protocol version 9, Haskell fails on each of these (`decodeMultiAsset` in
+    `Mary/Value.hs`). The messages are "MultiAsset cannot contain zeros" and "Empty Assets are not
+    allowed". `decodeMap` fails on a duplicate key (`Binary/Decoding/Decoder.hs`).
+  - Haskell also fails a `MultiAsset` too big to compact (`isMultiAssetSmallEnough`). From
+    protocol version 12 the outer map must not be empty either.
+  - Output values and `mint` both use this decoder. Below protocol version 9, keep today's pruning.
+  - Check that the other map decoders of the ledger types fail on duplicate keys from protocol
+    version 9.
+- **Impact:** phase 1. Scalus accepts a transaction with a zero quantity in an output or in
+  `mint`, which the node rejects.
+- **Not in scope:** Scalus decodes a negative output quantity, then rejects it in
+  `OutputsHaveNotEnoughCoinsValidator`. Haskell rejects it at decode. The verdict is the same.
+  Step 7 may change it with the type.
+- **Depends on:** nothing.
+- **Done when:**
+  - at protocol version 9 and later, an output value or a `mint` with a zero amount, an empty
+    policy map or a repeated key fails to decode;
+  - below version 9 these decode as today.
+
+### 3. Costing: strings by code points in variants A–C
+
+- **Issue:** [#560](https://github.com/scalus3/scalus/issues/560).
+- **Scope:**
+  - `MemoryUsage.memoryUsageString` is `s.length`, which counts UTF-16 units.
+  - Haskell's `ExMemoryUsage T.Text` is `T.length` (`ExMemoryUsage.hs`), which counts code
+    points.
+  - Variants D to G cost the string builtins by UTF-8 bytes / 4 (`StringByByteLengthCostingFun`).
+    That matches Haskell already.
+  - Use `s.codePointCount(0, s.length)`. Check that the JIT sizes strings the same way, and that
+    Scala.js and Native implement `codePointCount`.
+- **Impact:** phase 2 budget.
+  - A to C apply to V1, V2 and V3 below protocol version 11 (`MachineParameters.hs`,
+    `V1/EvaluationContext.hs`).
+  - So a replay of chain history meets this in any script that passes a builtin a string with a
+    character above U+FFFF.
+- **Example:** `appendString` of two copies of `"😀😀😀😀"`. Scalus sizes each argument as 8,
+  Haskell as 4. With mainnet parameters it costs 8 × (59957 cpu, 1 memory) more.
+- **Depends on:** nothing.
+- **Done when:** the example has the Haskell budget in variants A, B and C, and D and E are
+  unchanged.
+
+### 4. Ledger: indefinite-length CBOR
+
+- **Issue:** [#561](https://github.com/scalus3/scalus/issues/561).
+- **Scope:**
+  - `TransactionOutput.read` checks `hasArrayHeader` and `hasMapHeader`. These see definite-length
+    headers only, so an output encoded with `0x9f` or `0xbf` fails with "Expected Array or Map for
+    TransactionOutput".
+  - Haskell accepts both forms (`Babbage/TxOut.hs`; `decodeMap` from protocol version 2).
+  - Other decoders read definite-length headers only with `readArrayHeader` or `readMapHeader`:
+    `Value`, `DatumOption`, `GovAction`, `DRep`, `Relay`, `VotingThresholds`,
+    `NonNegativeInterval`, `UnitInterval`, `ProtocolParamUpdate`, `AuxiliaryData`, `Certificate`
+    and `Block`.
+  - `LedgerMap.readFields`, `Timelock`, `Transaction` and `TransactionBody` accept both forms.
+    Move the others onto the same readers.
+  - On the way:
+    - the Babbage output map skips unknown keys, where Haskell fails;
+    - `GovAction`, `DRep` and `Relay` ignore the length they read.
+- **Impact:** Scalus cannot decode a valid transaction or UTxO entry. This blocked 118 of the 368
+  Amaru fixtures that ottobot-ai ran.
+- **Depends on:** nothing.
+- **Done when:** each of these types decodes its indefinite-length form, and the ledger test
+  generators produce such forms.
+
+### 5. `stakeDistribution` in the ledger state
+
+- **Issue:** [#562](https://github.com/scalus3/scalus/issues/562).
+- **Scope:**
+  - Nothing writes `rules.State.stakeDistribution`. The rules recompute the stake with
+    `EpochTransition.instantStake(utxos)`: in SNAP, in ratification, and in
+    `Emulator.stakeDistribution`. So verdicts are right.
+  - The one reader is `LedgerSnapshot`. It copies the stale field into `Emulator.ledgerState`.
+  - Haskell updates the instant stake with each transaction (`updateUTxOAndInstantStake` in
+    `Shelley/Rules/Utxo.hs`).
+- **Decide:** either keep the field up to date with each transaction, from the consumed and
+  produced outputs, or fill it in the snapshot from `instantStake`. Removing the field breaks
+  MiMa.
+- **Depends on:** nothing.
+- **Done when:** after ottobot-ai's `test_1`, the field holds Haskell's instant stake.
+
+### 6. `UplcParser` string escapes
+
+- **Issue:** [#563](https://github.com/scalus3/scalus/issues/563).
+- **Scope:** `escape` and `codePoint` in `UplcParser.scala` against megaparsec's `charLiteral`,
+  which `PlutusCore/Parser/Builtin.hs` uses:
+
+  | Input | Haskell | Scalus |
+  |---|---|---|
+  | `\u{1F600}`, `\uXXXX` | parse error | accepted |
+  | `\55296`, `\xD800` (a surrogate) | U+FFFD (`T.pack`) | a lone surrogate |
+  | `\55357\56832` | two U+FFFD | one U+1F600 |
+  | `\o0101` | `A` (all octal digits) | `\b` then `1` (at most 3 digits) |
+  | `\0000000000065` | `\NUL` then digits (a 10-char window) | `A` |
+
+- **Impact:** none on the ledger. Scripts arrive as Flat, and the Flat string decoder rejects
+  invalid UTF-8. It affects textual conformance tests and the CLI. A lone surrogate also changes
+  `encodeUtf8`: Scalus gives `#3f`, Haskell `#efbfbd`.
+- **Decide:** whether to drop `\u`. Removing it breaks hand-written `\u` literals; the printer
+  never writes them.
+- **Depends on:** nothing.
+- **Done when:** the cases above parse as in Haskell.
+
+### 7. Unsigned amounts (breaking)
+
+- **Scope:**
+  - `Coin(value: Long)` and asset quantities (`SortedMap[AssetName, Long]`) are read with
+    `readLong`. That fails on values of 2^63 or more.
+  - Haskell decodes `Coin` and output quantities as `Word64` (`Coin.hs`, `Mary/Value.hs`), and
+    `mint` as `Int64`.
+  - `ProtocolVersion.minor` is an `Int`. In conway 1.23 `pvMinor` is a `Word32`
+    (`BaseTypes.hs`), and the CDDL has `uint .size 4`.
+- **Impact:**
+  - An output quantity between 2^63 and 2^64 − 1 is valid: several `Int64` mints can be merged
+    into one output. Scalus cannot decode such a transaction or UTxO.
+  - `Coin` values that large exceed the total supply. A transaction with one fails in a Haskell
+    rule, and in Scalus at decode.
+  - A `minor` above `Int.MaxValue` fails `ProposalCantFollow` in Haskell, and at decode in Scalus.
+- **Decide:**
+  - the type of quantities and `Coin` (unsigned `Long`, `BigInt`, or a new value class);
+  - which release takes the MiMa break;
+  - whether to discuss it with ottobot-ai in its own issue.
+
+  The types appear across `Value`, the TxBuilder, `ToData`, and the Java and JS APIs.
+- **Depends on:** a release that may break MiMa.
+- **Done when:** a UTxO with an output quantity of 2^64 − 1 decodes, round-trips, and spends.
+
+### 8. Waiting on data
+
+- **Extreme cost models (#1):** 506 of 5,661 synthetic cases differ (391 `success -> budget`,
+  115 `evaluation -> budget`). Scalus saturates its cost arithmetic already (`satPlus`, `satMul`,
+  `CostingInteger.fromBigInt`). Ask for the cases, then find the formula or the rounding that
+  differs.
+- **Allocation per evaluation (#3):**
+  - ottobot-ai measured 410–780 KB per run of a small program. They found five tiny-budget
+    programs in the NDC `uplc-turbo` corpus that miss its memory limit.
+  - Ask how they build the `PlutusVM`. A new one per program builds every builtin runtime again.
+  - Then profile `CekMachine` construction and setup.
+- **Done when:** each case is either a defect with a step of its own, or explained here.
+
+### 9. Requests
+
+Each item gets its own issue on `scalus3/scalus` for the discussion.
+
+- **Cancellation (#3):**
+  - A node cancels a script that runs past a wall-clock limit. Today a `BudgetSpender` that throws
+    is the only hook.
+  - The proposal: a `Stop[S]` that the CEK loop polls every 1024 steps, and a non-throwing
+    `PlutusVM.evaluateScriptUntil`.
+  - The other way: ship a ready deadline `BudgetSpender` in Scalus, with no change to the machine.
+- **Large multiplication (#3):**
+  - One mainnet program spends 333 ms and 1.6 GB in JDK `BigInteger.multiply` on products of
+    about 3.6M bits. That is half of the corpus's time, and the JDK has no FFT multiply.
+  - This is not a consensus issue. Variant A (V1 and V2 below protocol version 9) costs
+    `multiplyInteger` by added sizes, so such programs are cheap in budget there.
+  - It is a question of the worst-case wall time per transaction.
+- **Modular ledger (#5):**
+  - `scalus-cardano-ledger` has compile-scope dependencies on cardano-client-lib, sttp client4 and
+    scribe.
+  - `EpochTransition` is public, but it lives in `epoch.internal`, which MiMa does not check.
+  - `rules.State` holds the whole UTxO set as a `Map`.
+  - `rules.Context` has a `var fee` that nothing reads.
+  - The RFC asks for:
+    - a dependency-light module with the types, codecs and rules;
+    - a stable `NEWEPOCH` entry point;
+    - a UTxO lookup interface;
+    - shared Dijkstra vectors.
+  - This is a roadmap question.
