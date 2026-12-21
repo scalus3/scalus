@@ -11,8 +11,12 @@ import scalus.uplc.transform.{Optimizer, V1V2Optimizer, V3Optimizer}
 /** The single SIR -> UPLC pipeline, shared by [[scalus.uplc.CompiledPlutus]] and the `sir.toUplc`
   * extensions:
   *
-  * EraseSpecifications -> removeTraces? -> BooleanOptimizer? -> MutualRecursionElimination ->
-  * StaticArgumentTransformation? -> lower(backend) -> optimize? -> fill positions
+  * options.sirPasses -> EraseSpecifications -> removeTraces? -> BooleanOptimizer? ->
+  * MutualRecursionElimination -> StaticArgumentTransformation? -> lower(backend) -> optimize? ->
+  * fill positions
+  *
+  * The passes of `options.sirPasses` are the caller's, and run first, on the SIR that `run` is
+  * given ([[scalus.compiler.Options.withSirPasses]]).
   *
   * BooleanOptimizer and StaticArgumentTransformation both run when `options.optimizeUplc` is set.
   * MutualRecursionElimination is unconditional (backends reject multi-binding recursive lets);
@@ -48,7 +52,7 @@ object UplcPipeline {
         options: Options,
         optimizeBooleans: Boolean
     ): List[(String, SIR => SIR)] =
-        List(
+        options.sirPasses.toList.map(pass => pass.name -> (pass(_))) ++ List(
           Some("EraseSpecifications" -> (EraseSpecifications(_))),
           Option.when(options.removeTraces)("RemoveTraces" -> (RemoveTraces.transform(_))),
           Option.when(optimizeBooleans)("BooleanOptimizer" -> (BooleanOptimizer.optimize(_))),

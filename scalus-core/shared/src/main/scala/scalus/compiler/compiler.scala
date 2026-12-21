@@ -54,8 +54,22 @@ case class Options(
       *
       * Declared last so adding it does not shift the positional accessors of the fields above.
       */
-    letChainRegroup: Boolean = false
+    letChainRegroup: Boolean = false,
+    /** Passes over SIR that the compiler is given. `SIR.toUplc` and a `CompiledPlutus` run them on
+      * the SIR they lower, in this order, before the compiler's own passes: a pass sees the
+      * specification clauses and the traces of the code. Each changes the script, so the passes are
+      * part of what a script hash is of. See [[scalus.compiler.sir.SirPass]], and [[withSirPasses]]
+      * for the SIR that is lowered.
+      *
+      * Declared after `letChainRegroup`, for the same reason.
+      */
+    sirPasses: Seq[scalus.compiler.sir.SirPass] = Seq.empty
 ) {
+
+    /** `sir` after the passes of [[sirPasses]], in their order: the SIR that is lowered, which a
+      * tool that reads the SIR of a script must read too.
+      */
+    def withSirPasses(sir: SIR): SIR = sirPasses.foldLeft(sir)((term, pass) => pass(term))
 
     /** Returns a copy with `addScalusTag` set to `enable`. */
     def withScalusTag(enable: Boolean = true): Options =

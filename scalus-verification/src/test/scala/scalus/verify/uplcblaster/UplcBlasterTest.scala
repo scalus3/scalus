@@ -497,6 +497,18 @@ class UplcBlasterTest extends AnyFunSuite with LeanProofsSuite {
         assert(lowered.left.exists(_.contains("SumOfProductsLowering")), lowered)
     }
 
+    test("the SIR of a compiled function is the SIR after the passes of its options") {
+        val negated = scalus.compiler.compile((x: BigInt) => -x)
+        val pass = scalus.compiler.sir.SirPass("negate")(_ => negated)
+        val function = FunctionDef.fromCompiled(
+          FunctionDef.synthetic[BigInt, BigInt]("passed"),
+          PlutusV3.compile((x: BigInt) => x + BigInt(1))(using
+            UplcBlaster.options.copy(sirPasses = Seq(pass))
+          )
+        )
+        assert(function(Representation.Sir) == negated)
+    }
+
     test("a function with only a UPLC program is called with values of one form only") {
         // Without SIR there is no declared type, so the tests cannot know how its program takes a
         // case class: `Circle(r)` alone would be passed as a list of fields, not as the enum.
