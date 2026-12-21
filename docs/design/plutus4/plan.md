@@ -452,11 +452,15 @@ native-script guards on a Dijkstra emulator.
 
 ### 8. `v4` on-chain types
 
-- **Scope:** the package `scalus.cardano.onchain.plutus.v4`: the context types, the redefined
-  governance types, the helpers (`txGuardedBy`, `txSignedBy`, `isTopLevelTx`,
-  `guardingTopTxInfo`, `findOwnInput`) and `v4.Validator` with `guard`.
+- **Scope:** the package `scalus.cardano.onchain.plutus.v4`, V4's own standard library:
+  - the context types;
+  - the redefined governance types;
+  - `Value` and `MintValue` on `BuiltinValue`;
+  - the helpers (`txGuardedBy`, `txSignedBy`, `isTopLevelTx`, `guardingTopTxInfo`,
+    `findOwnInput`);
+  - `v4.Validator` with `guard`.
 - **Design:** [03, On-chain types](03-guard-scripts.md#3-on-chain-types-scaluscardanoonchainplutusv4).
-- **Depends on:** 7.
+- **Depends on:** 7, and the decision on `BuiltinValue` and `Value` (open questions).
 - **Done when:** the Data form of every V4 type matches the plutus V4 encoding tests, and a guard
   validator compiles to PlutusV4.
 
@@ -563,6 +567,14 @@ Collected from the notes; each blocks the step in brackets.
   `Builtins.builtinsIntroducedIn` [0c].
 - Which release removes `requiredSigners` [14].
 - Annotation name and form for list encoding [6].
+- `BuiltinValue` and `Value` in the V4 library [8, 9]. Decided: `Value` is `BuiltinValue`, or a
+  one-field wrapper with the same representation. Proposed: `MintValue` uses the same type. Still
+  to decide
+  ([03, On-chain types](03-guard-scripts.md#3-on-chain-types-scaluscardanoonchainplutusv4)):
+  - where the context's Data becomes a `BuiltinValue`;
+  - the API of `Value` with batch 7, and without it;
+  - that the translation emits only canonical maps, which `unValueData` requires;
+  - the ledger's amount type, which [#566](https://github.com/scalus3/scalus/issues/566) chooses.
 - The final V4 cost model parameters [9].
 - The TxBuilder API for guard order [11].
 - The blueprint purpose name [12].
