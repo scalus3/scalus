@@ -1,0 +1,917 @@
+package scalus.statemachine
+
+import scalus.compiler.compile
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, DataDecl, SIR, SIRType, SirPass}
+
+import scala.collection.mutable
+
+/** A form of a step that the pass does not thread. */
+final class StepFormNotSupported(message: String) extends RuntimeException(message)
+
+/** Removes the step's context from SIR (docs/design/verification-details/state-machine.md, SM-11).
+  *
+  * Before the pass an operation of a step is a call of a function of [[StepContextOps]] with the
+  * context as its first argument, and a step is a call of `runStep` with a function of the context.
+  * After it there is no context: what the step has asked for is a value of [[Out]], passed from one
+  * line to the next in local values, and a step that is rejected is `Error`.
+  *
+  *   - A requirement or a transfer gives the next value of `Out` ([[StepThreaded]]).
+  *   - `requireThat(c)` is `if c then ... else Error`.
+  *   - A read takes its value from the `Env` of the step.
+  *   - A branch with an operation in it gives its value and its `Out` to the lines after it, which
+  *     are a local function where they are more than the end of the step.
+  *   - A function with an operation in it takes an `Out` after its parameters and returns the `Out`
+  *     after it: a lambda, a local function, and a function that is given the context.
+  *   - A function that is given such a function, as `foreach` is, gets a second definition, made
+  *     from its own, in which that parameter is threaded.
+  *
+  * Not threaded, and refused with a [[StepFormNotSupported]]: a function with an operation that
+  * returns a value, a read in a function outside the step, an operation under `&&`, `||` or a lazy
+  * value, and a context or a function with an operation that is kept in data or returned.
+  */
+object ThreadStepContext extends SirPass {
+
+    def name: String = "ThreadStepContext"
+
+    private val Ops = "scalus.statemachine.StepContextOps$."
+
+    def apply(sir: SIR): SIR =
+        if mentionsOps(sir) then new Run().program(sir) else sir
+
+    private def mentionsOps(sir: SIR): Boolean =
+        SIR.accumulate[Boolean](
+          sir,
+          false,
+          Set.empty,
+          (node, _, found) => found || refName(node).exists(_.startsWith(Ops))
+        )
+
+    private def refName(sir: SIR): Option[String] = sir match
+        case SIR.Var(name, _, _)            => Some(name)
+        case SIR.ExternalVar(_, name, _, _) => Some(name)
+        case _                              => None
+
+    private def unsupported(what: String, at: AnnotationsDecl): Nothing =
+        throw new StepFormNotSupported(s"$what, at ${at.pos.show}")
+
+    /** How an argument of a call is threaded. */
+    private enum Arg {
+
+        /** A value with no operation in it. */
+        case Plain
+
+        /** The context: the argument is left out. */
+        case Context
+
+        /** A function of this many parameters with an operation in it. */
+        case Function(arity: Int)
+    }
+
+    /** A function with an operation in it, as it is after the pass. */
+    private case class Threaded(arity: Int, tp: SIRType)
+
+    /** What is in scope.
+      *
+      * @param contexts
+      *   the variables that are a context
+      * @param functions
+      *   the variables that are a function with an operation in it
+      * @param definitions
+      *   the functions bound around, with no operation in them
+      * @param env
+      *   the `Env` of the step, where the code is inside one
+      * @param result
+      *   the type of what the lines after this one give
+      */
+    private case class Scope(
+        contexts: Set[String],
+        functions: Map[String, Threaded],
+        definitions: Map[String, Binding],
+        env: Option[AnnotatedSIR],
+        result: SIRType
+    ) {
+        def effects: Set[String] = contexts ++ functions.keySet
+        def hides(names: Iterable[String]): Scope =
+            copy(contexts = contexts -- names, functions = functions -- names)
+    }
+
+    /** The lines after an expression, given its value and the `Out` after it. `small` where they
+      * are the end only, so that each branch can have them.
+      */
+    private case class Rest(build: (AnnotatedSIR, AnnotatedSIR) => SIR, small: Boolean)
+
+    /** Whether a variable of `names` is free in `sir`. */
+    private def mentions(sir: SIR, names: Set[String]): Boolean =
+        if names.isEmpty then false
+        else
+            sir match
+                case SIR.Var(name, _, _)            => names(name)
+                case SIR.ExternalVar(_, name, _, _) => names(name)
+                case SIR.Let(bindings, body, flags, _) =>
+                    val bound = bindings.map(_.name)
+                    if SIR.LetFlags.isRec(flags) then
+                        val inner = names -- bound
+                        bindings.exists(b => mentions(b.value, inner)) || mentions(body, inner)
+                    else
+                        var visible = names
+                        var found = false
+                        bindings.foreach { b =>
+                            found = found || mentions(b.value, visible)
+                            visible = visible - b.name
+                        }
+                        found || mentions(body, visible)
+                case SIR.LamAbs(param, term, _, _)  => mentions(term, names - param.name)
+                case SIR.Apply(f, arg, _, _)        => mentions(f, names) || mentions(arg, names)
+                case SIR.Select(scrutinee, _, _, _) => mentions(scrutinee, names)
+                case _: SIR.Const                   => false
+                case SIR.And(a, b, _)               => mentions(a, names) || mentions(b, names)
+                case SIR.Or(a, b, _)                => mentions(a, names) || mentions(b, names)
+                case SIR.Not(a, _)                  => mentions(a, names)
+                case SIR.IfThenElse(c, t, f, _, _) =>
+                    mentions(c, names) || mentions(t, names) || mentions(f, names)
+                case _: SIR.Builtin               => false
+                case SIR.Error(msg, _, _)         => mentions(msg, names)
+                case SIR.Constr(_, _, args, _, _) => args.exists(mentions(_, names))
+                case SIR.Match(scrutinee, cases, _, _) =>
+                    mentions(scrutinee, names) || cases.exists { c =>
+                        c.pattern match
+                            case SIR.Pattern.Constr(_, bindings, _) =>
+                                mentions(c.body, names -- bindings)
+                            case _ => mentions(c.body, names)
+                    }
+                case SIR.Cast(term, _, _) => mentions(term, names)
+                case SIR.Decl(_, term)    => mentions(term, names)
+
+    /** The declarations around a term, the outermost first, and the term. */
+    private def declarations(sir: SIR): (scala.List[DataDecl], AnnotatedSIR) = sir match
+        case SIR.Decl(data, term) =>
+            val (rest, body) = declarations(term)
+            (data :: rest, body)
+        case annotated: AnnotatedSIR => (scala.Nil, annotated)
+
+    /** A function applied to its arguments: the function, and each argument with the node that
+      * applies it.
+      */
+    private def call(sir: SIR): (AnnotatedSIR, scala.List[SIR.Apply]) = sir match
+        case apply @ SIR.Apply(f, _, _, _) =>
+            val (head, applies) = call(f)
+            (head, applies :+ apply)
+        case annotated: AnnotatedSIR => (annotated, scala.Nil)
+        case other => throw new IllegalStateException(s"a declaration inside a term: $other")
+
+    /** The parameters of a function written as nested lambdas, and its body. */
+    private def lambda(sir: SIR): (scala.List[SIR.LamAbs], SIR) = sir match
+        case lam @ SIR.LamAbs(_, term, _, _) =>
+            val (rest, body) = lambda(term)
+            (lam :: rest, body)
+        case other => (scala.Nil, other)
+
+    private def annotated(sir: SIR): AnnotatedSIR = sir match
+        case a: AnnotatedSIR => a
+        case other => throw new IllegalStateException(s"a declaration inside a term: $other")
+
+    /** The operations of [[StepThreaded]], each compiled alone. */
+    private object Forms {
+        lazy val requireAuthorizedBy: SIR = compile(StepThreaded.requireAuthorizedBy)
+        lazy val requireBefore: SIR = compile(StepThreaded.requireBefore)
+        lazy val requireAfter: SIR = compile(StepThreaded.requireAfter)
+        lazy val transfer: SIR = compile(StepThreaded.transfer)
+        lazy val observe: SIR = compile(StepThreaded.observe)
+        lazy val start: SIR = compile(StepThreaded.start)
+        lazy val finish: SIR = compile(StepThreaded.finish)
+
+        def of(operation: String): SIR = operation match
+            case "requireAuthorizedBy" => requireAuthorizedBy
+            case "requireBefore"       => requireBefore
+            case "requireAfter"        => requireAfter
+            case "transfer"            => transfer
+            case "observe"             => observe
+            case "start"               => start
+            case "finish"              => finish
+    }
+
+    private final class Run {
+
+        private val none = AnnotationsDecl.empty
+        private var counter = 0
+
+        /** The definitions of the forms of [[StepThreaded]] that the program uses, and of what they
+          * call, in the order they are bound in, each group with the flags of its `let`.
+          */
+        private val usedGroups =
+            mutable.LinkedHashMap.empty[String, (scala.List[Binding], SIR.LetFlags)]
+        private val usedForms = mutable.Map.empty[String, SIR.Var]
+        private val usedDeclarations = mutable.LinkedHashMap.empty[String, DataDecl]
+
+        /** The second definitions asked for and not yet made, by the function and how its arguments
+          * are threaded.
+          */
+        private val asked = mutable.LinkedHashMap.empty[(String, scala.List[Arg]), String]
+        private val made = mutable.Set.empty[(String, scala.List[Arg])]
+
+        private def fresh(base: String): String = {
+            counter += 1
+            s"$base$$threaded$counter"
+        }
+
+        /** The type of [[Out]], as the compiled forms have it. */
+        private lazy val outType: SIRType = form("start").tp match
+            case SIRType.Fun(_, out) => out
+            case other => throw new IllegalStateException(s"the type of start: ${other.show}")
+
+        /** A form of [[StepThreaded]], as a variable: its definition, and those of what it calls,
+          * are bound around the program under their own names.
+          */
+        private def form(operation: String): SIR.Var =
+            usedForms.getOrElseUpdate(
+              operation, {
+                  val name = s"scalus.statemachine.StepThreaded$$.$operation"
+                  val (decls, body) = declarations(Forms.of(operation))
+                  decls.foreach(d => usedDeclarations.getOrElseUpdate(d.name, d))
+                  var found = Option.empty[Binding]
+                  def groups(sir: SIR): Unit = sir match
+                      case SIR.Let(bindings, inner, flags, _) =>
+                          usedGroups.getOrElseUpdate(bindings.head.name, (bindings, flags))
+                          bindings.find(_.name == name).foreach(b => found = Some(b))
+                          groups(inner)
+                      case _ => ()
+                  groups(body)
+                  val binding = found.getOrElse(
+                    throw new IllegalStateException(s"no definition of $name in its compiled form")
+                  )
+                  SIR.Var(name, binding.tp, none)
+              }
+            )
+
+        /** `f` applied to `args`, with the types of the nodes read from the type of `f`. */
+        private def applied(f: AnnotatedSIR, args: scala.List[AnnotatedSIR]): AnnotatedSIR =
+            args.foldLeft(f)((fun, arg) => annotated(fun $ arg))
+
+        def program(sir: SIR): SIR = {
+            val (decls, body) = declarations(sir)
+            val scope = Scope(Set.empty, Map.empty, Map.empty, None, body.tp)
+            val rewritten = plain(body, scope)
+            if asked.keySet.exists(!made(_)) then
+                val names = asked.keySet.filterNot(made).map(_._1).mkString(", ")
+                throw new StepFormNotSupported(
+                  s"a function with an operation is given to a function with no definition in the program: $names"
+                )
+            if mentionsOps(rewritten) then
+                throw new StepFormNotSupported(
+                  "an operation of a step is left outside a step: the context is kept in data, returned, or given to a function with no definition in the program"
+                )
+            val withForms =
+                usedGroups.values.toList.foldRight(rewritten)((group, term) =>
+                    SIR.Let(group._1, term, group._2, none)
+                )
+            val declared = decls.map(_.name).toSet
+            val all = usedDeclarations.values.toList.filterNot(d => declared(d.name)) ++ decls
+            all.foldRight(withForms: SIR)((d, term) => SIR.Decl(d, term))
+        }
+
+        /** The second definitions asked for of the functions of `bindings`, with `scope` the scope
+          * of the bindings.
+          */
+        private def secondDefinitions(
+            bindings: scala.List[Binding],
+            scope: Scope
+        ): scala.List[Binding] = {
+            val byName = bindings.map(b => b.name -> b).toMap
+            val result = mutable.ListBuffer.empty[Binding]
+            var more = true
+            while more do
+                val next = asked.keys.find(key => !made(key) && byName.contains(key._1))
+                next match
+                    case None => more = false
+                    case Some(key) =>
+                        made += key
+                        result += secondDefinition(byName(key._1), key._2, asked(key), scope)
+            result.toList
+        }
+
+        /** The definition of a function with some of its arguments threaded: it takes an `Out`
+          * after its parameters, and returns the `Out` after it.
+          */
+        private def secondDefinition(
+            binding: Binding,
+            args: scala.List[Arg],
+            name: String,
+            scope: Scope
+        ): Binding = {
+            val (lambdas, body) = lambda(binding.value)
+            val at = lambdas.headOption.map(_.anns).getOrElse(none)
+            if lambdas.length != args.length then
+                unsupported(
+                  s"the function ${binding.name} of ${lambdas.length} parameters is given ${args.length} arguments, one of them with an operation",
+                  at
+                )
+            if body.tp != SIRType.Unit then
+                unsupported(
+                  s"the function ${binding.name} is given an operation and returns a value of type ${body.tp.show}",
+                  at
+                )
+            var inner = scope.copy(env = None, result = outType).hides(lambdas.map(_.param.name))
+            val params = lambdas.zip(args).flatMap { (lam, arg) =>
+                arg match
+                    case Arg.Plain => Some(lam.param)
+                    case Arg.Context =>
+                        inner = inner.copy(contexts = inner.contexts + lam.param.name)
+                        None
+                    case Arg.Function(arity) =>
+                        val tp = threadedType(lam.param.tp, arity, lam.anns)
+                        inner = inner.copy(functions =
+                            inner.functions + (lam.param.name -> Threaded(arity, tp))
+                        )
+                        Some(SIR.Var(lam.param.name, tp, lam.param.anns))
+            }
+            val out = SIR.Var(fresh("out"), outType, none)
+            val threaded = SIR.LamAbs(
+              out,
+              thread(body, out, inner, Rest((_, after) => after, small = true)),
+              scala.Nil,
+              none
+            )
+            val typeParams = lambdas.flatMap(_.typeParams)
+            val value = params match
+                case scala.Nil => SIR.LamAbs(threaded.param, threaded.term, typeParams, none)
+                case first :: others =>
+                    SIR.LamAbs(
+                      first,
+                      others.foldRight(threaded: AnnotatedSIR)((param, term) =>
+                          SIR.LamAbs(param, term, scala.Nil, none)
+                      ),
+                      typeParams,
+                      none
+                    )
+            Binding(name, value.tp, value)
+        }
+
+        /** The type of a function of `arity` parameters that returns `Unit`, threaded. */
+        private def threadedType(tp: SIRType, arity: Int, at: AnnotationsDecl): SIRType =
+            tp match
+                case SIRType.TypeLambda(params, body) =>
+                    SIRType.TypeLambda(params, threadedType(body, arity, at))
+                case SIRType.Fun(in, out) if arity > 0 =>
+                    SIRType.Fun(in, threadedType(out, arity - 1, at))
+                case SIRType.Unit if arity == 0 => SIRType.Fun(outType, outType)
+                case other =>
+                    unsupported(
+                      s"a function with an operation returns a value, of type ${other.show}",
+                      at
+                    )
+
+        /** A term with no operation of this step in it. A step inside it is threaded. */
+        private def plain(sir: SIR, scope: Scope): SIR = sir match
+            case SIR.Decl(data, term) => SIR.Decl(data, plain(term, scope))
+            case a: AnnotatedSIR      => plainAnnotated(a, scope)
+
+        private def plainAnnotated(sir: AnnotatedSIR, scope: Scope): AnnotatedSIR = sir match
+            case apply: SIR.Apply =>
+                val (head, applies) = call(apply)
+                refName(head) match
+                    case Some(name) if name == Ops + "runStep" && applies.length == 2 =>
+                        step(applies(0).arg, applies(1).arg, apply.tp, scope)
+                    case _ =>
+                        SIR.Apply(
+                          plainAnnotated(apply.f, scope),
+                          plainAnnotated(apply.arg, scope),
+                          apply.tp,
+                          apply.anns
+                        )
+            case SIR.Let(bindings, body, flags, anns) =>
+                // the operations as they are before the pass are bound around the program
+                val kept = bindings.filterNot(_.name.startsWith(Ops))
+                val inner = scope.hides(bindings.map(_.name))
+                val recursive = SIR.LetFlags.isRec(flags)
+                var before = if recursive then withDefinitions(inner, kept) else scope
+                // A function that is given the context has operations outside a step. Only its
+                // second definition is called, so the function as it was written is left out; a
+                // call of it that is left is found at the end of the pass.
+                val rewritten = kept.flatMap { b =>
+                    val value = plain(b.value, before)
+                    if !recursive then
+                        before = withDefinitions(before.hides(scala.List(b.name)), scala.List(b))
+                    if mentionsOps(value) then None else Some(Binding(b.name, b.tp, value))
+                }
+                val newBody = plain(body, withDefinitions(inner, kept))
+                val second = secondDefinitions(kept, withDefinitions(inner, kept))
+                val withSecond =
+                    if second.isEmpty then newBody
+                    else SIR.Let(second, newBody, SIR.LetFlags.Recursivity, none)
+                if rewritten.isEmpty then annotated(withSecond)
+                else SIR.Let(rewritten, withSecond, flags, anns)
+            case SIR.LamAbs(param, term, typeParams, anns) =>
+                SIR.LamAbs(
+                  param,
+                  plain(term, scope.hides(scala.List(param.name))),
+                  typeParams,
+                  anns
+                )
+            case SIR.Select(scrutinee, field, tp, anns) =>
+                SIR.Select(plain(scrutinee, scope), field, tp, anns)
+            case SIR.And(a, b, anns) =>
+                SIR.And(plainAnnotated(a, scope), plainAnnotated(b, scope), anns)
+            case SIR.Or(a, b, anns) =>
+                SIR.Or(plainAnnotated(a, scope), plainAnnotated(b, scope), anns)
+            case SIR.Not(a, anns) => SIR.Not(plainAnnotated(a, scope), anns)
+            case SIR.IfThenElse(c, t, f, tp, anns) =>
+                SIR.IfThenElse(
+                  plainAnnotated(c, scope),
+                  plainAnnotated(t, scope),
+                  plainAnnotated(f, scope),
+                  tp,
+                  anns
+                )
+            case SIR.Constr(name, data, args, tp, anns) =>
+                SIR.Constr(name, data, args.map(plain(_, scope)), tp, anns)
+            case SIR.Match(scrutinee, cases, tp, anns) =>
+                SIR.Match(
+                  plainAnnotated(scrutinee, scope),
+                  cases.map(c => SIR.Case(c.pattern, plain(c.body, hiding(scope, c)), c.anns)),
+                  tp,
+                  anns
+                )
+            case SIR.Cast(term, tp, anns) => SIR.Cast(plainAnnotated(term, scope), tp, anns)
+            case leaf @ (_: SIR.Var | _: SIR.ExternalVar | _: SIR.Const | _: SIR.Builtin |
+                _: SIR.Error) =>
+                leaf
+
+        private def withDefinitions(scope: Scope, bindings: scala.List[Binding]): Scope =
+            scope.copy(definitions = scope.definitions ++ bindings.collect {
+                case b if b.value.isInstanceOf[SIR.LamAbs] => b.name -> b
+            })
+
+        private def hiding(scope: Scope, c: SIR.Case): Scope = c.pattern match
+            case SIR.Pattern.Constr(_, bindings, _) => scope.hides(bindings)
+            case _                                  => scope
+
+        /** A step: `runStep(env, context => body)`. */
+        private def step(
+            envArg: AnnotatedSIR,
+            body: AnnotatedSIR,
+            result: SIRType,
+            scope: Scope
+        ): AnnotatedSIR = body match
+            case SIR.LamAbs(context, lines, _, anns) =>
+                val env = SIR.Var(fresh("env"), envArg.tp, none)
+                val out = SIR.Var(fresh("out"), outType, none)
+                val inner = scope
+                    .hides(scala.List(context.name))
+                    .copy(
+                      contexts = Set(context.name),
+                      functions = Map.empty,
+                      env = Some(env),
+                      result = result
+                    )
+                val finish = form("finish")
+                val rest = Rest(
+                  (value, after) =>
+                      SIR.Apply(
+                        SIR.Apply(finish, value, SIRType.Fun(outType, result), none),
+                        after,
+                        result,
+                        none
+                      ),
+                  small = true
+                )
+                SIR.Let(
+                  scala.List(Binding(env.name, env.tp, plainAnnotated(envArg, scope))),
+                  SIR.Let(
+                    scala.List(Binding(out.name, outType, applied(form("start"), scala.List(env)))),
+                    thread(lines, out, inner, rest),
+                    SIR.LetFlags.None,
+                    anns
+                  ),
+                  SIR.LetFlags.None,
+                  anns
+                )
+            case other =>
+                unsupported(
+                  "the lines of a step are not written as a function of its context",
+                  other.anns
+                )
+
+        /** `sir` with the context removed, then the lines after it. `out` is what the step has
+          * asked for before `sir`.
+          */
+        private def thread(sir: SIR, out: AnnotatedSIR, scope: Scope, rest: Rest): SIR =
+            if !mentions(sir, scope.effects) then rest.build(annotated(plain(sir, scope)), out)
+            else
+                sir match
+                    case SIR.Decl(data, term) => SIR.Decl(data, thread(term, out, scope, rest))
+                    case let: SIR.Let         => threadLet(let, out, scope, rest)
+                    case apply: SIR.Apply     => threadCall(apply, out, scope, rest)
+                    case SIR.Match(scrutinee, cases, tp, anns) =>
+                        valueOf(scrutinee, out, scope, anns) { (value, after) =>
+                            branches(tp, after, scope, rest, anns) { inBranch =>
+                                SIR.Match(
+                                  value,
+                                  cases.map(c =>
+                                      SIR.Case(
+                                        c.pattern,
+                                        thread(c.body, after, hiding(scope, c), inBranch),
+                                        c.anns
+                                      )
+                                  ),
+                                  scope.result,
+                                  anns
+                                )
+                            }
+                        }
+                    case SIR.IfThenElse(cond, t, f, tp, anns) =>
+                        valueOf(cond, out, scope, anns) { (value, after) =>
+                            branches(tp, after, scope, rest, anns) { inBranch =>
+                                SIR.IfThenElse(
+                                  value,
+                                  annotated(thread(t, after, scope, inBranch)),
+                                  annotated(thread(f, after, scope, inBranch)),
+                                  scope.result,
+                                  anns
+                                )
+                            }
+                        }
+                    case SIR.Cast(term, tp, anns) =>
+                        thread(
+                          term,
+                          out,
+                          scope,
+                          Rest(
+                            (value, after) => rest.build(SIR.Cast(value, tp, anns), after),
+                            rest.small
+                          )
+                        )
+                    case SIR.Select(scrutinee, field, tp, anns) =>
+                        valueOf(scrutinee, out, scope, anns)((value, after) =>
+                            rest.build(SIR.Select(value, field, tp, anns), after)
+                        )
+                    case SIR.Constr(name, data, args, tp, anns) =>
+                        valuesOf(args.map(annotated), out, scope, anns)((values, after) =>
+                            rest.build(SIR.Constr(name, data, values, tp, anns), after)
+                        )
+                    case SIR.Not(a, anns) =>
+                        valueOf(a, out, scope, anns)((value, after) =>
+                            rest.build(SIR.Not(value, anns), after)
+                        )
+                    case SIR.And(_, _, anns) =>
+                        unsupported("an operation of a step under `&&`", anns)
+                    case SIR.Or(_, _, anns) =>
+                        unsupported("an operation of a step under `||`", anns)
+                    case SIR.LamAbs(_, _, _, anns) =>
+                        unsupported(
+                          "a function with an operation of a step is a value, and not an argument of a call or a local function",
+                          anns
+                        )
+                    case v: SIR.Var =>
+                        unsupported(
+                          s"${v.name}, a context or a function with an operation, is used as a value",
+                          v.anns
+                        )
+                    case other: AnnotatedSIR =>
+                        unsupported("an operation of a step in this form", other.anns)
+
+        /** The lines after a branch. Where they are more than the end, they are a local function of
+          * the branch's value and of the `Out` after it, which each branch calls.
+          */
+        private def branches(
+            tp: SIRType,
+            out: AnnotatedSIR,
+            scope: Scope,
+            rest: Rest,
+            anns: AnnotationsDecl
+        )(build: Rest => AnnotatedSIR): SIR =
+            if rest.small then build(rest)
+            else
+                val after = SIR.Var(fresh("out"), outType, none)
+                val join = fresh("after")
+                if tp == SIRType.Unit then
+                    val function = SIR.LamAbs(
+                      after,
+                      rest.build(SIR.Const.unit(none), after),
+                      scala.Nil,
+                      none
+                    )
+                    val joinVar = SIR.Var(join, function.tp, none)
+                    SIR.Let(
+                      scala.List(Binding(join, function.tp, function)),
+                      build(
+                        Rest((_, o) => SIR.Apply(joinVar, o, scope.result, none), small = true)
+                      ),
+                      SIR.LetFlags.None,
+                      anns
+                    )
+                else
+                    val value = SIR.Var(fresh("value"), tp, none)
+                    val function = SIR.LamAbs(
+                      value,
+                      SIR.LamAbs(after, rest.build(value, after), scala.Nil, none),
+                      scala.Nil,
+                      none
+                    )
+                    val joinVar = SIR.Var(join, function.tp, none)
+                    SIR.Let(
+                      scala.List(Binding(join, function.tp, function)),
+                      build(
+                        Rest(
+                          (v, o) =>
+                              SIR.Apply(
+                                SIR.Apply(joinVar, v, SIRType.Fun(outType, scope.result), none),
+                                o,
+                                scope.result,
+                                none
+                              ),
+                          small = true
+                        )
+                      ),
+                      SIR.LetFlags.None,
+                      anns
+                    )
+
+        /** The value of `sir` as a variable or a term with no operation, then what uses it. */
+        private def valueOf(sir: SIR, out: AnnotatedSIR, scope: Scope, anns: AnnotationsDecl)(
+            use: (AnnotatedSIR, AnnotatedSIR) => SIR
+        ): SIR =
+            if !mentions(sir, scope.effects) then use(annotated(plain(sir, scope)), out)
+            else
+                thread(
+                  sir,
+                  out,
+                  scope,
+                  Rest(
+                    (value, after) =>
+                        value match
+                            case _: SIR.Var | _: SIR.Const => use(value, after)
+                            case _ =>
+                                val name = fresh("value")
+                                SIR.Let(
+                                  scala.List(Binding(name, value.tp, value)),
+                                  use(SIR.Var(name, value.tp, none), after),
+                                  SIR.LetFlags.None,
+                                  anns
+                                )
+                    ,
+                    small = false
+                  )
+                )
+
+        /** The values of `terms`, in their order. */
+        private def valuesOf(
+            terms: scala.List[AnnotatedSIR],
+            out: AnnotatedSIR,
+            scope: Scope,
+            anns: AnnotationsDecl
+        )(use: (scala.List[AnnotatedSIR], AnnotatedSIR) => SIR): SIR = terms match
+            case scala.Nil => use(scala.Nil, out)
+            case head :: tail =>
+                valueOf(head, out, scope, anns)((value, after) =>
+                    valuesOf(tail, after, scope, anns)((values, last) => use(value :: values, last))
+                )
+
+        private def threadLet(let: SIR.Let, out: AnnotatedSIR, scope: Scope, rest: Rest): SIR = {
+            if SIR.LetFlags.isLazy(let.flags) then
+                unsupported("an operation of a step in a lazy value", let.anns)
+            if SIR.LetFlags.isRec(let.flags) then
+                // the functions of the group that have an operation, or call one that has
+                val names = let.bindings.map(_.name)
+                var threadedNames = Set.empty[String]
+                var changed = true
+                while changed do
+                    changed = false
+                    let.bindings.foreach { b =>
+                        if !threadedNames(b.name) && mentions(
+                              b.value,
+                              (scope.effects -- names) ++ threadedNames
+                            )
+                        then
+                            threadedNames += b.name
+                            changed = true
+                    }
+                val hidden = scope.hides(names)
+                val inner = hidden.copy(functions = hidden.functions ++ let.bindings.collect {
+                    case b if threadedNames(b.name) =>
+                        val arity = lambda(b.value)._1.length
+                        b.name -> Threaded(arity, threadedType(b.tp, arity, let.anns))
+                })
+                val withPlain =
+                    withDefinitions(inner, let.bindings.filterNot(b => threadedNames(b.name)))
+                val bindings = let.bindings.map { b =>
+                    if threadedNames(b.name) then
+                        val value = threadedFunction(b.value, withPlain, let.anns)
+                        Binding(b.name, value.tp, value)
+                    else Binding(b.name, b.tp, plain(b.value, withPlain))
+                }
+                SIR.Let(bindings, thread(let.body, out, withPlain, rest), let.flags, let.anns)
+            else
+                def lines(bindings: scala.List[Binding], out: AnnotatedSIR, scope: Scope): SIR =
+                    bindings match
+                        case scala.Nil => thread(let.body, out, scope, rest)
+                        case b :: tail =>
+                            val after = scope.hides(scala.List(b.name))
+                            def bind(value: SIR, tp: SIRType, next: SIR): SIR =
+                                SIR.Let(
+                                  scala.List(Binding(b.name, tp, value)),
+                                  next,
+                                  let.flags,
+                                  let.anns
+                                )
+                            if !mentions(b.value, scope.effects) then
+                                bind(
+                                  plain(b.value, scope),
+                                  b.tp,
+                                  lines(tail, out, withDefinitions(after, scala.List(b)))
+                                )
+                            else if b.value.isInstanceOf[SIR.LamAbs] then
+                                val value = threadedFunction(b.value, scope, let.anns)
+                                val arity = lambda(b.value)._1.length
+                                bind(
+                                  value,
+                                  value.tp,
+                                  lines(
+                                    tail,
+                                    out,
+                                    after.copy(functions =
+                                        after.functions + (b.name -> Threaded(arity, value.tp))
+                                    )
+                                  )
+                                )
+                            else
+                                thread(
+                                  b.value,
+                                  out,
+                                  scope,
+                                  Rest(
+                                    (value, next) => bind(value, b.tp, lines(tail, next, after)),
+                                    small = false
+                                  )
+                                )
+                lines(let.bindings, out, scope)
+        }
+
+        /** A function with an operation in it: it takes an `Out` after its parameters, and returns
+          * the `Out` after it.
+          */
+        private def threadedFunction(sir: SIR, scope: Scope, at: AnnotationsDecl): AnnotatedSIR = {
+            val (lambdas, body) = lambda(sir)
+            if body.tp != SIRType.Unit then
+                unsupported(
+                  s"a function with an operation returns a value, of type ${body.tp.show}",
+                  lambdas.headOption.map(_.anns).getOrElse(at)
+                )
+            val out = SIR.Var(fresh("out"), outType, none)
+            val inner = scope.hides(lambdas.map(_.param.name)).copy(result = outType)
+            val threaded: AnnotatedSIR = SIR.LamAbs(
+              out,
+              thread(body, out, inner, Rest((_, after) => after, small = true)),
+              scala.Nil,
+              none
+            )
+            lambdas.foldRight(threaded)((lam, term) =>
+                SIR.LamAbs(lam.param, term, lam.typeParams, lam.anns)
+            )
+        }
+
+        private def isContext(sir: SIR, scope: Scope): Boolean = sir match
+            case SIR.Var(name, _, _)  => scope.contexts(name)
+            case SIR.Cast(term, _, _) => isContext(term, scope)
+            case _                    => false
+
+        private def threadCall(
+            apply: SIR.Apply,
+            out: AnnotatedSIR,
+            scope: Scope,
+            rest: Rest
+        ): SIR = {
+            val (head, applies) = call(apply)
+            val args = applies.map(_.arg)
+            val anns = apply.anns
+            refName(head) match
+                case Some(name) if name.startsWith(Ops) =>
+                    val operation = name.stripPrefix(Ops)
+                    if args.isEmpty || !isContext(args.head, scope) then
+                        unsupported(
+                          s"the operation $operation is not given the context of its step",
+                          anns
+                        )
+                    valuesOf(args.tail, out, scope, anns)((values, after) =>
+                        operation match
+                            case "requireThat" =>
+                                val next = annotated(rest.build(SIR.Const.unit(anns), after))
+                                SIR.IfThenElse(
+                                  values.head,
+                                  next,
+                                  SIR.Error("the step is rejected", anns),
+                                  next.tp,
+                                  anns
+                                )
+                            case "observe" =>
+                                val env = scope.env.getOrElse(
+                                  unsupported("a read in a function outside the step", anns)
+                                )
+                                rest.build(applied(form("observe"), values :+ env), after)
+                            case "requireAuthorizedBy" | "requireBefore" | "requireAfter" |
+                                "transfer" =>
+                                next(applied(form(operation), values :+ after), rest, anns)
+                            case other => unsupported(s"the operation $other", anns)
+                    )
+                case Some(name) if scope.functions.contains(name) =>
+                    val function = scope.functions(name)
+                    if args.length != function.arity then
+                        unsupported(
+                          s"the function $name, with an operation, is given ${args.length} of its ${function.arity} arguments",
+                          anns
+                        )
+                    valuesOf(args, out, scope, anns)((values, after) =>
+                        next(
+                          applied(SIR.Var(name, function.tp, head.anns), values :+ after),
+                          rest,
+                          anns
+                        )
+                    )
+                case Some(name)
+                    if scope.definitions
+                        .contains(name) && args.exists(threadedArg(_, scope) != Arg.Plain) =>
+                    val kinds = args.map(threadedArg(_, scope))
+                    val second = asked.getOrElseUpdate((name, kinds), fresh(name))
+                    val tp = secondType(head.tp, kinds, anns)
+                    if args.zip(kinds)
+                            .exists((arg, kind) =>
+                                kind == Arg.Plain && mentions(arg, scope.effects)
+                            )
+                    then
+                        unsupported(
+                          s"the function $name is given a function with an operation, and an argument with an operation in it",
+                          anns
+                        )
+                    val values = args.zip(kinds).collect {
+                        case (arg, Arg.Plain)       => annotated(plain(arg, scope))
+                        case (arg, _: Arg.Function) => function(arg, scope, anns)
+                    }
+                    next(applied(SIR.Var(second, tp, head.anns), values :+ out), rest, anns)
+                case _ =>
+                    if isContext(head, scope) || args.exists(isContext(_, scope)) then
+                        unsupported(
+                          "the context of a step is given to a function with no definition in the program",
+                          anns
+                        )
+                    // a call with an operation in an argument: the arguments are lines
+                    valuesOf(head :: args, out, scope, anns)((values, after) =>
+                        rest.build(
+                          applies
+                              .zip(values.tail)
+                              .foldLeft(values.head)((f, pair) =>
+                                  SIR.Apply(f, pair._2, pair._1.tp, pair._1.anns)
+                              ),
+                          after
+                        )
+                    )
+        }
+
+        /** The lines after a call that gives the next `Out`. */
+        private def next(call: AnnotatedSIR, rest: Rest, anns: AnnotationsDecl): SIR = {
+            val out = SIR.Var(fresh("out"), outType, none)
+            SIR.Let(
+              scala.List(Binding(out.name, outType, call)),
+              rest.build(SIR.Const.unit(anns), out),
+              SIR.LetFlags.None,
+              anns
+            )
+        }
+
+        /** How an argument of a call of a function with a definition is threaded. */
+        private def threadedArg(arg: AnnotatedSIR, scope: Scope): Arg = arg match
+            case _ if isContext(arg, scope) => Arg.Context
+            case SIR.Var(name, _, _) if scope.functions.contains(name) =>
+                Arg.Function(scope.functions(name).arity)
+            case lam: SIR.LamAbs if mentions(lam, scope.effects) =>
+                Arg.Function(lambda(lam)._1.length)
+            case _ => Arg.Plain
+
+        /** An argument that is a function with an operation, threaded. */
+        private def function(arg: AnnotatedSIR, scope: Scope, at: AnnotationsDecl): AnnotatedSIR =
+            arg match
+                case SIR.Var(name, _, anns) => SIR.Var(name, scope.functions(name).tp, anns)
+                case lam: SIR.LamAbs        => threadedFunction(lam, scope, at)
+                case other => unsupported("a function with an operation in this form", other.anns)
+
+        /** The type of the second definition of a function of type `tp`. */
+        private def secondType(tp: SIRType, args: scala.List[Arg], at: AnnotationsDecl): SIRType =
+            (tp, args) match
+                case (SIRType.TypeLambda(params, body), _) =>
+                    SIRType.TypeLambda(params, secondType(body, args, at))
+                case (SIRType.Unit, scala.Nil) => SIRType.Fun(outType, outType)
+                case (SIRType.Fun(in, out), Arg.Plain :: tail) =>
+                    SIRType.Fun(in, secondType(out, tail, at))
+                case (SIRType.Fun(_, out), Arg.Context :: tail) => secondType(out, tail, at)
+                case (SIRType.Fun(in, out), Arg.Function(arity) :: tail) =>
+                    SIRType.Fun(threadedType(in, arity, at), secondType(out, tail, at))
+                case (other, scala.Nil) =>
+                    unsupported(
+                      s"a function with an operation returns a value, of type ${other.show}",
+                      at
+                    )
+                case (other, _) =>
+                    unsupported(
+                      s"a function of type ${other.show} is given the context, or a function with an operation, as an argument it does not have",
+                      at
+                    )
+    }
+}
