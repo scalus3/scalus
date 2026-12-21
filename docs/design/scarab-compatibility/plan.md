@@ -43,8 +43,9 @@ None was reproduced by running it, so each step starts with a failing test.
   for each step.
 - Steps 1 to 6 are small defects, each with its own issue (#558 to #563). Each is one PR that
   closes its issue.
-- Steps 7 and 9 get their own issues when they are discussed with ottobot-ai. Step 8 waits for
-  their data.
+- Step 7 has an issue for its design choice,
+  [#566](https://github.com/scalus3/scalus/issues/566). The items of step 9 get their own issues
+  when they are discussed with ottobot-ai. Step 8 waits for their data.
 - Steps 1 to 6 are independent. Steps 1 to 4 come first, because they change a verdict, a budget,
   or whether a valid transaction decodes. Of these, Scarab's gates need only steps 1 and 3.
 
@@ -274,6 +275,8 @@ one release.
 
 ### 7. Amounts wider than `Long` (breaking)
 
+- **Issue:** [#566](https://github.com/scalus3/scalus/issues/566), where the representation is
+  chosen.
 - **Haskell** (cardano-ledger-conway 1.23):
 
   | Value | On the wire | In memory |
@@ -336,15 +339,29 @@ one release.
   - **C. Wide types only where needed.** Quantities become wide; `Coin` stays `Long` except in
     pledge, cost, proposals and parameters. That makes two kinds of `Coin`, and it still breaks
     `PoolRegistration` and `ProtocolParams`.
+  - **D. `scalus.cardano.ledger.Word64` as the stored type.** `Word64` already exists, for
+    metadata labels, `constr` tags and pointers. Its encoder writes a value from 2^63 as an
+    8-byte unsigned integer, as `decodeWord64` expects. `Coin` and output quantities would be
+    `Word64`, `mint` would stay `Long`, and arithmetic would happen in a wider type, as in
+    Haskell's split between compact form and `Integer`.
+    - The types state the CDDL ranges and the sign.
+    - `Value` and `Coin` are signed arithmetic types today (differences, balancing,
+      `negativeAssets`). With `Word64` amounts they need a second, signed type for that
+      arithmetic, which reaches the TxBuilder.
+    - The CEK keeps `Word64`'s wrapping `+`, `-` and `*` for `constr` tags. Amounts would use
+      checked versions added beside them.
+- **Found on the way:** the `Word64` decoder reads a negative CBOR integer as a large unsigned
+  value, which `decodeWord64` rejects. `Metadata` keys are `Word64`, so a transaction with a
+  negative metadata label decodes in Scalus, and the node rejects it. This needs a fix whatever
+  the option.
 - **Proposed:**
   - **7a, now, with no type change:** compute conservation and balancing in `BigInt` internally.
     This fixes case 2.
-  - **7b:** option A, with `ProtocolVersion.minor` as a `Long`, in the MiMa-breaking release of
-    plutus4 step 14 (see [Relation to plutus4](#relation-to-plutus4)).
-- **Decide:**
-  - the option;
-  - the release;
-  - whether to discuss it with ottobot-ai in its own issue.
+  - **7b:** option A, with `Word64` as the codec of the wire range and `ProtocolVersion.minor` as
+    a `Long`, in the MiMa-breaking release of plutus4 step 14 (see
+    [Relation to plutus4](#relation-to-plutus4)). Option D is the alternative, if compact,
+    sign-typed storage is worth a second arithmetic type.
+- **Decide,** in #566: the option and the release.
 - **Depends on:** 7a on nothing; 7b on a release that may break MiMa.
 - **Done when:**
   - These decode, round-trip and get the node's verdict, each with an amount of 2^64 − 1:
