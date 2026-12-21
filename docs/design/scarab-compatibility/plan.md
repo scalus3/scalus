@@ -32,7 +32,8 @@ None was reproduced by running it, so each step starts with a failing test.
 
 ## Tracking
 
-- The umbrella issue on `scalus3/scalus` (#TBD) has one checklist line for each step.
+- The umbrella issue [#565](https://github.com/scalus3/scalus/issues/565) has one checklist line
+  for each step.
 - Steps 1 to 6 are small defects, each with its own issue (#558 to #563). Each is one PR that
   closes its issue.
 - Steps 7 and 9 get their own issues when they are discussed with ottobot-ai. Step 8 waits for
