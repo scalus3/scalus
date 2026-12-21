@@ -18,9 +18,16 @@ differences as issues on their fork:
 - [#5](https://github.com/ottobot-ai/scalus/issues/5): an RFC on splitting
   `scalus-cardano-ledger`.
 
-Scarab waits for a Scalus release that replays Preview and preprod from genesis with the same
-results as `db-analyser` ([scarab#1879](https://github.com/KD5UJC-XYZ/scarab/issues/1879)). That
-is the goal of this plan. A different verdict or budget breaks such a replay.
+Scarab's node uses only the Scalus VM. `scalus-cardano-ledger` stays in a test-only module, where
+Scarab checks it against cardano-ledger
+([Scarab ADR 0027](https://github.com/KD5UJC-XYZ/scarab/blob/main/docs/adr/0027-own-uplc-evaluator-as-a-correctness-backend.md),
+amendment of 2026-12-14).
+
+Before a node may forge with `--plutus-vm scalus`, a Maven Central release of Scalus has to pass
+two kinds of check: Scarab's three-way gates, and its replays of Preview and preprod from genesis
+([scarab#1879](https://github.com/KD5UJC-XYZ/scarab/issues/1879)). Only the VM steps (1 and 3)
+count for that. The ledger steps make `scalus-cardano-ledger` agree with cardano-ledger, for
+Scarab's cross-checks and for Scalus's own emulator.
 
 The findings were checked by reading the code against these versions:
 
@@ -39,7 +46,7 @@ None was reproduced by running it, so each step starts with a failing test.
 - Steps 7 and 9 get their own issues when they are discussed with ottobot-ai. Step 8 waits for
   their data.
 - Steps 1 to 6 are independent. Steps 1 to 4 come first, because they change a verdict, a budget,
-  or whether a valid transaction decodes.
+  or whether a valid transaction decodes. Of these, Scarab's gates need only steps 1 and 3.
 
 ## Findings
 
@@ -51,8 +58,9 @@ None was reproduced by running it, so each step starts with a failing test.
 | Indefinite-length CBOR in `TransactionOutput` and other decoders | #4 | Scalus cannot decode a valid transaction | 4 |
 | `State.stakeDistribution` never written | #4 | rules correct, `Emulator.ledgerState` stale | 5 |
 | `UplcParser` string escapes | #2 | differs, off the ledger path | 6 |
-| Output asset quantity ≥ 2^63 | #4 | Scalus cannot decode a valid transaction or UTxO | 7 |
-| `Coin` ≥ 2^63, `ProtocolVersion.minor` > `Int.MaxValue` | #4 | fails at decode, Haskell fails in a rule | 7 |
+| Output asset quantity ≥ 2^63; sums past `Long` | #4 | Scalus cannot decode or balance a valid transaction | 7 |
+| `Coin` ≥ 2^63 in a pool pledge or a proposal; header `minor` ≥ 2^31 | #4 and found while checking it | Scalus cannot decode a valid transaction or block | 7 |
+| `Coin` ≥ 2^63 elsewhere | #4 | fails at decode, Haskell fails in a rule | 7 |
 | Extreme cost-model arithmetic (506 of 5,661 cases) | #1 | unknown, needs their cases | 8 |
 | 410–780 KB allocated per evaluation | #3 | unknown, needs a profile | 8 |
 | Cancellation hook `Stop[S]` | #3 | request | 9 |
@@ -87,6 +95,49 @@ None was reproduced by running it, so each step starts with a failing test.
   - On `00171` both voter checks fail, and the two sides list them in a different order. Haskell
     applies a transaction through MEMPOOL, which seems to reverse the failures of LEDGER. This
     comes from reading the source, not from a run.
+
+## Relation to plutus4
+
+The [plutus4 plan](../plutus4/plan.md) prepares protocol version 12 (Dijkstra, Plutus V4). This
+plan aligns Scalus with the node on what is already on the chain. The two plans share code and
+one release.
+
+- **Scarab's gates and plutus4 0b, 0c.** Scarab's eligibility includes plutus 1.73 at protocol
+  version 12 for Leios, which is plutus4 0b and 0c. The snapshot that ottobot-ai tested already had
+  them:
+  - their 273 of 273 Leios chain scripts;
+  - the `writeBits` bound;
+  - the program version checks (#419, #425).
+
+  Scarab's gates need a release with 0b, 0c and steps 1 and 3 of this plan.
+- **VM.**
+  - Step 3 is the history side of the variant table of 0c: variants A to C here, F and G there.
+  - Step 1 sits beside 0c's checks of a deserialised script (`PlutusScript.isWellFormed`).
+  - `insertCoin` is not a defect for the reason 0c records. The Value cost changes of plutus 1.71
+    to 1.73 are numbers only, and Scalus takes the numbers from the chain.
+- **Ledger decoders.**
+  - [01, Today](../plutus4/01-ledger-model.md#today-one-model-conway-shape) lists the pattern:
+    - maps of definite length only;
+    - duplicates handled differently from type to type;
+    - borer's own `Map` decoder keeps the last value;
+    - "choose the decoder by the CDDL".
+  - plutus4 steps 1 to 3 fixed this in the body, the witness set, the auxiliary data, the
+    certificates and the redeemers. ottobot-ai's empty-inputs finding was fixed by step 3
+    (`04bf138a9`).
+  - Steps 2 and 4 here finish that audit for the types plutus4 did not touch. They use its helpers:
+    `LedgerMap`, decoders that take the protocol version, and version gates.
+  - Step 2 also has a rule of version 12: an empty outer map fails (`decodeDijkstra`).
+- **The breaking release.**
+  - plutus4 step 14 removes `requiredSigners` in a release that may break MiMa. Which release that
+    is remains an open question there.
+  - The Dijkstra release records breaks in `PoolRegistration` and `AlonzoFormat`.
+  - Step 7 goes into the same release, with one Upgrading section. `PoolRegistration` changes in
+    both plans: `blsKey`, and `pledge` and `cost`.
+- **Ledger state.** plutus4 step 15 needs a note on how the emulator keeps account balances
+  (direct deposits, balance intervals). Step 5 asks whether the instant stake changes with each
+  transaction. That is the same bookkeeping, so decide step 5 in that note.
+- **Shared vectors.** The RFC (#5) offers three-way vectors for guards, the V4 script context and
+  the rules of version 12. They can serve as evidence for plutus4 steps 4, 9, 10 and 15.
 
 ## Steps
 
@@ -131,7 +182,8 @@ None was reproduced by running it, so each step starts with a failing test.
 - **Not in scope:** Scalus decodes a negative output quantity, then rejects it in
   `OutputsHaveNotEnoughCoinsValidator`. Haskell rejects it at decode. The verdict is the same.
   Step 7 may change it with the type.
-- **Depends on:** nothing.
+- **Depends on:** nothing. It continues the decoder work of plutus4 (see
+  [Relation to plutus4](#relation-to-plutus4)).
 - **Done when:**
   - at protocol version 9 and later, an output value or a `mint` with a zero amount, an empty
     policy map or a repeated key fails to decode;
@@ -194,7 +246,7 @@ None was reproduced by running it, so each step starts with a failing test.
     `Shelley/Rules/Utxo.hs`).
 - **Decide:** either keep the field up to date with each transaction, from the consumed and
   produced outputs, or fill it in the snapshot from `instantStake`. Removing the field breaks
-  MiMa.
+  MiMa. Decide it in the note on account balances of plutus4 step 15.
 - **Depends on:** nothing.
 - **Done when:** after ottobot-ai's `test_1`, the field holds Haskell's instant stake.
 
@@ -220,36 +272,94 @@ None was reproduced by running it, so each step starts with a failing test.
 - **Depends on:** nothing.
 - **Done when:** the cases above parse as in Haskell.
 
-### 7. Unsigned amounts (breaking)
+### 7. Amounts wider than `Long` (breaking)
 
-- **Scope:**
-  - `Coin(value: Long)` and asset quantities (`SortedMap[AssetName, Long]`) are read with
-    `readLong`. That fails on values of 2^63 or more.
-  - Haskell decodes `Coin` and output quantities as `Word64` (`Coin.hs`, `Mary/Value.hs`), and
-    `mint` as `Int64`.
-  - `ProtocolVersion.minor` is an `Int`. In conway 1.23 `pvMinor` is a `Word32`
-    (`BaseTypes.hs`), and the CDDL has `uint .size 4`.
-- **Impact:**
-  - An output quantity between 2^63 and 2^64 − 1 is valid: several `Int64` mints can be merged
-    into one output. Scalus cannot decode such a transaction or UTxO.
-  - `Coin` values that large exceed the total supply. A transaction with one fails in a Haskell
-    rule, and in Scalus at decode.
-  - A `minor` above `Int.MaxValue` fails `ProposalCantFollow` in Haskell, and at decode in Scalus.
+- **Haskell** (cardano-ledger-conway 1.23):
+
+  | Value | On the wire | In memory |
+  |---|---|---|
+  | `Coin` | `Word64` (`decodeWord64`, `Coin.hs`) | `Integer`; `Word64` in compact form |
+  | output asset quantity | `Word64`, not zero from version 9 (`Mary/Value.hs`) | `Integer` |
+  | `mint` quantity | `Int64` (`decodeIntegerBounded64`) | `Integer` |
+  | `ProtVer.pvMinor` | `Word32` (`BaseTypes.hs`; CDDL `uint .size 4`) | `Word32` |
+
+  Arithmetic is on `Integer`, so no sum overflows.
+- **Scalus:**
+  - `Coin(value: Long)` and asset quantities (`SortedMap[AssetName, Long]`) are both read with
+    `readLong`, which fails from 2^63.
+  - Their arithmetic uses `Math.addExact` and throws on overflow.
+  - `ProtocolParams` holds the deposits and `minPoolCost` as `Long`.
+  - `ProtocolVersion` is `(major: Int, minor: Int)`.
+- **Valid data that Scalus cannot handle:**
+  1. An output quantity from 2^63 to 2^64 − 1. One mint is at most 2^63 − 1, but the outputs of
+     two mints can be merged into one.
+  2. Sums past `Long`, even with today's decoding. Spending two UTxOs that each hold 2^63 − 1 of
+     one token throws in the conservation check. Haskell's `Integer` does not overflow.
+  3. A pool pledge of 2^63 or more. The POOL rule bounds the cost from below
+     (`StakePoolCostTooLowPOOL`) and never bounds the pledge.
+  4. Proposals:
+     - A treasury withdrawal is checked for registered accounts, the network, the guardrails
+       policy hash and a positive sum, but never against the treasury.
+     - A parameter change is checked only for the values that must not be zero
+       (`ppuWellFormed`).
+     - A guardrails script may reject such values; a network without one accepts them.
+       ottobot-ai's Dugite `test_5223` to `test_5225` are such proposals.
+     - If a parameter change with such a value were enacted, `ProtocolParams` could not hold it.
+  5. A block header whose protocol minor version is 2^31 or more. The header check bounds only the
+     major version.
+- **The same verdict, a different failure:**
+  - A fee, output lovelace, a paid deposit, a withdrawal, a donation, the total collateral or the
+    treasury value of 2^63 or more exceeds the supply (about 4.5 × 10^16). The node rejects such a
+    transaction in a rule, and Scalus at decode.
+  - A hard-fork proposal with such a minor version fails `ProposalCantFollow`.
+- **Not affected:**
+  - on-chain code, because the on-chain `Value` holds `BigInt`;
+  - the script context, which translates to `BigInt`;
+  - Scarab's node, which uses only the VM.
+- **Unknown:** whether cases 1 to 5 exist on mainnet, preview or preprod. A db-sync query would
+  tell: `ma_tx_out.quantity`, `pool_update.pledge`, `treasury_withdrawal.amount`,
+  `param_proposal`.
+- **Options:**
+  - **A. `BigInt` inside, as in Haskell.** `Coin(value: BigInt)` and `BigInt` quantities, with
+    the codecs checking the `Word64` and `Int64` ranges.
+    - Arithmetic is exact everywhere, and it matches the on-chain `Value`.
+    - The cost is one object per amount. The standard `BigInt` keeps a value that fits in a `long`
+      field, and creates a `BigInteger` only beyond it (`_long` in scala-library 2.13.16).
+    - The break hits every reader of `coin.value`. `Long` overloads (`Coin(2_000_000L)`,
+      `Value.lovelace(Long)`, `Value.asset(…, Long)`) and an exact `toLong` keep most user code
+      compiling.
+  - **B. `Long` read as unsigned.** The signatures stay, so MiMa may pass.
+    - Every comparison, print and check must know that the value is unsigned.
+    - `MultiAsset` holds signed `mint` and unsigned outputs in one type, so `negativeAssets` would
+      flag a valid output above 2^63.
+    - Mistakes give wrong answers, not compile errors.
+  - **C. Wide types only where needed.** Quantities become wide; `Coin` stays `Long` except in
+    pledge, cost, proposals and parameters. That makes two kinds of `Coin`, and it still breaks
+    `PoolRegistration` and `ProtocolParams`.
+- **Proposed:**
+  - **7a, now, with no type change:** compute conservation and balancing in `BigInt` internally.
+    This fixes case 2.
+  - **7b:** option A, with `ProtocolVersion.minor` as a `Long`, in the MiMa-breaking release of
+    plutus4 step 14 (see [Relation to plutus4](#relation-to-plutus4)).
 - **Decide:**
-  - the type of quantities and `Coin` (unsigned `Long`, `BigInt`, or a new value class);
-  - which release takes the MiMa break;
+  - the option;
+  - the release;
   - whether to discuss it with ottobot-ai in its own issue.
-
-  The types appear across `Value`, the TxBuilder, `ToData`, and the Java and JS APIs.
-- **Depends on:** a release that may break MiMa.
-- **Done when:** a UTxO with an output quantity of 2^64 − 1 decodes, round-trips, and spends.
+- **Depends on:** 7a on nothing; 7b on a release that may break MiMa.
+- **Done when:**
+  - These decode, round-trip and get the node's verdict, each with an amount of 2^64 − 1:
+    - a UTxO with that output quantity;
+    - a pool registration with that pledge;
+    - a treasury withdrawal proposal with that amount.
+  - A transaction that spends two UTxOs of 2^63 − 1 each balances.
 
 ### 8. Waiting on data
 
 - **Extreme cost models (#1):** 506 of 5,661 synthetic cases differ (391 `success -> budget`,
   115 `evaluation -> budget`). Scalus saturates its cost arithmetic already (`satPlus`, `satMul`,
   `CostingInteger.fromBigInt`). Ask for the cases, then find the formula or the rounding that
-  differs.
+  differs. Scarab's ADR 0027 calls them non-blocking: parameters such as all-`Int64.MinValue`,
+  which no public network uses.
 - **Allocation per evaluation (#3):**
   - ottobot-ai measured 410–780 KB per run of a small program. They found five tiny-budget
     programs in the NDC `uplc-turbo` corpus that miss its memory limit.
