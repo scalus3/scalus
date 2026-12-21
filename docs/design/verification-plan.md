@@ -501,7 +501,9 @@ The items are the steps of the design, with the same numbers from 1 on.
    context: what the step asks for
    is passed from one line to the next in local values, so the script and the model are made of
    one SIR with no effect in it, and the pass makes the form of `foreach` with an operation in
-   its function from the definition of `foreach`. Proposed 2026-12-19, and not built. A spike
+   its function from the definition of `foreach`. Proposed 2026-12-19, and built 2026-12-21 on
+   the counter and the pool, where it costs less than both forms with a monad; some forms of a
+   step are refused yet. A spike
    with a monad and dotty-cps-async's transform is done (2026-12-17 to 2026-12-19), in
    `scalus-state-machine`, on a counter and on a step with branches, a read and a loop; the
    monad kept costs from a half more to nearly twice on chain, and is rejected.
