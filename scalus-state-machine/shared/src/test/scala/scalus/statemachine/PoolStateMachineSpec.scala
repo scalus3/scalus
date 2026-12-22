@@ -61,11 +61,18 @@ object PoolStateMachine {
                         else BigInt(0)
                     continue(PoolState(s.owner, s.deadline, s.pending, s.total + fee))
         }
+}
+
+/** The step of [[PoolStateMachine]] as a script, for the tests to run. */
+@Compile
+object PoolStateMachineScript {
 
     /** Succeeds where the step's result, as data, is `expected`. */
-    def stepIs(s: Data, a: Data, env: Data, expected: Data): Unit =
+    def checkStep(s: Data, a: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
-          step(s.to[PoolState], a.to[PoolAction], env.to[Env]).toData == expected
+          PoolStateMachine
+              .step(s.to[PoolState], a.to[PoolAction], env.to[Env])
+              .toData == expected
         )
 }
 
@@ -139,7 +146,7 @@ class PoolStateMachineSpec extends AnyFunSuite {
     }
 
     test("the step compiles, and the script agrees with the JVM") {
-        val compiled = PlutusV3.compile(PoolStateMachine.stepIs)
+        val compiled = PlutusV3.compile(PoolStateMachineScript.checkStep)
         def run(s: PoolState, a: PoolAction, expected: Data) =
             (compiled.program $ s.toData $ a.toData $ env.toData $ expected).evaluateDebug
         val actions = Seq(
