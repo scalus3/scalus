@@ -4,9 +4,12 @@ import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.address.{Address, Network, StakeAddress, StakePayload}
 import scalus.cardano.ledger.*
 import scalus.cardano.ledger.TransactionException.*
+import scalus.cardano.ledger.TransactionWitnessSet.given
+import scalus.cardano.node.emulator.{ChainConfig, DropReason, TxStatus}
+import scalus.cardano.node.stream.ChainPoint
 import scalus.cardano.txbuilder.TxBuilder
 import scalus.testing.kit.Party.Alice
-import scalus.uplc.PlutusV3
+import scalus.uplc.{PlutusV3, Term}
 import scalus.uplc.builtin.{ByteString, Data}
 
 import scala.collection.immutable.SortedMap
@@ -117,6 +120,13 @@ class DijkstraRejectionsTest extends AnyFunSuite {
             e.reasons
         }.flatten
 
+    /** As [[undecodable]], for a tx that need not fail. */
+    private def undecodableOf(version: ProtocolVersion, tx: Transaction): Seq[String] =
+        emulator(version)
+            .ledgerFailures(tx)
+            .collect { case e: UndecodableTransactionException => e.reasons }
+            .flatten
+
     private def unsupported(version: ProtocolVersion, tx: Transaction): Seq[String] =
         failures(version, tx).collect { case e: UnsupportedFeaturesException =>
             e.features
@@ -170,6 +180,102 @@ class DijkstraRejectionsTest extends AnyFunSuite {
         assert(
           rules.DecodableTransactionValidator.validate(at12, rules.State(), tx) == Right(())
         )
+    }
+
+    test(
+      "a native script with RequireGuard is undecodable at protocol version 11, wherever it is"
+    ) {
+        val signature = Timelock.Signature(Alice.addrKeyHash)
+        val guard = Timelock.RequireGuard(stakeKey)
+        // Alice signs, so every one of them but the last holds without the guard
+        val scripts = Seq(
+          Timelock.AnyOf(IndexedSeq(signature, guard)),
+          Timelock.MOf(1, IndexedSeq(signature, Timelock.AllOf(IndexedSeq(guard)))),
+          guard
+        )
+        def withRef(script: Timelock)(output: Sized[TransactionOutput]) =
+            Sized(
+              Output(
+                output.value.address,
+                output.value.value,
+                None,
+                Some(ScriptRef(Script.Native(script)))
+              ): TransactionOutput
+            )
+        def places(tx: Transaction, script: Timelock): Seq[(String, Transaction)] = {
+            val auxiliary = AuxiliaryData.AlonzoFormat(nativeScripts = IndexedSeq(script))
+            Seq(
+              "a witness" -> tx.withWitness(
+                _.copy(nativeScripts =
+                    TaggedSortedMap.from[ScriptHash, Script.Native](Seq(Script.Native(script)))
+                )
+              ),
+              "a reference script" -> changed(tx)(b =>
+                  b.copy(outputs = withRef(script)(b.outputs.head) +: b.outputs.tail)
+              ),
+              "a reference script" -> changed(tx)(b =>
+                  b.copy(collateralReturnOutput = Some(withRef(script)(b.outputs.head)))
+              ),
+              "the auxiliary data" -> tx.copy(auxiliaryData = Some(KeepRaw(auxiliary)))
+            )
+        }
+        for
+            script <- scripts
+            (place, tx) <- places(payment(v11), script)
+        do
+            assert(
+              undecodable(v11, tx).exists(r => r.contains("RequireGuard") && r.contains(place)),
+              s"$script in $place"
+            )
+        // without the guard, or from protocol version 12, the same forms decode
+        for (_, tx) <- places(payment(v11), signature) do assert(undecodableOf(v11, tx).isEmpty)
+        for (_, tx) <- places(payment(v12), scripts.head) do assert(undecodableOf(v12, tx).isEmpty)
+    }
+
+    test("a tx of a block with isValid = false does not return to the mempool at version 12") {
+        val failing = Script.PlutusV3(Term.Error().plutusV3.cborByteString)
+        val locked = Utxo(
+          scriptInput,
+          Output(
+            Address(Network.Mainnet, Credential.ScriptHash(failing.scriptHash)),
+            Value.ada(10),
+            DatumOption.Inline(Data.unit)
+          )
+        )
+        def run(version: ProtocolVersion, config: ChainConfig): (Emulator, Transaction) = {
+            val context = rules.Context.testMainnet()
+            val funds = emulator(version).utxos.filter(_._2.address == alice)
+            val e = Emulator.withState(
+              EmulatorInitialState.empty.withUtxos(funds + (locked.input -> locked.output)),
+              context.copy(env = context.env.copy(params = params(version))),
+              config
+            )
+            val tx = TxBuilder
+                .withConstMaxBudgetEvaluator(
+                  CardanoInfo.mainnet.copy(protocolParams = params(version))
+                )
+                .spend(locked, Data.unit, failing)
+                .complete(funds, alice)
+                .sign(Alice.signer)
+                .transaction
+                .copy(isValid = false)
+            val forged = e.produceBlock(ChainPoint.origin, Seq(tx))
+            assert(forged.isRight, forged)
+            assert(e.rollback(1).isRight)
+            (e, tx)
+        }
+        for config <- Seq(ChainConfig.manual, ChainConfig.instant) do
+            val (e, tx) = run(v12, config)
+            assert(e.mempoolTxs.isEmpty)
+            assert(e.appliedTxLog.isEmpty)
+            e.txStatus(tx.id) match
+                case TxStatus.Dropped(DropReason.Invalid(error)) =>
+                    assert(error.rule.contains("UndecodableTransaction"), error)
+                case other => fail(s"$other")
+        // below it the flag decodes, so the tx returns
+        val (e, tx) = run(v11, ChainConfig.manual)
+        assert(e.mempoolTxs == Seq(tx))
+        assert(e.txStatus(tx.id) == TxStatus.Pending)
     }
 
     test("a stake certificate without a deposit is rejected from protocol version 12") {

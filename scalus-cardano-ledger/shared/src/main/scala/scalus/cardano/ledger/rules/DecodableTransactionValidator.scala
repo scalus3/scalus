@@ -1,6 +1,8 @@
 package scalus.cardano.ledger
 package rules
 
+import scala.annotation.tailrec
+
 /** Rejects a tx that the ledger cannot decode at the protocol version of the environment, though
   * the model holds it.
   *
@@ -9,7 +11,8 @@ package rules
   *   - from protocol version 12, a stake registration or deregistration without a deposit
   *     (`DijkstraTxCert`: "Certificates without deposits are no longer supported");
   *   - below protocol version 12, the forms that Dijkstra introduced: a script-hash guard, keys 24
-  *     to 27 of the body and the BLS key of a pool registration.
+  *     to 27 of the body, the BLS key of a pool registration and a `RequireGuard` in a native
+  *     script that the tx carries, whether or not the script runs.
   *
   * The `isValid` flag is not checked here: from protocol version 12 only the mempool form of a tx
   * rejects `false`, and a tx of a block can have it. See [[IsValidFlagOnSubmit]].
@@ -27,7 +30,7 @@ object DecodableTransactionValidator extends STS.Validator {
                     case Certificate.UnregCert(credential, None) =>
                         s"stake deregistration of $credential without a deposit"
                 }
-            else UnsupportedFeaturesValidator.dijkstraFeatures(event)
+            else UnsupportedFeaturesValidator.dijkstraFeatures(event) ++ requireGuards(event)
         if reasons.isEmpty then success
         else
             failure(
@@ -38,10 +41,42 @@ object DecodableTransactionValidator extends STS.Validator {
               )
             )
     }
+
+    /** The native scripts with a `RequireGuard` that `tx` carries, by the place that holds them. */
+    private def requireGuards(tx: Transaction): Seq[String] = {
+        val body = tx.body.value
+        val witnesses = tx.witnessSet.nativeScripts.toMap.values.map(_.script)
+        val references = (body.outputs.view ++ body.collateralReturnOutput)
+            .flatMap(_.value.scriptRef)
+            .map(_.script)
+            .collect { case Script.Native(timelock) => timelock }
+        val auxiliary = tx.auxiliaryData.toSeq.flatMap(_.value.getNativeScripts)
+        for
+            (place, scripts) <- Seq(
+              "a witness" -> witnesses,
+              "a reference script of an output" -> references,
+              "the auxiliary data" -> auxiliary
+            )
+            script <- scripts
+            if hasRequireGuard(List(script))
+        yield s"RequireGuard in native script ${script.scriptHash} of $place"
+    }
+
+    /** Whether one of `scripts`, or a script inside them, is a `RequireGuard`. The scripts still to
+      * visit are on the heap, so the depth of a script does not matter.
+      */
+    @tailrec
+    private def hasRequireGuard(scripts: List[Timelock]): Boolean = scripts match
+        case Nil                            => false
+        case Timelock.RequireGuard(_) :: _  => true
+        case Timelock.AllOf(inner) :: rest  => hasRequireGuard(inner.toList ::: rest)
+        case Timelock.AnyOf(inner) :: rest  => hasRequireGuard(inner.toList ::: rest)
+        case Timelock.MOf(_, inner) :: rest => hasRequireGuard(inner.toList ::: rest)
+        case _ :: rest                      => hasRequireGuard(rest)
 }
 
-/** The check of the `isValid` flag that the mempool form of a tx adds, for a tx submitted to the
-  * emulator.
+/** The check of the `isValid` flag that the mempool form of a tx adds, for a tx that enters the
+  * mempool of the emulator: on a submit, and when the mempool is rebuilt.
   *
   * It's `decodeDijkstraTopTxInMempool` in cardano-ledger (Dijkstra/Tx.hs): from protocol version 12
   * a submitted tx with `isValid = false` fails to decode, because only the block producer marks a

@@ -598,7 +598,8 @@ case class EmulatorState private (
         if mempool.isEmpty then this else withMempoolOf(mempool.map(_.applied.tx), validate)
 
     /** The state with the mempool rebuilt from `txs` by the rules of revalidation, spec [RV-1] ..
-      * [RV-7]: each tx is applied in order on the tip snapshot at the current slot.
+      * [RV-7]: each tx is applied in order on the tip snapshot at the current slot. A tx whose
+      * `isValid` flag [[submit]] rejects is dropped, as an orphan tx of a block can be.
       */
     private def withMempoolOf(
         txs: Vector[Transaction],
@@ -615,7 +616,10 @@ case class EmulatorState private (
         val kept = Vector.newBuilder[MempoolEntry]
         var drops = statuses
         for tx <- txs if !onChain(tx.id) do
-            validate(base.context, base.ledger, tx) match
+            val validated = IsValidFlagOnSubmit
+                .check(tx, base.context.env.params.protocolVersion)
+                .flatMap(_ => validate(base.context, base.ledger, tx))
+            validated match
                 case Left(error) =>
                     val reason = DropReason.of(SubmitError.fromException(error))
                     drops = drops.updated(tx.id, TxStatus.Dropped(reason))
