@@ -106,4 +106,4 @@ inline def observe(index: BigInt)(using context: StepContext): Data =
 inline def continue[S](state: S): Option[S] = Option.Some(state)
 
 /** The step ends the machine. */
-inline def end[S]: Option[S] = Option.None
+inline def finish[S]: Option[S] = Option.None

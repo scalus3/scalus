@@ -30,7 +30,7 @@ object PoolAction {
   * without a value, a read, and an operation in a loop.
   */
 @Compile
-object PoolMachine {
+object PoolStateMachine {
 
     def step(s: PoolState, a: PoolAction, env: Env): Option[Step[PoolState]] =
         machine(env) {
@@ -51,7 +51,7 @@ object PoolMachine {
                 case PoolAction.PayAll =>
                     requireAfter(s.deadline)
                     s.pending.foreach(t => transfer(t.to, t.amount))
-                    end
+                    finish
                 case PoolAction.Adjust(observation) =>
                     val limit = observe(observation).to[BigInt]
                     val fee =
@@ -69,7 +69,7 @@ object PoolMachine {
         )
 }
 
-class PoolMachineSpec extends AnyFunSuite {
+class PoolStateMachineSpec extends AnyFunSuite {
 
     given Options = Options.release.copy(sirPasses = Seq(ThreadStepContext))
     private given scalus.uplc.eval.PlutusVM = scalus.uplc.eval.PlutusVM.makePlutusV3VM()
@@ -84,7 +84,7 @@ class PoolMachineSpec extends AnyFunSuite {
 
     test("a branch in the middle of a step, with no value") {
         assert(
-          PoolMachine.step(empty, PoolAction.Deposit(alice, 30), env) == Option.Some(
+          PoolStateMachine.step(empty, PoolAction.Deposit(alice, 30), env) == Option.Some(
             Step(
               Option.Some(PoolState(owner, 1000, List(Transfer(alice, 30)), 30)),
               List(Requirement.Before(1000), Requirement.AuthorizedBy(alice)),
@@ -93,7 +93,7 @@ class PoolMachineSpec extends AnyFunSuite {
           )
         )
         assert(
-          PoolMachine.step(empty, PoolAction.Deposit(bob, 200), env) == Option.Some(
+          PoolStateMachine.step(empty, PoolAction.Deposit(bob, 200), env) == Option.Some(
             Step(
               Option.Some(PoolState(owner, 1000, List(Transfer(bob, 200)), 200)),
               List(Requirement.Before(1000), Requirement.AuthorizedBy(bob)),
@@ -101,12 +101,12 @@ class PoolMachineSpec extends AnyFunSuite {
             )
           )
         )
-        assert(PoolMachine.step(empty, PoolAction.Deposit(bob, 0), env) == Option.None)
+        assert(PoolStateMachine.step(empty, PoolAction.Deposit(bob, 0), env) == Option.None)
     }
 
     test("an operation in a loop") {
         assert(
-          PoolMachine.step(two, PoolAction.PayAll, env) == Option.Some(
+          PoolStateMachine.step(two, PoolAction.PayAll, env) == Option.Some(
             Step(
               Option.None,
               List(Requirement.After(1000)),
@@ -115,14 +115,14 @@ class PoolMachineSpec extends AnyFunSuite {
           )
         )
         assert(
-          PoolMachine.step(empty, PoolAction.PayAll, env) ==
+          PoolStateMachine.step(empty, PoolAction.PayAll, env) ==
               Option.Some(Step(Option.None, List(Requirement.After(1000)), List.Nil))
         )
     }
 
     test("a read, and a branch in the middle of a step with a value") {
         assert(
-          PoolMachine.step(empty, PoolAction.Adjust(0), env) == Option.Some(
+          PoolStateMachine.step(empty, PoolAction.Adjust(0), env) == Option.Some(
             Step(
               Option.Some(PoolState(owner, 1000, List.Nil, 1)),
               List(Requirement.AuthorizedBy(owner)),
@@ -131,15 +131,15 @@ class PoolMachineSpec extends AnyFunSuite {
           )
         )
         assert(
-          PoolMachine.step(two, PoolAction.Adjust(0), env) ==
+          PoolStateMachine.step(two, PoolAction.Adjust(0), env) ==
               Option.Some(Step(Option.Some(two), List.Nil, List.Nil))
         )
         // no observation there: the step is rejected
-        assert(PoolMachine.step(two, PoolAction.Adjust(3), env) == Option.None)
+        assert(PoolStateMachine.step(two, PoolAction.Adjust(3), env) == Option.None)
     }
 
     test("the step compiles, and the script agrees with the JVM") {
-        val compiled = PlutusV3.compile(PoolMachine.stepIs)
+        val compiled = PlutusV3.compile(PoolStateMachine.stepIs)
         def run(s: PoolState, a: PoolAction, expected: Data) =
             (compiled.program $ s.toData $ a.toData $ env.toData $ expected).evaluateDebug
         val actions = Seq(
@@ -153,7 +153,7 @@ class PoolMachineSpec extends AnyFunSuite {
         val other: Option[Step[PoolState]] =
             Option.Some(Step(Option.Some(PoolState(owner, 7, List.Nil, 7)), List.Nil, List.Nil))
         for s <- Seq(empty, two); a <- actions do
-            PoolMachine.step(s, a, env) match
+            PoolStateMachine.step(s, a, env) match
                 case Option.Some(step) =>
                     val result = run(s, a, Option.Some(step).toData)
                     assert(result.isSuccess, s"at $s, $a: $result")
