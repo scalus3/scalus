@@ -380,9 +380,9 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - `MissingRequiredGuards` and `MalformedGuardDatums`;
   - the Dijkstra checks on V1–V3 contexts (`guardDijkstraFeaturesForPlutusV1toV3` in
     `Dijkstra/TxInfo.hs`): `DirectDepositsNotSupported`, `AccountBalanceIntervalsNotSupported`,
-    `RequiredTopLevelGuardsNotSupported` and `GuardScriptHashesNotSupported`, for keys 25, 26, 24
-    and script-hash guards; key 27 has none. Also V3 `txInfoSignatories` from `keyHashGuards`,
-    sorted;
+    `StartingAccountBalanceIntervalsNotSupported`, `RequiredTopLevelGuardsNotSupported` and
+    `GuardScriptHashesNotSupported`, for keys 25, 26, 27, 24 and script-hash guards. Also V3
+    `txInfoSignatories` from `keyHashGuards`, sorted;
   - from version 12, the reference scripts of the outputs the transaction creates, the
     collateral return included, among the scripts provided (CIP-0172);
   - explicit "not supported by the emulator" failures, so the emulator never accepts what the
@@ -413,6 +413,23 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     which both fail;
   - at version 12, a V3 script in a transaction with a direct deposit, and one in a transaction
     with an account balance interval, which both fail.
+
+- **Delivered as three PRs**, each from master: (a) the rejections; (b) the guard rules: script-hash
+  guards in the scripts needed, `RequireGuard` against `guards`, `MissingRequiredGuards` and
+  `MalformedGuardDatums`; (c) the reference scripts of the outputs the transaction creates.
+- **(a) Done.** Checked at cardano-ledger `03f4706cd8` (2026-12-19). Since the baseline upstream
+  rejects key 27 in a V1–V3 context too (`6026688579`, 2026-12-18). As delivered:
+  - `DecodableTransactionValidator` rejects what the ledger cannot decode at the protocol version,
+    with `UndecodableTransactionException`: the certificates without a deposit from 12, and a
+    script-hash guard, keys 24–27 and a pool BLS key below 12;
+  - `isValid = false` is rejected on submission to the emulator, not by a validator: a transaction
+    of a block can have the flag at 12, and the validators check those too;
+  - `UnsupportedFeaturesValidator` rejects keys 25–27 and a pool BLS key at 12, with
+    `UnsupportedFeaturesException`. Until (b) it also rejects every script-hash guard and key 24,
+    which the emulator would otherwise accept unchecked; (b) leaves only the Plutus-script guards;
+  - `txInfoSignatories` already came from `keyHashGuards`, sorted, since step 3;
+  - a body can still hold a `RequireGuard` native script below version 12. It does not hold there
+    today; (b) must keep it so when it evaluates `RequireGuard` against `guards`.
 
 ### 5. TxBuilder for key-hash and native guards
 

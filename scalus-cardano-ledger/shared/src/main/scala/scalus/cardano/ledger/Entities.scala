@@ -556,6 +556,33 @@ object TransactionException {
           s"Cannot collect the Plutus scripts of transactionId $transactionId: ${errors.mkString(", ")}"
         )
 
+    /** The ledger cannot decode the tx at `protocolVersion`, though the Scalus model holds it, so
+      * no ledger rule sees it and there is no ledger constructor.
+      *
+      * @param reasons
+      *   the parts of the tx that do not decode
+      */
+    final case class UndecodableTransactionException(
+        transactionId: TransactionHash,
+        protocolVersion: ProtocolVersion,
+        reasons: Seq[String]
+    ) extends TransactionException(
+          s"The ledger cannot decode transactionId $transactionId at protocol version ${protocolVersion.major}: ${reasons.mkString(", ")}"
+        )
+
+    /** The tx uses features of the ledger whose rules Scalus does not have yet. The ledger may
+      * accept the tx.
+      *
+      * @param features
+      *   the parts of the tx that are not supported
+      */
+    final case class UnsupportedFeaturesException(
+        transactionId: TransactionHash,
+        features: Seq[String]
+    ) extends TransactionException(
+          s"Not supported by the emulator in transactionId $transactionId: ${features.mkString(", ")}"
+        )
+
     final case class IllegalArgumentException(message: String) extends TransactionException(message)
 
     /** Short, stable name for the rule that raised `ex` — the exception's own name without the
@@ -623,6 +650,8 @@ object TransactionException {
         case _: PlutusScriptValidationException    => "PlutusScriptValidation"
         case _: PassedUnexpectedlyException        => "PassedUnexpectedly"
         case _: CollectErrorsException             => "CollectErrors"
+        case _: UndecodableTransactionException    => "UndecodableTransaction"
+        case _: UnsupportedFeaturesException       => "UnsupportedFeatures"
         case _: IllegalArgumentException           => "IllegalArgument"
 
     /** The cardano-ledger predicate-failure constructors that `ex` stands for, at the level that
@@ -752,8 +781,10 @@ object TransactionException {
             case _: OutputBootAddrAttrsTooBigException => Seq("OutputBootAddrAttrsTooBig")
             case _: PlutusScriptValidationException | _: PassedUnexpectedlyException =>
                 Seq("ValidationTagMismatch")
-            case _: CollectErrorsException   => Seq("CollectErrors")
-            case _: IllegalArgumentException => Seq.empty
+            case _: CollectErrorsException => Seq("CollectErrors")
+            case _: UndecodableTransactionException | _: UnsupportedFeaturesException |
+                _: IllegalArgumentException =>
+                Seq.empty
         if names.isEmpty then Seq(ruleName(ex)) else names.sortBy(ledgerOrder)
     }
 

@@ -9,6 +9,7 @@ object DefaultValidators {
     /** All built-in validators for Cardano ledger rules. */
     val all: Set[STS.Validator] = SortedSet[STS.Validator](
       AllInputsMustBeInUtxoValidator,
+      DecodableTransactionValidator,
       EmptyInputsValidator,
       ExactSetOfRedeemersValidator,
       ExUnitsTooBigValidator,
@@ -31,6 +32,7 @@ object DefaultValidators {
       TransactionSizeValidator,
       TreasuryValueMismatchValidator,
       TxRefScriptsSizeValidator,
+      UnsupportedFeaturesValidator,
       ValueNotConservedUTxOValidator,
       VerifiedSignaturesInWitnessesValidator,
       StakeCertificatesValidator,

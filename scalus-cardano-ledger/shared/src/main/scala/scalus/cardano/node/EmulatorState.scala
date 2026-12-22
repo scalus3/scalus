@@ -3,7 +3,7 @@ package scalus.cardano.node
 import scalus.cardano.ledger.*
 import scalus.cardano.ledger.epoch.{AccountState, NewEpochState, RatifyState, RewardUpdate, SnapShots}
 import scalus.cardano.ledger.epoch.internal.{EpochBookkeeping, EpochTransition, Ratify}
-import scalus.cardano.ledger.rules.{Context, STS, State, TxRefScriptsSizeValidator}
+import scalus.cardano.ledger.rules.{Context, IsValidFlagOnSubmit, STS, State, TxRefScriptsSizeValidator}
 import scalus.cardano.node.emulator.{BlockForge, BlockIssuer, BlockProduction, ChainConfig, ChainView, ChainViewError, DropReason, ForgeError, LedgerSnapshot, OrphanTxPolicy, RollbackError, TxStatus}
 import scalus.cardano.node.stream.{ChainPoint, ChainTip}
 import scalus.cardano.node.stream.internal.{AppliedBlock, AppliedTransaction, ChainEvent}
@@ -140,11 +140,13 @@ case class EmulatorState private (
       *
       * The tx is validated on the snapshot of the last mempool entry, or the tip snapshot if the
       * mempool is empty, at the current slot, spec [MP-1], [MP-2]. A duplicate fails there, because
-      * its inputs are spent, spec [MP-5]. A tx over the per-tx reference-script limit is rejected
-      * whatever `isValid` says, as the node's mempool measure does. A valid tx that does not fit
-      * the mempool capacity is rejected with `MempoolFull`, spec [MP-4]. On success the tx and its
-      * snapshot join the mempool, spec [MP-6], and in the `Instant` preset the mempool is forged at
-      * once, spec [MP-8]. One transition, so one atomic swap, spec [MP-9].
+      * its inputs are spent, spec [MP-5]. From protocol version 12 a tx with `isValid = false` is
+      * rejected first, as it does not decode in the form that a node takes. A tx over the per-tx
+      * reference-script limit is rejected whatever `isValid` says, as the node's mempool measure
+      * does. A valid tx that does not fit the mempool capacity is rejected with `MempoolFull`, spec
+      * [MP-4]. On success the tx and its snapshot join the mempool, spec [MP-6], and in the
+      * `Instant` preset the mempool is forged at once, spec [MP-8]. One transition, so one atomic
+      * swap, spec [MP-9].
       *
       * @param validationContext
       *   derives the context the tx is validated under, for a per-submit concern such as debug
@@ -157,6 +159,7 @@ case class EmulatorState private (
     ): (EmulatorState, Either[SubmitError, TransactionHash]) = {
         val base = validationBase
         val validated = for
+            _ <- IsValidFlagOnSubmit.check(tx, base.context.env.params.protocolVersion)
             newLedger <- validate(validationContext(base.context), base.ledger, tx)
             // LEDGER skips the per-tx reference-script limit when isValid is false; the node's
             // mempool measure applies it to every tx (txMeasureRefScripts), so such a tx never
@@ -174,7 +177,8 @@ case class EmulatorState private (
 
     /** Every failure of `tx` under `validators` and `mutators`, on the snapshot and at the slot
       * that [[submit]] validates it, ledger-rules spec [FL-8]; empty when the ledger rules accept
-      * it. The state does not change.
+      * it. A tx whose `isValid` flag [[submit]] rejects has that failure first. The state does not
+      * change.
       */
     private[scalus] def ledgerFailures(
         tx: Transaction,
@@ -182,7 +186,8 @@ case class EmulatorState private (
         mutators: Iterable[STS.Mutator]
     ): Seq[TransactionException] = {
         val base = validationBase
-        STS.Mutator
+        val flag = IsValidFlagOnSubmit.check(tx, base.context.env.params.protocolVersion)
+        flag.left.toOption.toSeq ++ STS.Mutator
             .transitAll(validators, mutators, base.context, base.ledger, tx)
             .left
             .getOrElse(Seq.empty)
