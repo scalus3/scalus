@@ -186,7 +186,7 @@ object ThreadStepContext extends SirPass {
         lazy val transfer: SIR = compile(StepThreaded.transfer)
         lazy val observe: SIR = compile(StepThreaded.observe)
         lazy val start: SIR = compile(StepThreaded.start)
-        lazy val finish: SIR = compile(StepThreaded.finish)
+        lazy val accepted: SIR = compile(StepThreaded.accepted)
 
         def of(operation: String): SIR = operation match
             case "requireAuthorizedBy" => requireAuthorizedBy
@@ -195,7 +195,7 @@ object ThreadStepContext extends SirPass {
             case "transfer"            => transfer
             case "observe"             => observe
             case "start"               => start
-            case "finish"              => finish
+            case "accepted"            => accepted
     }
 
     private final class Run {
@@ -518,11 +518,11 @@ object ThreadStepContext extends SirPass {
                       env = Some(env),
                       result = result
                     )
-                val finish = form("finish")
+                val accepted = form("accepted")
                 val rest = Rest(
                   (value, after) =>
                       SIR.Apply(
-                        SIR.Apply(finish, value, SIRType.Fun(outType, result), none),
+                        SIR.Apply(accepted, value, SIRType.Fun(outType, result), none),
                         after,
                         result,
                         none

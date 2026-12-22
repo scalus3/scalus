@@ -25,7 +25,7 @@ object CounterAction {
 }
 
 @Compile
-object CounterMachine {
+object CounterStateMachine {
 
     def step(s: CounterState, a: CounterAction, env: Env): Option[Step[CounterState]] =
         machine(env) {
@@ -37,7 +37,7 @@ object CounterMachine {
                     continue(CounterState(s.owner, s.count - BigInt(1)))
                 case CounterAction.Reset =>
                     requireAuthorizedBy(s.owner)
-                    end
+                    finish
         }
 
     /** Succeeds where the step's result, as data, is `expected`. */
@@ -47,7 +47,7 @@ object CounterMachine {
         )
 }
 
-class CounterMachineSpec extends AnyFunSuite {
+class CounterStateMachineSpec extends AnyFunSuite {
 
     private val owner = PubKeyHash(ByteString.fromHex("aa" * 28))
     private val env = Env(List.Nil)
@@ -55,15 +55,15 @@ class CounterMachineSpec extends AnyFunSuite {
     test("the counter's steps on the JVM") {
         val s = CounterState(owner, BigInt(1))
         assert(
-          CounterMachine.step(s, CounterAction.Increment, env) ==
+          CounterStateMachine.step(s, CounterAction.Increment, env) ==
               Option.Some(Step(Option.Some(CounterState(owner, BigInt(2))), List.Nil, List.Nil))
         )
         assert(
-          CounterMachine.step(CounterState(owner, BigInt(0)), CounterAction.Decrement, env) ==
+          CounterStateMachine.step(CounterState(owner, BigInt(0)), CounterAction.Decrement, env) ==
               Option.None
         )
         assert(
-          CounterMachine.step(s, CounterAction.Reset, env) ==
+          CounterStateMachine.step(s, CounterAction.Reset, env) ==
               Option.Some(
                 Step(Option.None, List.Cons(Requirement.AuthorizedBy(owner), List.Nil), List.Nil)
               )
@@ -71,7 +71,7 @@ class CounterMachineSpec extends AnyFunSuite {
     }
 
     test("the SIR after the pass has no context") {
-        val sir = ThreadStepContext(compile(CounterMachine.step))
+        val sir = ThreadStepContext(compile(CounterStateMachine.step))
         if sys.env.contains("SCALUS_MACHINE_SHOW") then
             println(
               scalus.compiler.sir.PrettyPrinter.pretty(sir, scalus.utils.Style.Normal).render(100)
@@ -84,7 +84,7 @@ class CounterMachineSpec extends AnyFunSuite {
     test("the script agrees with the JVM") {
         given Options = Options.release.copy(sirPasses = Seq(ThreadStepContext))
         given scalus.uplc.eval.PlutusVM = scalus.uplc.eval.PlutusVM.makePlutusV3VM()
-        val compiled = PlutusV3.compile(CounterMachine.stepIs)
+        val compiled = PlutusV3.compile(CounterStateMachine.stepIs)
         def run(s: CounterState, a: CounterAction, expected: Data) =
             (compiled.program $ s.toData $ a.toData $ env.toData $ expected).evaluateDebug
         val other: Option[Step[CounterState]] =
@@ -94,7 +94,7 @@ class CounterMachineSpec extends AnyFunSuite {
             a <- Seq(CounterAction.Increment, CounterAction.Decrement, CounterAction.Reset)
         do
             val s = CounterState(owner, count)
-            CounterMachine.step(s, a, env) match
+            CounterStateMachine.step(s, a, env) match
                 case Option.Some(step) =>
                     val result = run(s, a, Option.Some(step).toData)
                     assert(result.isSuccess, s"at $s, $a: $result")
