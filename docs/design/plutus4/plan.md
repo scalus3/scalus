@@ -421,15 +421,18 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   rejects key 27 in a V1–V3 context too (`6026688579`, 2026-12-18). As delivered:
   - `DecodableTransactionValidator` rejects what the ledger cannot decode at the protocol version,
     with `UndecodableTransactionException`: the certificates without a deposit from 12, and a
-    script-hash guard, keys 24–27 and a pool BLS key below 12;
-  - `isValid = false` is rejected on submission to the emulator, not by a validator: a transaction
-    of a block can have the flag at 12, and the validators check those too;
+    script-hash guard, keys 24–27, a pool BLS key and a native script with `RequireGuard` (in the
+    witnesses, a reference script of an output or the auxiliary data, at any depth) below 12;
+  - `isValid = false` is rejected when a transaction enters the emulator's mempool, on submission
+    or after a rollback, not by a validator: a transaction of a block can have the flag at 12, and
+    the validators check those too;
   - `UnsupportedFeaturesValidator` rejects keys 25–27 and a pool BLS key at 12, with
     `UnsupportedFeaturesException`. Until (b) it also rejects every script-hash guard and key 24,
     which the emulator would otherwise accept unchecked; (b) leaves only the Plutus-script guards;
   - `txInfoSignatories` already came from `keyHashGuards`, sorted, since step 3;
-  - a body can still hold a `RequireGuard` native script below version 12. It does not hold there
-    today; (b) must keep it so when it evaluates `RequireGuard` against `guards`.
+  - below version 12 a transaction can still use a `RequireGuard` script by reference, from an
+    output of the initial state. It does not hold there today; (b) must keep it so when it
+    evaluates `RequireGuard` against `guards`.
 
 ### 5. TxBuilder for key-hash and native guards
 

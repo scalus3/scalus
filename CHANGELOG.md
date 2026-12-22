@@ -97,8 +97,9 @@
 - From protocol version 12 a submitted transaction whose `isValid` flag is `false` fails to decode,
   as in the ledger: only the block producer marks a transaction invalid.
 - From protocol version 12 the emulator rejects a submitted transaction with `isValid = false`, and
-  the ledger rules reject a stake registration or deregistration without a deposit, as the ledger
-  fails to decode them. State the deposit in `Certificate.RegCert` and `UnregCert`.
+  drops one that a rollback would return to the mempool. The ledger rules reject a stake
+  registration or deregistration without a deposit, as the ledger fails to decode them. State
+  the deposit in `Certificate.RegCert` and `UnregCert`.
 - `Certificate.PoolRegistration` has a tenth field, `blsKey`, empty by default. Code compiled
   against 1.5.0 that builds or copies a `PoolRegistration` fails with `NoSuchMethodError` until it
   is recompiled, and a pattern that binds all nine fields needs a tenth binder.
