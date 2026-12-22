@@ -214,7 +214,7 @@ object FormsMachine {
     def underAnd(s: CounterState, env: Env): Option[Step[CounterState]] =
         machine(env) {
             val positive = s.count > BigInt(0) && observe(BigInt(0)).to[BigInt] > BigInt(0)
-            if positive then continue(s) else end
+            if positive then continue(s) else finish
         }
 
     def helperIs(s: Data, env: Data, expected: Data): Unit =

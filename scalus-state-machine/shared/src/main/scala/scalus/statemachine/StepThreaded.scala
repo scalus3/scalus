@@ -25,6 +25,6 @@ object StepThreaded {
 
     def start(env: Env): Out = Out(List.Nil, List.Nil)
 
-    def finish[S](next: Option[S], out: Out): Option[Step[S]] =
+    def accepted[S](next: Option[S], out: Out): Option[Step[S]] =
         Option.Some(Step(next, out.requires, out.transfers))
 }
