@@ -71,8 +71,11 @@ object EraseSpecifications {
       * its definitions inside the application, around the function. They are nested again there.
       *
       * A program without clauses comes out as it is, which `SpecTest` checks.
+      *
+      * A pass that adds definitions to a program ends with this too, so that the order they are in
+      * does not depend on whether the program has clauses.
       */
-    private[compiler] def reordered(sir: SIR): SIR = sir match
+    private[scalus] def reordered(sir: SIR): SIR = sir match
         case SIR.Decl(data, term) => SIR.Decl(data, reordered(term))
         case SIR.Apply(f, arg, tp, anns) =>
             SIR.Apply(undeclared(reordered(f)), undeclared(reordered(arg)), tp, anns)
