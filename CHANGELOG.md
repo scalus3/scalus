@@ -96,6 +96,9 @@
   which Blockfrost's JSON has no form for.
 - From protocol version 12 a submitted transaction whose `isValid` flag is `false` fails to decode,
   as in the ledger: only the block producer marks a transaction invalid.
+- From protocol version 12 the emulator rejects a submitted transaction with `isValid = false`, and
+  the ledger rules reject a stake registration or deregistration without a deposit, as the ledger
+  fails to decode them. State the deposit in `Certificate.RegCert` and `UnregCert`.
 - `Certificate.PoolRegistration` has a tenth field, `blsKey`, empty by default. Code compiled
   against 1.5.0 that builds or copies a `PoolRegistration` fails with `NoSuchMethodError` until it
   is recompiled, and a pattern that binds all nine fields needs a tenth binder.
@@ -144,7 +147,9 @@
   `withGuards` sets the guards from Java and Kotlin, and `txGuardsL` is their lens.
 - Keys 24 to 27 of a transaction body, from protocol version 12: `requiredTopLevelGuards`,
   `directDeposits`, `accountBalanceIntervals` and `startingAccountBalanceIntervals`, with
-  `AccountBalanceInterval`. The ledger rules of these keys are not in the emulator yet.
+  `AccountBalanceInterval`. The emulator does not have their ledger rules
+  yet: it rejects a transaction with one of them, or with a script guard, as `UnsupportedFeatures`,
+  and a V1, V2 or V3 script context fails for it, as in the ledger.
 - `BlsKey` and `Certificate.PoolRegistration.blsKey`: a pool's BLS key, from protocol version 12,
   `[public key, proof of possession]` of 192 and 96 bytes. Decoding checks the sizes only.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and

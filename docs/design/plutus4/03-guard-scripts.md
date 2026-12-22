@@ -89,6 +89,7 @@ the transaction uses Dijkstra features (`guardDijkstraFeaturesForPlutusV1toV3` i
 | `RequiredTopLevelGuardsNotSupported` | `required_top_level_guards` is not empty |
 | `DirectDepositsNotSupported` | key 25 is not empty |
 | `AccountBalanceIntervalsNotSupported` | key 26 is not empty |
+| `StartingAccountBalanceIntervalsNotSupported` | key 27 is not empty (upstream since 2026-12-18) |
 | `UnsupportedScriptInSubTx` | a V1–V3 script runs in a sub-transaction |
 
 The V4 `ScriptInfo` for a guard is `GuardingScript ix (Maybe TopTxInfo)`:

@@ -586,6 +586,7 @@ object LedgerToPlutusTranslation {
         protocolVersion: MajorProtocolVersion
     ): v1.TxInfo = {
         guardConwayFeaturesForPlutusV1V2(tx)
+        guardDijkstraFeaturesForPlutusV1V2V3(tx)
         validatePlutusV1OnInlineDatumsAndByronAddresses(tx, utxos)
 
         val body = tx.body.value
@@ -622,6 +623,7 @@ object LedgerToPlutusTranslation {
         protocolVersion: MajorProtocolVersion
     ): v2.TxInfo = {
         guardConwayFeaturesForPlutusV1V2(tx)
+        guardDijkstraFeaturesForPlutusV1V2V3(tx)
 
         val body = tx.body.value
         val datums = tx.witnessSet.plutusData.value.toSortedMap.view.mapValues(_.value)
@@ -684,9 +686,10 @@ object LedgerToPlutusTranslation {
         slotConfig: SlotConfig,
         protocolVersion: MajorProtocolVersion
     ): v3.TxInfo = {
+        guardDijkstraFeaturesForPlutusV1V2V3(tx)
         val body = tx.body.value
-        // the validity interval, the inputs and the reference inputs first, then the overlap
-        // check, as the Conway PlutusV3 TxInfo does (C/TxInfo.hs:480-493), spec [TX-1]
+        // then the validity interval, the inputs and the reference inputs, and after them the
+        // overlap check, as the Conway PlutusV3 TxInfo does (C/TxInfo.hs:480-493), spec [TX-1]
         val validRange = getInterval(body.validityStartSlot, body.ttl, slotConfig, protocolVersion)
         val inputs = prelude.List.from(body.inputs.toSet.view.map(getTxInInfoV3(_, utxos)))
         val referenceInputs =
@@ -1123,6 +1126,46 @@ object LedgerToPlutusTranslation {
                   s"CurrentTreasuryFieldNotSupported: CurrentTreasuryValue field not supported in Plutus V1/V2: $treasury"
                 )
             case None =>
+    }
+
+    /** Fails when a V1, V2 or V3 context would hide a field of protocol version 12 from the script:
+      * keys 25, 26, 27 and 24, then the script-hash guards. Key-hash guards pass: the script sees
+      * them as `txInfoSignatories`. The fields are empty below protocol version 12.
+      *
+      * It's `guardDijkstraFeaturesForPlutusV1toV3` in cardano-ledger
+      * (eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/TxInfo.hs), and the message starts with the
+      * `DijkstraContextError` constructor, in the order of that function.
+      */
+    private def guardDijkstraFeaturesForPlutusV1V2V3(tx: Transaction): Unit = {
+        val body = tx.body.value
+        def reject(constructor: String, field: String, value: Any): Nothing =
+            throw new IllegalArgumentException(
+              s"$constructor: $field not supported in Plutus V1/V2/V3: $value"
+            )
+
+        if body.directDeposits.nonEmpty then
+            reject("DirectDepositsNotSupported", "Direct deposits", body.directDeposits)
+        if body.accountBalanceIntervals.nonEmpty then
+            reject(
+              "AccountBalanceIntervalsNotSupported",
+              "Account balance intervals",
+              body.accountBalanceIntervals
+            )
+        if body.startingAccountBalanceIntervals.nonEmpty then
+            reject(
+              "StartingAccountBalanceIntervalsNotSupported",
+              "Starting account balance intervals",
+              body.startingAccountBalanceIntervals
+            )
+        if body.requiredTopLevelGuards.nonEmpty then
+            reject(
+              "RequiredTopLevelGuardsNotSupported",
+              "Required top-level guards",
+              body.requiredTopLevelGuards.keys.mkString(", ")
+            )
+        val scriptHashes = body.guards.toSeq.collect { case Credential.ScriptHash(hash) => hash }
+        if scriptHashes.nonEmpty then
+            reject("GuardScriptHashesNotSupported", "Script guards", scriptHashes.mkString(", "))
     }
 
     /** Fails when a PlutusV3 context would see a UTxO in both the inputs and the reference inputs

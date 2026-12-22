@@ -202,6 +202,9 @@ class LedgerNamesTest extends AnyFunSuite, ArbitraryInstances {
       PassedUnexpectedlyException(txId) -> Seq("ValidationTagMismatch"),
       CollectErrorsException(txId, Seq(CollectError.NoCostModel(Language.PlutusV3))) ->
           Seq("CollectErrors"),
+      UndecodableTransactionException(txId, ProtocolVersion.dijkstraPV, Seq("a form")) ->
+          Seq("UndecodableTransaction"),
+      UnsupportedFeaturesException(txId, Seq("a feature")) -> Seq("UnsupportedFeatures"),
       IllegalArgumentException("unknown") -> Seq("IllegalArgument")
     )
 
@@ -214,7 +217,11 @@ class LedgerNamesTest extends AnyFunSuite, ArbitraryInstances {
         // ledgerOrder puts an unknown name last, so a misspelled name would sort without a failure
         val unordered = cases.flatMap(_._2).filterNot(TransactionException.failureOrder.contains)
         // the rule names of the exceptions with no ledger counterpart
-        assert(unordered.toSet == Set("Metadata", "IllegalArgument"), unordered)
+        assert(
+          unordered.toSet ==
+              Set("Metadata", "UndecodableTransaction", "UnsupportedFeatures", "IllegalArgument"),
+          unordered
+        )
         // GovException names its GovFailure case
         val govFailures = summon[Mirror.SumOf[GovFailure]]
         val govNames =
