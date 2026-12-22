@@ -39,11 +39,18 @@ object CounterStateMachine {
                     requireAuthorizedBy(s.owner)
                     finish
         }
+}
+
+/** The step of [[CounterStateMachine]] as a script, for the tests to run. */
+@Compile
+object CounterStateMachineScript {
 
     /** Succeeds where the step's result, as data, is `expected`. */
-    def stepIs(s: Data, a: Data, env: Data, expected: Data): Unit =
+    def checkStep(s: Data, a: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
-          step(s.to[CounterState], a.to[CounterAction], env.to[Env]).toData == expected
+          CounterStateMachine
+              .step(s.to[CounterState], a.to[CounterAction], env.to[Env])
+              .toData == expected
         )
 }
 
@@ -84,7 +91,7 @@ class CounterStateMachineSpec extends AnyFunSuite {
     test("the script agrees with the JVM") {
         given Options = Options.release.copy(sirPasses = Seq(ThreadStepContext))
         given scalus.uplc.eval.PlutusVM = scalus.uplc.eval.PlutusVM.makePlutusV3VM()
-        val compiled = PlutusV3.compile(CounterStateMachine.stepIs)
+        val compiled = PlutusV3.compile(CounterStateMachineScript.checkStep)
         def run(s: CounterState, a: CounterAction, expected: Data) =
             (compiled.program $ s.toData $ a.toData $ env.toData $ expected).evaluateDebug
         val other: Option[Step[CounterState]] =
