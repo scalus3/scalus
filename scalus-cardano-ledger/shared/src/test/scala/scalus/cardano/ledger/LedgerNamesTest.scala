@@ -202,6 +202,19 @@ class LedgerNamesTest extends AnyFunSuite, ArbitraryInstances {
       PassedUnexpectedlyException(txId) -> Seq("ValidationTagMismatch"),
       CollectErrorsException(txId, Seq(CollectError.NoCostModel(Language.PlutusV3))) ->
           Seq("CollectErrors"),
+      MissingOrExtraScriptHashesException(
+        txId,
+        Set.empty,
+        Set.empty,
+        Set.empty,
+        Set.empty,
+        Set.empty,
+        Set.empty,
+        Set.empty,
+        Set(script)
+      ) -> Seq("MissingScriptWitnessesUTXOW"),
+      MissingRequiredGuardsException(txId, Set(cred)) -> Seq("MissingRequiredGuards"),
+      MalformedGuardDatumsException(txId, Set(cred)) -> Seq("MalformedGuardDatums"),
       UndecodableTransactionException(txId, ProtocolVersion.dijkstraPV, Seq("a form")) ->
           Seq("UndecodableTransaction"),
       UnsupportedFeaturesException(txId, Seq("a feature")) -> Seq("UnsupportedFeatures"),

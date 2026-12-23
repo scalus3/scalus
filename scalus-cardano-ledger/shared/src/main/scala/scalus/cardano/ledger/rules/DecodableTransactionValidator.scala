@@ -30,7 +30,9 @@ object DecodableTransactionValidator extends STS.Validator {
                     case Certificate.UnregCert(credential, None) =>
                         s"stake deregistration of $credential without a deposit"
                 }
-            else UnsupportedFeaturesValidator.dijkstraFeatures(event) ++ requireGuards(event)
+            else
+                guardFeatures(event) ++ UnsupportedFeaturesValidator.unsupportedFeatures(event) ++
+                    requireGuards(event)
         if reasons.isEmpty then success
         else
             failure(
@@ -40,6 +42,16 @@ object DecodableTransactionValidator extends STS.Validator {
                 reasons
               )
             )
+    }
+
+    /** The script-hash guards and the required top-level guards of `tx`. */
+    private def guardFeatures(tx: Transaction): Seq[String] = {
+        val body = tx.body.value
+        val scriptGuards = body.guards.toSeq.collect { case Credential.ScriptHash(hash) =>
+            s"script guard $hash (key 14)"
+        }
+        scriptGuards ++
+            Option.when(body.requiredTopLevelGuards.nonEmpty)("required top-level guards (key 24)")
     }
 
     /** The native scripts with a `RequireGuard` that `tx` carries, by the place that holds them. */

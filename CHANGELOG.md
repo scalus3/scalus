@@ -94,6 +94,9 @@
 - `Timelock` has a seventh case, `RequireGuard`, and `RedeemerTag` a seventh, `Guarding`: add them
   to a `match` that lists every case. `Timelock.blockfrostReadWriter` throws for `RequireGuard`,
   which Blockfrost's JSON has no form for.
+- `TransactionException.MissingOrExtraScriptHashesException` has a ninth field,
+  `missingGuardsScriptHashes`: a pattern that binds all eight fields needs a ninth binder. Code
+  compiled against 1.5.0 that builds or copies one keeps working.
 - From protocol version 12 a submitted transaction whose `isValid` flag is `false` fails to decode,
   as in the ledger: only the block producer marks a transaction invalid.
 - From protocol version 12 the emulator rejects a submitted transaction with `isValid = false`, and
@@ -137,8 +140,13 @@
 - `TransactionWitnessSet.scriptsByHash` and `plutusScriptsByHash`: the scripts of every version
   by hash.
 - Guard scripts in native scripts and redeemers, from protocol version 12:
-  `Timelock.RequireGuard(credential)`, tag 6, and `RedeemerTag.Guarding`, tag 6. `Timelock.evaluate`
-  evaluates a `RequireGuard` as in a transaction without guards, where it does not hold.
+  `Timelock.RequireGuard(credential)`, tag 6, and `RedeemerTag.Guarding`, tag 6. A
+  `RequireGuard` holds when its credential is in the guards given to `Timelock.evaluate`; without
+  them it does not hold.
+- The ledger rules of key-hash and native-script guards in the emulator, from protocol version 12:
+  a guard script must be provided and hold, a `RequireGuard` is checked against the guards, and a
+  required top-level guard must be a guard (`MissingRequiredGuards`), with a datum only for a Plutus
+  script (`MalformedGuardDatums`).
 - `Script.fromCbor`, `Script.Native.fromCbor` and `Timelock.fromCbor` take the protocol version to
   decode at.
 - `Transaction.fromBlockCbor(bytes, protocolVersion)`: a transaction of a block body from protocol
@@ -148,9 +156,10 @@
   `withGuards` sets the guards from Java and Kotlin, and `txGuardsL` is their lens.
 - Keys 24 to 27 of a transaction body, from protocol version 12: `requiredTopLevelGuards`,
   `directDeposits`, `accountBalanceIntervals` and `startingAccountBalanceIntervals`, with
-  `AccountBalanceInterval`. The emulator does not have their ledger rules
-  yet: it rejects a transaction with one of them, or with a script guard, as `UnsupportedFeatures`,
-  and a V1, V2 or V3 script context fails for it, as in the ledger.
+  `AccountBalanceInterval`. The emulator does not have the ledger rules
+  of keys 25 to 27 and of Plutus-script guards yet: it rejects a transaction with one of them as
+  `UnsupportedFeatures`. A V1, V2 or V3 script context fails for keys 24 to 27 and for a script
+  guard, as in the ledger.
 - `BlsKey` and `Certificate.PoolRegistration.blsKey`: a pool's BLS key, from protocol version 12,
   `[public key, proof of possession]` of 192 and 96 bytes. Decoding checks the sizes only.
 - `Optimizer.apply(term, options)`: an optimizer gets the options of the script, and
