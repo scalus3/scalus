@@ -14,14 +14,16 @@ object ClausesMachine {
 
     def observes(s: CounterState, env: Env): Option[Step[CounterState]] =
         machine(env) {
-            Spec.expects(observe(BigInt(0)).to[BigInt] > BigInt(0))
-            Spec.ensures(observe(BigInt(1)).to[BigInt] > s.count)
+            val price = observe(BigInt(0)).to[BigInt]
+            Spec.expects(price > BigInt(0))
+            Spec.ensures(price > s.count)
             requireAuthorizedBy(s.owner)
             continue(s)
         }
 
     def observesPlain(s: CounterState, env: Env): Option[Step[CounterState]] =
         machine(env) {
+            val price = observe(BigInt(0)).to[BigInt]
             requireAuthorizedBy(s.owner)
             continue(s)
         }
@@ -34,7 +36,7 @@ object ClausesMachine {
                   requireAuthorizedBy(s.owner)
                   s.count
               else BigInt(1)
-            )(fee => fee <= observe(BigInt(0)).to[BigInt])
+            )(fee => fee > BigInt(0))
             transfer(s.owner, fee)
             continue(s)
         }
@@ -57,6 +59,136 @@ object ClausesMachine {
                 true
             }
             continue(s)
+        }
+
+    def expectsRead(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            Spec.expects(observe(BigInt(0)).to[BigInt] > BigInt(0))
+            continue(s)
+        }
+
+    def ensuresRead(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            Spec.ensures(observe(BigInt(0)).to[BigInt] > BigInt(0))
+            continue(s)
+        }
+
+    def ensuringRead(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val fee = Spec.ensuring(s.count)(fee => fee <= observe(BigInt(0)).to[BigInt])
+            transfer(s.owner, fee)
+            continue(s)
+        }
+
+    /** The guarantee is of an operation, at the end of a branch and of a function. */
+    def ofUnit(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt): Unit =
+                Spec.ensuring(transfer(s.owner, amount))(_ => amount > BigInt(0))
+            if s.count > BigInt(3) then
+                Spec.ensuring(requireAuthorizedBy(s.owner))(_ => s.count > BigInt(0))
+            else pay(BigInt(1))
+            pay(s.count)
+            pay(BigInt(2))
+            continue(s)
+        }
+
+    def ofUnitPlain(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt): Unit = transfer(s.owner, amount)
+            if s.count > BigInt(3) then requireAuthorizedBy(s.owner)
+            else pay(BigInt(1))
+            pay(s.count)
+            pay(BigInt(2))
+            continue(s)
+        }
+
+    /** The guarantee is of a variable and of a constant, after an operation. */
+    def ofVariable(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val amount = s.count + BigInt(1)
+            transfer(
+              s.owner,
+              Spec.ensuring {
+                  requireAuthorizedBy(s.owner)
+                  amount
+              }(a => a > BigInt(0))
+            )
+            transfer(
+              s.owner,
+              Spec.ensuring {
+                  requireAuthorizedBy(s.owner)
+                  BigInt(5)
+              }(a => a > BigInt(0))
+            )
+            continue(s)
+        }
+
+    def ofVariablePlain(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val amount = s.count + BigInt(1)
+            transfer(
+              s.owner, {
+                  requireAuthorizedBy(s.owner)
+                  amount
+              }
+            )
+            transfer(
+              s.owner, {
+                  requireAuthorizedBy(s.owner)
+                  BigInt(5)
+              }
+            )
+            continue(s)
+        }
+
+    /** The guarantee is of what a branch is chosen by, a variable or a constant. */
+    def ofChoice(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val large = s.count > BigInt(3)
+            val next = if large then Option.Some(s.count) else Option.None
+            if Spec.ensuring {
+                    requireAuthorizedBy(s.owner)
+                    large
+                }(l => l == s.count > BigInt(3))
+            then transfer(s.owner, BigInt(1))
+            else transfer(s.owner, BigInt(2))
+            Spec.ensuring {
+                requireAuthorizedBy(s.owner)
+                next
+            }(n => n.isDefined == large) match
+                case Option.Some(count) => transfer(s.owner, count)
+                case Option.None        => transfer(s.owner, BigInt(3))
+            if Spec.ensuring {
+                    requireAuthorizedBy(s.owner)
+                    true
+                }(t => t)
+            then continue(s)
+            else finish
+        }
+
+    def ofChoicePlain(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val large = s.count > BigInt(3)
+            val next = if large then Option.Some(s.count) else Option.None
+            if {
+                requireAuthorizedBy(s.owner)
+                large
+            }
+            then transfer(s.owner, BigInt(1))
+            else transfer(s.owner, BigInt(2))
+            ({
+                requireAuthorizedBy(s.owner)
+                next
+            }) match
+                case Option.Some(count) => transfer(s.owner, count)
+                case Option.None        => transfer(s.owner, BigInt(3))
+            if {
+                requireAuthorizedBy(s.owner)
+                true
+            }
+            then continue(s)
+            else finish
         }
 
     def total(values: List[BigInt]): BigInt = values.foldLeft(BigInt(0))(_ + _)
@@ -99,6 +231,36 @@ object ClausesMachine {
         scalus.cardano.onchain.plutus.prelude.require(
           ensuresPlain(s.to[CounterState], env.to[Env]).toData == expected
         )
+
+    def ofUnitIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofUnit(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofUnitPlainIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofUnitPlain(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofVariableIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofVariable(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofVariablePlainIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofVariablePlain(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofChoiceIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofChoice(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofChoicePlainIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofChoicePlain(s.to[CounterState], env.to[Env]).toData == expected
+        )
 }
 
 class StepClausesSpec extends AnyFunSuite {
@@ -111,38 +273,120 @@ class StepClausesSpec extends AnyFunSuite {
 
     private def bytes(compiled: PlutusV3[?]): String = compiled.program.cborByteString.toHex
 
-    test("a read in a clause is no part of the script") {
-        val compiled = PlutusV3.compile(ClausesMachine.observesIs)
-        assert(bytes(compiled) == bytes(PlutusV3.compile(ClausesMachine.observesPlainIs)))
-        // with no observations, which only the clauses read
-        val env = Env(List.Nil)
-        val expected = ClausesMachine.observesPlain(state, env).toData
-        val result = (compiled.program $ state.toData $ env.toData $ expected).evaluateDebug
-        assert(result.isSuccess, result)
+    /** The script of a step with clauses is the one without them, and gives what the JVM gives, for
+      * each of `envs`.
+      */
+    private def same(
+        withClauses: Options => PlutusV3[(Data, Data, Data) => Unit],
+        without: Options => PlutusV3[(Data, Data, Data) => Unit],
+        step: (CounterState, Env) => Option[Step[CounterState]],
+        plain: (CounterState, Env) => Option[Step[CounterState]],
+        envs: Env*
+    ): Unit =
+        // the optimizer can hide a difference, so the scripts are compared without it too
+        for optimize <- Seq(true, false) do
+            val options = summon[Options].copy(optimizeUplc = optimize)
+            val compiled = withClauses(options)
+            assert(bytes(compiled) == bytes(without(options)), s"optimizeUplc = $optimize")
+            for
+                env <- envs
+                count <- Seq(BigInt(1), BigInt(4))
+            do
+                val s = CounterState(owner, count)
+                val onJvm = step(s, env)
+                assert(onJvm == plain(s, env))
+                val result =
+                    (compiled.program $ s.toData $ env.toData $ onJvm.toData).evaluateDebug
+                assert(result.isSuccess == onJvm.isDefined, result)
+
+    private def refused(compiled: scalus.compiler.sir.SIR): Unit = {
+        val error = intercept[StepFormNotSupported](ThreadStepContext(compiled))
+        assert(error.getMessage.contains("clause"), error.getMessage)
+    }
+
+    private val read = Env(List(BigInt(9).toData))
+    private val nothingRead = Env(List.Nil)
+
+    test("a clause of a value read before it is no part of the script") {
+        assert(ClausesMachine.observes(state, read).isDefined)
+        // the read is part of the step: where it fails, both sides reject
+        assert(ClausesMachine.observes(state, nothingRead).isEmpty)
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.observesIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.observesPlainIs) },
+          ClausesMachine.observes,
+          ClausesMachine.observesPlain,
+          read,
+          nothingRead
+        )
     }
 
     test("a guarantee of an expression with an operation is no part of the script") {
-        val env = Env(List(BigInt(9).toData))
-        assert(
-          ClausesMachine.ensures(state, env) == ClausesMachine.ensuresPlain(state, env)
-        )
-        assert(
-          bytes(PlutusV3.compile(ClausesMachine.ensuresIs)) ==
-              bytes(PlutusV3.compile(ClausesMachine.ensuresPlainIs))
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ensuresIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ensuresPlainIs) },
+          ClausesMachine.ensures,
+          ClausesMachine.ensuresPlain,
+          read
         )
     }
 
-    test("the pass keeps a clause that reads, for a verifier") {
-        val sir = ThreadStepContext(compile(ClausesMachine.observes))
-        assert(sir.toString.contains("Spec$.expects"))
-        assert(!sir.toString.contains("StepContextOps"))
+    test("a guarantee of an operation is no part of the script") {
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofUnitIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofUnitPlainIs) },
+          ClausesMachine.ofUnit,
+          ClausesMachine.ofUnitPlain,
+          read
+        )
     }
 
-    test("a requirement in a clause is refused") {
-        val error = intercept[StepFormNotSupported](
-          ThreadStepContext(compile(ClausesMachine.requires))
+    test("a guarantee of a variable or a constant is no part of the script") {
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofVariableIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofVariablePlainIs) },
+          ClausesMachine.ofVariable,
+          ClausesMachine.ofVariablePlain,
+          read
         )
-        assert(error.getMessage.contains("clause"))
+    }
+
+    test("a guarantee of what a branch is chosen by is no part of the script") {
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofChoiceIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofChoicePlainIs) },
+          ClausesMachine.ofChoice,
+          ClausesMachine.ofChoicePlain,
+          read
+        )
+    }
+
+    test("the pass keeps the clauses, for a verifier") {
+        def count(sir: scalus.compiler.sir.SIR, clause: String): Int =
+            scalus.compiler.sir.SIR.accumulate[Int](
+              sir,
+              0,
+              Set.empty,
+              (node, _, found) =>
+                  node match
+                      case scalus.compiler.sir.SIR.ExternalVar(_, name, _, _)
+                          if name.endsWith(s"Spec$$.$clause") =>
+                          found + 1
+                      case _ => found
+            )
+        val observes = ThreadStepContext(compile(ClausesMachine.observes))
+        assert(count(observes, "expects") == 1)
+        assert(count(observes, "holdsOnReturn") == 1)
+        assert(count(ThreadStepContext(compile(ClausesMachine.ofUnit)), "ensuring") == 2)
+        assert(count(ThreadStepContext(compile(ClausesMachine.ofChoice)), "ensuring") == 3)
+        assert(count(ThreadStepContext(compile(ClausesMachine.ofVariable)), "ensuring") == 2)
+    }
+
+    test("an operation in a clause is refused, a read too") {
+        refused(compile(ClausesMachine.requires))
+        refused(compile(ClausesMachine.expectsRead))
+        refused(compile(ClausesMachine.ensuresRead))
+        refused(compile(ClausesMachine.ensuringRead))
     }
 
     test("a script applied to its parameter has the same bytes with and without clauses") {
