@@ -203,7 +203,7 @@ object PlutusScriptEvaluator {
         slotConfig: SlotConfig,
         protocolVersion: MajorProtocolVersion
     ): Map[Redeemer, ScriptContext] = {
-        val scripts = AllResolvedScripts.allResolvedScriptsMap(tx, utxos) match
+        val scripts = AllResolvedScripts.allResolvedScriptsMap(tx, utxos, protocolVersion) match
             case Right(map)  => map
             case Left(error) => throw error
         neededPlutusScripts(tx, utxos, scripts, slotConfig, protocolVersion, strict = false)
@@ -307,7 +307,7 @@ object PlutusScriptEvaluator {
         costModels: CostModels
     ): List[CollectError] = {
         val collected = for
-            scripts <- AllResolvedScripts.allResolvedScriptsMap(tx, utxos)
+            scripts <- AllResolvedScripts.allResolvedScriptsMap(tx, utxos, protocolVersion)
             needed <- AllNeededScriptHashes.allNeededScriptData(tx, utxos)
         yield {
             val redeemers = tx.witnessSet.redeemers.map(_.value.toMap).getOrElse(Map.empty)
@@ -1069,7 +1069,7 @@ object PlutusScriptEvaluator {
             tx: Transaction,
             utxos: Utxos
         ): Map[ScriptHash, Script] =
-            AllResolvedScripts.allResolvedScriptsView(tx, utxos) match
+            AllResolvedScripts.allResolvedScriptsView(tx, utxos, protocolMajorVersion) match
                 case Right(scripts) =>
                     // interned before hashing, so a cached script's hash is not computed again
                     val cache = scriptCache

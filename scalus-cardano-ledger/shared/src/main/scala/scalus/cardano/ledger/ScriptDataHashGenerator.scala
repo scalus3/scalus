@@ -100,7 +100,8 @@ object ScriptDataHashGenerator {
             // Get all Plutus scripts that are actually provided (in witnesses or via reference)
             allResolvedPlutusScripts <- AllResolvedScripts.allResolvedPlutusScriptsView(
               transaction,
-              utxos
+              utxos,
+              protocolParams.protocolVersion.toMajor
             )
         yield
             // scriptsUsed = intersection of needed and provided

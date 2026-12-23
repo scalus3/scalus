@@ -26,7 +26,8 @@ object UnsupportedFeaturesValidator extends STS.Validator {
         for
             plutusScriptHashes <- AllResolvedScripts.allResolvedPlutusScriptHashes(
               event,
-              state.utxos
+              state.utxos,
+              context.env.params.protocolVersion.toMajor
             )
             // a guard whose script the tx does not provide fails MissingOrExtraScriptHashesValidator
             plutusGuards = AllNeededScriptHashes

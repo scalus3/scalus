@@ -442,12 +442,25 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - a Plutus-script guard needs a `Guarding` redeemer, at its position among all guards, and still
     fails as not supported until step 10;
   - `DijkstraGuardRulesTest` has the cases of `Imp/UtxowSpec.hs` that need no sub-transactions.
+- **(c) Done.** Checked at cardano-ledger `b39e535718`. As delivered:
+  - `AllProvidedReferenceScripts` and `AllResolvedScripts` have overloads with the protocol version,
+    which from 12 return the reference scripts of the created outputs too, the collateral return
+    included. The validators, the script data hash and the evaluator use them. The functions without
+    a version are unchanged;
+  - as in the ledger, the min fee and the limit on the size of reference scripts do not count these
+    scripts;
+  - `DijkstraOutputReferenceScriptsTest` has the cases of "Reference scripts in outputs (CIP-0172)"
+    that need no sub-transactions;
+  - the transaction builder's check that an attached script exists still ignores the outputs of
+    the transaction: see step 5.
 
 ### 5. TxBuilder for key-hash and native guards
 
 - **Scope:** a native-script guard step (attached or by reference); a required top-level guard
   step without a datum; a clear failure for these steps below version 12. Key-hash guards need no
-  new step: from step 3 the required-signer steps add them, at every version.
+  new step: from step 3 the required-signer steps add them, at every version. Also, from version
+  12, a script "attached" to a step can be the reference script of an output of the same
+  transaction (`assertAttachedScriptExists` in `TransactionStepsProcessor`).
 - **Design:** [03, TxBuilder](03-guard-scripts.md#6-txbuilder), milestone 1 part, and
   [01, TxBuilder](01-ledger-model.md#txbuilder).
 - **Depends on:** 4.

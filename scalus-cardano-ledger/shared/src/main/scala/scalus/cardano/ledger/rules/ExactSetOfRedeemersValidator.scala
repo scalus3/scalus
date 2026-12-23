@@ -17,7 +17,8 @@ object ExactSetOfRedeemersValidator extends STS.Validator {
             neededScriptHashes <- AllNeededScriptHashes.allNeededScriptHashes(transaction, utxo)
             resolvedPlutusHashes <- AllResolvedScripts.allResolvedPlutusScriptHashes(
               transaction,
-              utxo
+              utxo,
+              context.env.params.protocolVersion.toMajor
             )
             neededPlutusScriptHashes = neededScriptHashes.intersect(resolvedPlutusHashes)
             neededRedeemers = buildNeededRedeemers(transaction, utxo, neededPlutusScriptHashes)

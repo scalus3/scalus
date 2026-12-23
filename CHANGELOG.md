@@ -147,6 +147,10 @@
   a guard script must be provided and hold, a `RequireGuard` is checked against the guards, and a
   required top-level guard must be a guard (`MissingRequiredGuards`), with a datum only for a Plutus
   script (`MalformedGuardDatums`).
+- Reference scripts of a transaction's own outputs (CIP-0172), from protocol version 12: the
+  emulator and the script evaluator let a transaction use the reference script of an output it
+  creates, the collateral return included. A copy of such a script in the witnesses is extraneous.
+  `AllProvidedReferenceScripts` and `AllResolvedScripts` have overloads with the protocol version.
 - `Script.fromCbor`, `Script.Native.fromCbor` and `Timelock.fromCbor` take the protocol version to
   decode at.
 - `Transaction.fromBlockCbor(bytes, protocolVersion)`: a transaction of a block body from protocol
