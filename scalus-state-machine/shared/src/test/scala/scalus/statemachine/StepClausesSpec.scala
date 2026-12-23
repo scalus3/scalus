@@ -191,6 +191,57 @@ object ClausesMachine {
             else finish
         }
 
+    def sum(a: BigInt, b: BigInt): BigInt = a + b
+
+    /** The guarantee is of an argument, and a later argument branches with an operation. */
+    def ofArgument(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val amount = s.count + BigInt(1)
+            val fee = sum(
+              Spec.ensuring {
+                  requireAuthorizedBy(s.owner)
+                  amount
+              }(a => a > BigInt(0)),
+              if s.count > BigInt(3) then
+                  transfer(s.owner, BigInt(1))
+                  s.count
+              else BigInt(2)
+            )
+            transfer(s.owner, fee)
+            continue(s)
+        }
+
+    def ofArgumentPlain(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val amount = s.count + BigInt(1)
+            val fee = sum(
+              {
+                  requireAuthorizedBy(s.owner)
+                  amount
+              },
+              if s.count > BigInt(3) then
+                  transfer(s.owner, BigInt(1))
+                  s.count
+              else BigInt(2)
+            )
+            transfer(s.owner, fee)
+            continue(s)
+        }
+
+    /** A read that rejects nothing is a function of the `Env`, and no operation of the step. */
+    def totalRead(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            Spec.expects(env.observations.get(BigInt(0)).isDefined)
+            requireAuthorizedBy(s.owner)
+            continue(s)
+        }
+
+    def totalReadPlain(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            requireAuthorizedBy(s.owner)
+            continue(s)
+        }
+
     def total(values: List[BigInt]): BigInt = values.foldLeft(BigInt(0))(_ + _)
 
     def largest(values: List[BigInt]): BigInt =
@@ -260,6 +311,26 @@ object ClausesMachine {
     def ofChoicePlainIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           ofChoicePlain(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofArgumentIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofArgument(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def ofArgumentPlainIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofArgumentPlain(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def totalReadIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          totalRead(s.to[CounterState], env.to[Env]).toData == expected
+        )
+
+    def totalReadPlainIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          totalReadPlain(s.to[CounterState], env.to[Env]).toData == expected
         )
 }
 
@@ -359,6 +430,55 @@ class StepClausesSpec extends AnyFunSuite {
           ClausesMachine.ofChoicePlain,
           read
         )
+    }
+
+    test("a guarantee of an argument is no part of the script") {
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofArgumentIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.ofArgumentPlainIs) },
+          ClausesMachine.ofArgument,
+          ClausesMachine.ofArgumentPlain,
+          read
+        )
+    }
+
+    test("a clause can read with a function that rejects nothing") {
+        same(
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.totalReadIs) },
+          o => { given Options = o; PlutusV3.compile(ClausesMachine.totalReadPlainIs) },
+          ClausesMachine.totalRead,
+          ClausesMachine.totalReadPlain,
+          read
+        )
+    }
+
+    test("a guarantee stays where its value is computed, before the lines after a branch") {
+        import scalus.compiler.sir.SIR
+        val sir = ThreadStepContext(compile(ClausesMachine.ofArgument))
+        def guarantees(in: SIR): Int = SIR.accumulate[Int](
+          in,
+          0,
+          Set.empty,
+          (node, _, found) =>
+              node match
+                  case SIR.ExternalVar(_, name, _, _) if name.endsWith("Spec$.ensuring") =>
+                      found + 1
+                  case _ => found
+        )
+        // the lines after a branch are a local function, which a verifier does not look into
+        val joins = SIR.accumulate[Seq[SIR]](
+          sir,
+          Seq.empty,
+          Set.empty,
+          (node, _, found) =>
+              node match
+                  case SIR.Let(bindings, _, _, _) =>
+                      found ++ bindings.filter(_.name.startsWith("after$")).map(_.value)
+                  case _ => found
+        )
+        assert(guarantees(sir) == 1)
+        assert(joins.nonEmpty)
+        assert(joins.forall(guarantees(_) == 0))
     }
 
     test("the pass keeps the clauses, for a verifier") {
