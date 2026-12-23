@@ -64,12 +64,50 @@ object ChecksMachine {
         )
 }
 
+/** Steps with an operation that is not the step's own, in a statement whose value is not used. */
+@Compile
+object StatementsMachine {
+
+    def guarded(condition: Boolean)(body: StepContext ?=> Unit): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(condition)
+
+    def contextFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            guarded(s.count > BigInt(0))(transfer(s.owner, BigInt(1)))
+            continue(s)
+        }
+
+    def closure(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt)(using StepContext): Unit = transfer(s.owner, amount)
+            guarded(s.count > BigInt(0))(pay(BigInt(1)))
+            continue(s)
+        }
+}
+
 /** Steps with functions that call other functions with operations, and with a clause. */
 @Compile
 object FunctionsMachine {
 
     def payOne(s: CounterState, amount: BigInt)(using StepContext): Unit =
         transfer(s.owner, amount)
+
+    /** Its operations are all in a local function. */
+    def payLocal(s: CounterState)(using StepContext): Unit = {
+        def pay(amount: BigInt)(using StepContext): Unit = transfer(s.owner, amount)
+        def twice(amount: BigInt): Unit = {
+            pay(amount)
+            pay(amount)
+        }
+        twice(BigInt(1))
+        pay(BigInt(2))
+    }
+
+    def withLocalInHelper(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            payLocal(s)
+            continue(s)
+        }
 
     /** Its operations are all in the function it calls. */
     def payBoth(s: CounterState)(using StepContext): Unit = {
@@ -144,6 +182,10 @@ object FunctionsMachine {
             continue(s)
         }
 
+    def localInHelperIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withLocalInHelper(s.to[CounterState], env.to[Env]).toData == expected
+        )
     def nestedHelpersIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           withNestedHelpers(s.to[CounterState], env.to[Env]).toData == expected
@@ -329,6 +371,13 @@ class StepFormsSpec extends AnyFunSuite {
         )
     }
 
+    test("local functions in a function that is given the context are threaded") {
+        agrees(
+          PlutusV3.compile(FunctionsMachine.localInHelperIs),
+          FunctionsMachine.withLocalInHelper
+        )
+    }
+
     test("a local function that is given a function with an operation is threaded") {
         agrees(
           PlutusV3.compile(FunctionsMachine.localHigherOrderIs),
@@ -364,6 +413,17 @@ class StepFormsSpec extends AnyFunSuite {
           compiled.program.cborEncoded.toSeq ==
               PlutusV3.compile(FunctionsMachine.noClauseIs).program.cborEncoded.toSeq
         )
+    }
+
+    test("a statement with an operation that is not threaded is refused, and not left out") {
+        assertThrows[Exception](StatementsMachine.contextFunction(states.head, env))
+        for sir <- Seq(
+              compile(StatementsMachine.contextFunction),
+              compile(StatementsMachine.closure)
+            )
+        do
+            val error = intercept[StepFormNotSupported](ThreadStepContext(sir))
+            assert(error.getMessage.contains("outside a step"))
     }
 
     test("a function with an operation that returns a value is refused") {

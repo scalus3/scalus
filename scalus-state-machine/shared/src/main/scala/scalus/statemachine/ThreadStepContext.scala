@@ -25,10 +25,16 @@ final class StepFormNotSupported(message: String) extends RuntimeException(messa
   *     after it: a lambda, a local function, and a function that is given the context.
   *   - A function that is given such a function, as `foreach` is, gets a second definition, made
   *     from its own, in which that parameter is threaded.
+  *   - An arm of a `match` that is reached from several places, which the compiler plugin makes a
+  *     function, takes an `Out` after its parameters and gives what the lines after the `match`
+  *     give.
+  *   - A read in a specification clause is replaced where it is, so that nothing of the clause is
+  *     left once `EraseSpecifications` removes it.
   *
   * Not threaded, and refused with a [[StepFormNotSupported]]: a function with an operation that
   * returns a value, a read in a function outside the step, an operation under `&&`, `||` or a lazy
-  * value, and a context or a function with an operation that is kept in data or returned.
+  * value, an operation other than a read in a specification clause, and a context or a function
+  * with an operation that is kept in data or returned.
   */
 object ThreadStepContext extends SirPass {
 
@@ -71,34 +77,47 @@ object ThreadStepContext extends SirPass {
     /** A function with an operation in it, as it is after the pass. */
     private case class Threaded(arity: Int, tp: SIRType)
 
+    /** An arm of a `match` that several places call, with an operation in it, as it is after the
+      * pass. It has the lines after the `match` in it, so it is called only where `rest` is what
+      * follows.
+      */
+    private case class Arm(arity: Int, tp: SIRType, rest: Rest)
+
     /** What is in scope.
       *
       * @param contexts
       *   the variables that are a context
       * @param functions
       *   the variables that are a function with an operation in it
+      * @param arms
+      *   the variables that are an arm with an operation in it
       * @param definitions
       *   the functions bound around, with no operation of the step in them
       * @param dropped
-      *   the definitions bound around that are left out, as they have operations outside a step
+      *   the functions bound around that have operations outside a step, which are left out
       * @param env
       *   the `Env` of the step, where the code is inside one
       * @param result
       *   the type of what the lines after this one give
+      * @param inClause
+      *   whether the code is in a specification clause
       */
     private case class Scope(
         contexts: Set[String],
         functions: Map[String, Threaded],
+        arms: Map[String, Arm],
         definitions: Map[String, Binding],
         dropped: Set[String],
         env: Option[AnnotatedSIR],
-        result: SIRType
+        result: SIRType,
+        inClause: Boolean = false
     ) {
-        def effects: Set[String] = contexts ++ functions.keySet
+        def effects: Set[String] = contexts ++ functions.keySet ++ arms.keySet
         def hides(names: Iterable[String]): Scope =
             copy(
               contexts = contexts -- names,
               functions = functions -- names,
+              arms = arms -- names,
               dropped = dropped -- names
             )
     }
@@ -173,6 +192,20 @@ object ThreadStepContext extends SirPass {
             val (rest, body) = lambda(term)
             (lam :: rest, body)
         case other => (scala.Nil, other)
+
+    /** Whether evaluating `sir` only makes a function. */
+    private def isFunction(sir: SIR): Boolean = sir match
+        case _: SIR.LamAbs        => true
+        case SIR.Cast(term, _, _) => isFunction(term)
+        case SIR.Decl(_, term)    => isFunction(term)
+        case _                    => false
+
+    /** The functions of `Spec` that are statements: their arguments are not part of the script. */
+    private val statementClauses = Set(
+      EraseSpecifications.Expects,
+      EraseSpecifications.Ensures,
+      EraseSpecifications.ReturnsWhen
+    )
 
     private def annotated(sir: SIR): AnnotatedSIR = sir match
         case a: AnnotatedSIR => a
@@ -261,7 +294,7 @@ object ThreadStepContext extends SirPass {
 
         def program(sir: SIR): SIR = {
             val (decls, body) = declarations(sir)
-            val scope = Scope(Set.empty, Map.empty, Map.empty, Set.empty, None, body.tp)
+            val scope = Scope(Set.empty, Map.empty, Map.empty, Map.empty, Set.empty, None, body.tp)
             val rewritten = plain(body, scope)
             if asked.nonEmpty then
                 val names = asked.keySet.map(_._1).mkString(", ")
@@ -270,20 +303,30 @@ object ThreadStepContext extends SirPass {
                 )
             if mentionsOps(rewritten) then
                 throw new StepFormNotSupported(
-                  "an operation of a step is left outside a step: the context is kept in data, returned, or given to a function with no definition in the program"
-                )
-            val withForms =
-                usedGroups.values.toList.foldRight(rewritten)((group, term) =>
-                    SIR.Let(group._1, term, group._2, none)
+                  "an operation of a step is left outside a step: the context is kept in data, returned, or given to a function with no definition in the program, or a function with an operation is given to another function and has a context of its own"
                 )
             val declared = decls.map(_.name).toSet
             val all = usedDeclarations.values.toList.filterNot(d => declared(d.name)) ++ decls
             // in the linker's order, which a program with specification clauses is given after this
             // pass: the script's bytes are the same with and without them
             EraseSpecifications.reordered(
-              all.foldRight(withForms: SIR)((d, term) => SIR.Decl(d, term))
+              all.foldRight(withForms(body, rewritten))((d, term) => SIR.Decl(d, term))
             )
         }
+
+        /** `rewritten` inside the definitions of the forms. A program applied to its parameters, as
+          * `PlutusV3.apply` leaves it, has its own definitions inside the application, around each
+          * side of it: the forms go there too, so that all are put in the linker's order together.
+          * One that a side does not use is left out of it then. Whether the program is applied is
+          * read from `original`: the pass can leave an application with no definition around it.
+          */
+        private def withForms(original: SIR, rewritten: SIR): SIR = (original, rewritten) match
+            case (SIR.Apply(f, a, _, _), SIR.Apply(newF, newA, tp, anns)) =>
+                SIR.Apply(annotated(withForms(f, newF)), annotated(withForms(a, newA)), tp, anns)
+            case _ =>
+                usedGroups.values.toList.foldRight(rewritten)((group, term) =>
+                    SIR.Let(group._1, term, group._2, none)
+                )
 
         /** The second definitions asked for of the functions of `bindings`, with `scope` the scope
           * of the bindings.
@@ -313,15 +356,16 @@ object ThreadStepContext extends SirPass {
                 case scala.Nil => body
                 case second    => SIR.Let(second, body, SIR.LetFlags.Recursivity, none)
 
-        /** The names of `rewritten` that are left out: a definition with an operation outside a
-          * step, as a function that is given the context has, and one that refers to a definition
-          * left out. Only the second definition of such a function is called.
+        /** The functions of `rewritten` with an operation outside a step, as one that is given the
+          * context has, and those that refer to such a function. Only the second definition of one
+          * is called, so [[bound]] leaves it out.
           */
         private def droppedOf(rewritten: scala.List[Binding], scope: Scope): Set[String] = {
-            var dropped = rewritten.filter(b => mentionsOps(b.value)).map(_.name).toSet
+            val functions = rewritten.filter(b => isFunction(b.value))
+            var dropped = functions.filter(b => mentionsOps(b.value)).map(_.name).toSet
             var changed = true
             while changed do
-                val more = rewritten.filter(b =>
+                val more = functions.filter(b =>
                     !dropped(b.name) && mentions(b.value, scope.dropped ++ dropped)
                 )
                 dropped = dropped ++ more.map(_.name)
@@ -329,17 +373,29 @@ object ThreadStepContext extends SirPass {
             dropped
         }
 
-        /** `sir`, which is all that is in the scope of `dropped`, where it uses none of them. */
-        private def without(dropped: Set[String], sir: SIR, at: AnnotationsDecl): SIR = {
-            dropped
-                .find(name => mentions(sir, Set(name)))
-                .foreach(name =>
-                    unsupported(
-                      s"an operation of a step is left outside a step: $name, which has one, is used where it is not given the context of a step",
-                      at
+        /** `body` inside `rewritten`, without the functions of `dropped` that nothing uses. One
+          * that is used stays, with its operation, which is then found in the function around it,
+          * or at the end of the pass. A value always stays: it is evaluated where it is bound.
+          */
+        private def bound(
+            rewritten: scala.List[Binding],
+            dropped: Set[String],
+            body: SIR,
+            flags: SIR.LetFlags,
+            anns: AnnotationsDecl
+        ): SIR = {
+            var left = rewritten.filterNot(b => dropped(b.name))
+            var changed = true
+            while changed do
+                val (used, unused) = rewritten
+                    .filterNot(left.contains)
+                    .partition(b =>
+                        mentions(body, Set(b.name)) ||
+                            left.exists(l => mentions(l.value, Set(b.name)))
                     )
-                )
-            sir
+                left = rewritten.filterNot(unused.contains)
+                changed = used.nonEmpty
+            if left.isEmpty then body else SIR.Let(left, body, flags, anns)
         }
 
         /** The definition of a function with some of its arguments threaded: it takes an `Out`
@@ -424,6 +480,15 @@ object ThreadStepContext extends SirPass {
                 refName(head) match
                     case Some(name) if name == Ops + "runStep" && applies.length == 2 =>
                         step(applies(0).arg, applies(1).arg, apply.tp, scope)
+                    case Some(name)
+                        if scope.inClause && name.startsWith(Ops) &&
+                            applies.headOption.exists(a => isContext(a.arg, scope)) =>
+                        if name != Ops + "observe" then
+                            unsupported(
+                              s"the operation ${name.stripPrefix(Ops)} in a specification clause",
+                              apply.anns
+                            )
+                        read(applies.tail.map(a => plainAnnotated(a.arg, scope)), scope, apply.anns)
                     case _ =>
                         SIR.Apply(
                           plainAnnotated(apply.f, scope),
@@ -447,13 +512,8 @@ object ThreadStepContext extends SirPass {
                 val inside = withDefinitions(inner, kept)
                 val inBody = inside.copy(dropped = inside.dropped ++ dropped)
                 val newBody = withSecond(kept, inBody, plain(body, inBody))
-                val left = rewritten.filterNot(b => dropped(b.name))
                 annotated(
-                  without(
-                    dropped,
-                    if left.isEmpty then newBody else SIR.Let(left, newBody, flags, anns),
-                    anns
-                  )
+                  bound(rewritten, dropped, newBody, flags, anns)
                 )
             case SIR.LamAbs(param, term, typeParams, anns) =>
                 SIR.LamAbs(
@@ -491,6 +551,29 @@ object ThreadStepContext extends SirPass {
                 _: SIR.Error) =>
                 leaf
 
+        /** The condition of a specification clause. A read in it is made where it is, and not in a
+          * line before the clause, which would stay when the clause is removed.
+          */
+        private def condition(sir: AnnotatedSIR, scope: Scope): AnnotatedSIR = {
+            val result = plainAnnotated(sir, scope.copy(inClause = true))
+            if mentions(result, scope.effects) then
+                unsupported(
+                  "a specification clause uses the context of a step for more than a read",
+                  sir.anns
+                )
+            result
+        }
+
+        /** `observe` with the arguments `args` after its context. */
+        private def read(
+            args: scala.List[AnnotatedSIR],
+            scope: Scope,
+            at: AnnotationsDecl
+        ): AnnotatedSIR = {
+            val env = scope.env.getOrElse(unsupported("a read in a function outside the step", at))
+            applied(form("observe"), args :+ env)
+        }
+
         private def withDefinitions(scope: Scope, bindings: scala.List[Binding]): Scope =
             scope.copy(definitions = scope.definitions ++ bindings.collect {
                 case b if b.value.isInstanceOf[SIR.LamAbs] => b.name -> b
@@ -515,6 +598,7 @@ object ThreadStepContext extends SirPass {
                     .copy(
                       contexts = Set(context.name),
                       functions = Map.empty,
+                      arms = Map.empty,
                       env = Some(env),
                       result = result
                     )
@@ -739,9 +823,10 @@ object ThreadStepContext extends SirPass {
                 )
 
         private def threadLet(let: SIR.Let, out: AnnotatedSIR, scope: Scope, rest: Rest): SIR = {
-            if SIR.LetFlags.isLazy(let.flags) then
-                unsupported("an operation of a step in a lazy value", let.anns)
-            if SIR.LetFlags.isRec(let.flags) then
+            if SIR.LetFlags.isLazy(let.flags) &&
+                let.bindings.exists(b => mentions(b.value, scope.effects))
+            then threadArm(let, out, scope, rest)
+            else if SIR.LetFlags.isRec(let.flags) then
                 // the functions of the group that have an operation, or call one that has
                 val names = let.bindings.map(_.name)
                 var threadedNames = Set.empty[String]
@@ -774,12 +859,7 @@ object ThreadStepContext extends SirPass {
                 val dropped = droppedOf(rewritten, scope)
                 val inBody = withPlain.copy(dropped = withPlain.dropped ++ dropped)
                 val body = withSecond(let.bindings, inBody, thread(let.body, out, inBody, rest))
-                val left = rewritten.filterNot(b => dropped(b.name))
-                without(
-                  dropped,
-                  if left.isEmpty then body else SIR.Let(left, body, let.flags, let.anns),
-                  let.anns
-                )
+                bound(rewritten, dropped, body, let.flags, let.anns)
             else
                 def lines(bindings: scala.List[Binding], out: AnnotatedSIR, scope: Scope): SIR =
                     bindings match
@@ -794,15 +874,14 @@ object ThreadStepContext extends SirPass {
                                   let.anns
                                 )
                             if !mentions(b.value, scope.effects) then
-                                val value = plain(b.value, scope)
-                                val dropped =
-                                    droppedOf(scala.List(Binding(b.name, b.tp, value)), scope)
+                                val rewritten =
+                                    scala.List(Binding(b.name, b.tp, plain(b.value, scope)))
+                                val dropped = droppedOf(rewritten, scope)
                                 val inside = withDefinitions(after, scala.List(b))
                                 val inBody = inside.copy(dropped = inside.dropped ++ dropped)
                                 val body =
                                     withSecond(scala.List(b), inBody, lines(tail, out, inBody))
-                                if dropped.isEmpty then bind(value, b.tp, body)
-                                else without(dropped, body, let.anns)
+                                bound(rewritten, dropped, body, let.flags, let.anns)
                             else if b.value.isInstanceOf[SIR.LamAbs] then
                                 val value = threadedFunction(b.value, scope, let.anns)
                                 val arity = lambda(b.value)._1.length
@@ -829,6 +908,39 @@ object ThreadStepContext extends SirPass {
                                 )
                 lines(let.bindings, out, scope)
         }
+
+        /** An arm of a `match` that several places call, with an operation in it, and the `match`.
+          * Every place that calls it is an end of the `match`, so the arm goes on with the lines
+          * after the `match`, and gives what they give.
+          */
+        private def threadArm(let: SIR.Let, out: AnnotatedSIR, scope: Scope, rest: Rest): SIR =
+            let.bindings match
+                case scala.List(b)
+                    if b.value.isInstanceOf[SIR.LamAbs] && !SIR.LetFlags.isRec(let.flags) =>
+                    branches(let.tp, out, scope, rest, let.anns) { after =>
+                        val (lambdas, body) = lambda(b.value)
+                        val armOut = SIR.Var(fresh("out"), outType, none)
+                        val inner = scope.hides(lambdas.map(_.param.name))
+                        val lines: AnnotatedSIR =
+                            SIR.LamAbs(armOut, thread(body, armOut, inner, after), scala.Nil, none)
+                        val value = lambdas.foldRight(lines)((lam, term) =>
+                            SIR.LamAbs(lam.param, term, lam.typeParams, lam.anns)
+                        )
+                        val tp = lambdas.foldRight(SIRType.Fun(outType, scope.result): SIRType)(
+                          (lam, result) => SIRType.Fun(lam.param.tp, result)
+                        )
+                        val hidden = scope.hides(scala.List(b.name))
+                        val inBody = hidden.copy(arms =
+                            hidden.arms + (b.name -> Arm(lambdas.length, tp, after))
+                        )
+                        SIR.Let(
+                          scala.List(Binding(b.name, tp, value)),
+                          thread(let.body, out, inBody, after),
+                          let.flags,
+                          let.anns
+                        )
+                    }
+                case _ => unsupported("an operation of a step in a lazy value", let.anns)
 
         /** A function with an operation in it: it takes an `Out` after its parameters, and returns
           * the `Out` after it.
@@ -887,14 +999,47 @@ object ThreadStepContext extends SirPass {
                                   anns
                                 )
                             case "observe" =>
-                                val env = scope.env.getOrElse(
-                                  unsupported("a read in a function outside the step", anns)
-                                )
-                                rest.build(applied(form("observe"), values :+ env), after)
+                                rest.build(read(values, scope, anns), after)
                             case "requireAuthorizedBy" | "requireBefore" | "requireAfter" |
                                 "transfer" =>
                                 next(applied(form(operation), values :+ after), rest, anns)
                             case other => unsupported(s"the operation $other", anns)
+                    )
+                case Some(name) if statementClauses(name) && args.length == 1 =>
+                    rest.build(
+                      SIR.Apply(head, condition(args.head, scope), apply.tp, apply.anns),
+                      out
+                    )
+                case Some(EraseSpecifications.Ensuring) if args.length == 2 =>
+                    // the lines of the body, whose value is given with the guarantee
+                    val guarantee = condition(args(1), scope)
+                    thread(
+                      args.head,
+                      out,
+                      scope,
+                      Rest(
+                        (value, after) =>
+                            rest.build(
+                              SIR.Apply(
+                                SIR.Apply(head, value, applies(0).tp, applies(0).anns),
+                                guarantee,
+                                applies(1).tp,
+                                applies(1).anns
+                              ),
+                              after
+                            ),
+                        rest.small
+                      )
+                    )
+                case Some(name) if scope.arms.contains(name) =>
+                    val arm = scope.arms(name)
+                    if args.length != arm.arity || !(arm.rest eq rest) then
+                        unsupported(
+                          "an arm or a guard of a `match`, with an operation, is used in several places that are not the end of the `match`",
+                          anns
+                        )
+                    valuesOf(args, out, scope, anns)((values, after) =>
+                        applied(SIR.Var(name, arm.tp, head.anns), values :+ after)
                     )
                 case Some(name) if scope.functions.contains(name) =>
                     val function = scope.functions(name)
