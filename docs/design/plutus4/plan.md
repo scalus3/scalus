@@ -251,8 +251,8 @@ follow yet.
     the protocol version that introduced it, as `AlonzoScript` does.
   - What reads the chain's own state, the Kupo and Ogmios readers, the bloxbean interop and the
     UTxOs of the JavaScript API, reads at 12: the node accepted every script the chain holds.
-  - `Timelock.evaluate` takes no guards: a `RequireGuard` does not hold, as in a transaction
-    without guards, until step 4 evaluates it against `guards`.
+  - `Timelock.evaluate` took no guards: a `RequireGuard` did not hold, as in a transaction
+    without guards, until step 4 evaluated it against `guards`.
   - A standalone `Redeemer`, an element of the array form, reads its tag as at 9: the array form
     decodes only below 12.
 - **(b) Done.** Upstream had not changed `decodeDijkstraTopTxInMempool` or
@@ -431,8 +431,17 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
     which the emulator would otherwise accept unchecked; (b) leaves only the Plutus-script guards;
   - `txInfoSignatories` already came from `keyHashGuards`, sorted, since step 3;
   - below version 12 a transaction can still use a `RequireGuard` script by reference, from an
-    output of the initial state. It does not hold there today; (b) must keep it so when it
-    evaluates `RequireGuard` against `guards`.
+    output of the initial state. It does not hold there, and (b) keeps it so.
+- **(b) Done.** Checked at cardano-ledger `1f5b5e7bf9` (2026-12-22). As delivered:
+  - script-hash guards are in the scripts needed, so the missing-script, native-script and
+    redeemer checks cover them; `MissingOrExtraScriptHashesException` has a ninth field for them;
+  - `Timelock.evaluate` has an overload with the guards, and `NativeScriptsValidator` gives it the
+    `guards` of the body from version 12, and none below;
+  - `MissingRequiredGuardsValidator` and `MalformedGuardDatumsValidator`, the second for all three
+    guard kinds;
+  - a Plutus-script guard needs a `Guarding` redeemer, at its position among all guards, and still
+    fails as not supported until step 10;
+  - `DijkstraGuardRulesTest` has the cases of `Imp/UtxowSpec.hs` that need no sub-transactions.
 
 ### 5. TxBuilder for key-hash and native guards
 
@@ -569,6 +578,10 @@ submit transactions that use it.
   - the BLS key of a pool registration: `BlsKeyInvalidProofOfPossession` and
     `BlsKeyAlreadyRegistered` (`Rules/Pool.hs`), with the key kept in the emulator's pool state,
     and the point checks of decoding (on the curve, not at infinity), which step 2 left out;
+  - from version 12, the owners of a pool need not sign its re-registration when it changes nothing
+    but the BLS key, or when the transaction is phase-2 invalid (`poolOwnersWitnessRequired` in
+    `Dijkstra/UTxO.hs`, `validateDijkstraNeededWitnesses` in `Dijkstra/Rules/Utxow.hs`). Until then
+    the emulator asks for their signatures, which is stricter than the ledger;
   - removal of the step 4 "not supported" failures for these items.
 - **Design:** [01, Keys 23–27](01-ledger-model.md#keys-2327) and
   [Certificates](01-ledger-model.md#certificates-and-pool-bls-keys); needs its own short design

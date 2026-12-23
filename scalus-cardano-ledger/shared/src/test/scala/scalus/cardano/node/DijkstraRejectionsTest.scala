@@ -9,7 +9,7 @@ import scalus.cardano.node.emulator.{ChainConfig, DropReason, TxStatus}
 import scalus.cardano.node.stream.ChainPoint
 import scalus.cardano.txbuilder.TxBuilder
 import scalus.testing.kit.Party.Alice
-import scalus.uplc.{PlutusV3, Term}
+import scalus.uplc.Term
 import scalus.uplc.builtin.{ByteString, Data}
 
 import scala.collection.immutable.SortedMap
@@ -17,19 +17,9 @@ import scala.collection.immutable.SortedMap
 /** The transactions that the emulator rejects because the ledger cannot decode them at the protocol
   * version, or because Scalus does not have their rules yet: step 4 of docs/design/plutus4/plan.md.
   */
-class DijkstraRejectionsTest extends AnyFunSuite {
-
-    private val v11 = ProtocolVersion.vanRossemPV
-    private val v12 = ProtocolVersion.dijkstraPV
-
-    private val genesis = TransactionHash.fromByteString(ByteString.fromHex("0" * 64))
-    private val alice = Alice.address(Network.Mainnet)
-    private val alwaysOk: Script.PlutusV3 = PlutusV3.alwaysOk.script
-    private val scriptInput = Input(genesis, 10)
+class DijkstraRejectionsTest extends AnyFunSuite, DijkstraEmulatorFixture {
 
     private val native = Script.Native(Timelock.AllOf(IndexedSeq.empty))
-    private val stakeKey: Credential =
-        StakeAddress(Network.Mainnet, StakePayload.Stake(Alice.account.stakeKeyHash)).credential
     private val account =
         RewardAccount(StakeAddress(Network.Mainnet, StakePayload.Stake(Alice.account.stakeKeyHash)))
     private val intervals = SortedMap(account -> AccountBalanceInterval.LowerBound(Coin(0)))
@@ -48,71 +38,8 @@ class DijkstraRejectionsTest extends AnyFunSuite {
       )
     )
 
-    private def params(version: ProtocolVersion): ProtocolParams =
-        CardanoInfo.mainnet.protocolParams.copy(protocolVersion = version)
-
-    private def emulator(version: ProtocolVersion): Emulator = {
-        val utxos: Utxos =
-            (0 until 5).map(i => Input(genesis, i) -> Output(alice, Value.ada(1000))).toMap +
-                (scriptInput -> Output(
-                  Address(Network.Mainnet, Credential.ScriptHash(alwaysOk.scriptHash)),
-                  Value.ada(10),
-                  DatumOption.Inline(Data.unit)
-                ))
-        val context = rules.Context.testMainnet()
-        Emulator.withState(
-          EmulatorInitialState.empty.withUtxos(utxos),
-          context.copy(env = context.env.copy(params = params(version)))
-        )
-    }
-
-    private def builder(version: ProtocolVersion): TxBuilder =
-        TxBuilder(CardanoInfo.mainnet.copy(protocolParams = params(version)))
-
-    /** A payment that the emulator accepts at `version`. */
-    private def payment(version: ProtocolVersion): Transaction =
-        builder(version)
-            .payTo(alice, Value.ada(5))
-            .complete(emulator(version).utxos.filter(_._2.address == alice), alice)
-            .sign(Alice.signer)
-            .transaction
-
-    /** `tx` with a change of its body, signed again. The change makes the tx bigger, so the last
-      * output, Alice's change, pays a higher fee: the fee check must not fail first.
-      */
-    private def changed(tx: Transaction)(f: TransactionBody => TransactionBody): Transaction = {
-        val extraFee = Coin(100_000)
-        def withFee(body: TransactionBody) = {
-            val change = body.outputs.last.value
-            val paid = change.withValue(change.value - Value(extraFee))
-            body.copy(
-              fee = body.fee + extraFee,
-              outputs = body.outputs.init :+ Sized(paid)
-            )
-        }
-        Alice.signer.sign(
-          tx.withBody(body => f(withFee(body)))
-              .withWitness(_.copy(vkeyWitnesses = TaggedSortedSet.empty))
-        )
-    }
-
     private def withCertificates(certificates: Certificate*)(body: TransactionBody) =
         body.copy(certificates = TaggedOrderedStrictSet.from(certificates))
-
-    /** The rule names of the emulator's failures; the submit of the tx must fail too, and must not
-      * change the state.
-      */
-    private def failures(
-        version: ProtocolVersion,
-        tx: Transaction
-    ): Seq[TransactionException] = {
-        val e = emulator(version)
-        val before = e.utxos
-        val all = e.ledgerFailures(tx)
-        assert(e.submitSync(tx).isLeft)
-        assert(e.utxos == before)
-        all
-    }
 
     private def undecodable(version: ProtocolVersion, tx: Transaction): Seq[String] =
         failures(version, tx).collect { case e: UndecodableTransactionException =>
@@ -132,7 +59,7 @@ class DijkstraRejectionsTest extends AnyFunSuite {
             e.features
         }.flatten
 
-    /** The forms of protocol version 12 whose rules are missing, by a part of their message. */
+    /** The forms that Dijkstra introduced, by a part of their message. */
     private val dijkstraForms: Seq[(String, TransactionBody => TransactionBody)] = Seq(
       "script guard" -> (_.withGuards(
         TaggedOrderedStrictSet.from(Seq(Credential.ScriptHash(native.scriptHash)))
@@ -153,10 +80,15 @@ class DijkstraRejectionsTest extends AnyFunSuite {
         }
 
     for (name, form) <- dijkstraForms do
-        test(s"$name: undecodable at protocol version 11, not supported at 12") {
+        test(s"$name: undecodable at protocol version 11") {
             val at11 = changed(payment(v11))(form)
             assert(undecodable(v11, at11).exists(_.contains(name)))
             assert(unsupported(v11, at11).isEmpty)
+        }
+
+    // DijkstraGuardRulesTest covers the guards at 12
+    for (name, form) <- dijkstraForms if !Set("script guard", "key 24")(name) do
+        test(s"$name: not supported at protocol version 12") {
             val at12 = changed(payment(v12))(form)
             assert(unsupported(v12, at12).exists(_.contains(name)))
             assert(undecodable(v12, at12).isEmpty)

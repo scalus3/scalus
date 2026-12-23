@@ -24,7 +24,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
         allNeededVotingProceduresScriptHashesNoRefs: Set[ScriptHash],
         allNeededWithdrawalsScriptHashesNoRefs: Set[ScriptHash],
         allNeededProposalProceduresScriptHashesNoRefs: Set[ScriptHash],
-        allNeededCertificatesScriptHashesNoRefs: Set[ScriptHash]
+        allNeededCertificatesScriptHashesNoRefs: Set[ScriptHash],
+        allNeededGuardsScriptHashesNoRefs: Set[ScriptHash]
     ) {
         def validate(): Either[
           TransactionException.MissingOrExtraScriptHashesException,
@@ -42,6 +43,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
                 allNeededProposalProceduresScriptHashesNoRefs.diff(allWitnessesScriptHashes)
             val missingCertificatesScriptHashes =
                 allNeededCertificatesScriptHashesNoRefs.diff(allWitnessesScriptHashes)
+            val missingGuardsScriptHashes =
+                allNeededGuardsScriptHashesNoRefs.diff(allWitnessesScriptHashes)
 
             val allNeededScriptHashesNoRefs = (
               allNeededInputsScriptHashesNoRefs.view ++
@@ -49,7 +52,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
                   allNeededVotingProceduresScriptHashesNoRefs.view ++
                   allNeededWithdrawalsScriptHashesNoRefs.view ++
                   allNeededProposalProceduresScriptHashesNoRefs.view ++
-                  allNeededCertificatesScriptHashesNoRefs.view
+                  allNeededCertificatesScriptHashesNoRefs.view ++
+                  allNeededGuardsScriptHashesNoRefs.view
             ).toSet
 
             val extraScriptHashes = allWitnessesScriptHashes.diff(allNeededScriptHashesNoRefs)
@@ -60,6 +64,7 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
                 missingWithdrawalsScriptHashes.nonEmpty ||
                 missingProposalProceduresScriptHashes.nonEmpty ||
                 missingCertificatesScriptHashes.nonEmpty ||
+                missingGuardsScriptHashes.nonEmpty ||
                 extraScriptHashes.nonEmpty
             then
                 Left(
@@ -71,7 +76,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
                     missingWithdrawalsScriptHashes,
                     missingProposalProceduresScriptHashes,
                     missingCertificatesScriptHashes,
-                    extraScriptHashes
+                    extraScriptHashes,
+                    missingGuardsScriptHashes
                   )
                 )
             else Right(())
@@ -125,6 +131,11 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
                     .allNeededCertificatesScriptHashesView(event)
                     .filterNot(allProvidedReferenceScriptHashes.contains)
                     .toSet
+
+                allNeededGuardsScriptHashesNoRefs = AllNeededScriptHashes
+                    .allNeededGuardsScriptHashesView(event)
+                    .filterNot(allProvidedReferenceScriptHashes.contains)
+                    .toSet
             yield ScriptHashesValidator(
               event.id,
               allWitnessesScriptHashes,
@@ -133,7 +144,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
               allNeededVotingProceduresScriptHashesNoRefs,
               allNeededWithdrawalsScriptHashesNoRefs,
               allNeededProposalProceduresScriptHashesNoRefs,
-              allNeededCertificatesScriptHashesNoRefs
+              allNeededCertificatesScriptHashesNoRefs,
+              allNeededGuardsScriptHashesNoRefs
             )
         }
     }

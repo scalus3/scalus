@@ -23,7 +23,8 @@ object AllNeededScriptHashes {
             allNeededVotingProceduresScriptHashesView(transaction) ++
             allNeededWithdrawalsScriptHashesView(transaction) ++
             allNeededProposalProceduresScriptHashesView(transaction) ++
-            allNeededCertificatesScriptHashesView(transaction)
+            allNeededCertificatesScriptHashesView(transaction) ++
+            allNeededGuardsScriptHashesView(transaction)
     }
 
     def allNeededInputsScriptHashes(
@@ -214,6 +215,39 @@ object AllNeededScriptHashes {
         yield (index, scriptHash)
     }
 
+    /** The script hashes among the guards, native and Plutus (`getDijkstraScriptsNeeded` in
+      * Dijkstra/UTxO.hs). Below protocol version 12 a tx with one does not decode.
+      */
+    def allNeededGuardsScriptHashes(
+        transaction: Transaction
+    ): Set[ScriptHash] = {
+        allNeededGuardsScriptHashesView(transaction).toSet
+    }
+
+    def allNeededGuardsScriptHashesView(
+        transaction: Transaction
+    ): View[ScriptHash] = {
+        allNeededGuardsScriptIndexHashesView(transaction).map(_._2)
+    }
+
+    def allNeededGuardsScriptIndexHashes(
+        transaction: Transaction
+    ): Set[(Int, ScriptHash)] = {
+        allNeededGuardsScriptIndexHashesView(transaction).toSet
+    }
+
+    /** The index is the position among all guards, in the order of the body: the key hashes count
+      * too.
+      */
+    def allNeededGuardsScriptIndexHashesView(
+        transaction: Transaction
+    ): View[(Int, ScriptHash)] = {
+        for
+            (guard, index) <- transaction.body.value.guards.toSeq.view.zipWithIndex
+            scriptHash <- guard.scriptHashOption
+        yield (index, scriptHash)
+    }
+
     /** Returns all needed script data: (RedeemerTag, index, ScriptHash, Option[TransactionOutput])
       * For Spend redeemers, includes the spent output for datum extraction.
       */
@@ -243,6 +277,9 @@ object AllNeededScriptHashes {
                 allNeededProposalProceduresScriptIndexHashesView(tx).map {
                     case (index, scriptHash) =>
                         (RedeemerTag.Proposing, index, scriptHash, None)
+                } ++
+                allNeededGuardsScriptIndexHashesView(tx).map { case (index, scriptHash) =>
+                    (RedeemerTag.Guarding, index, scriptHash, None)
                 }
         }
     }

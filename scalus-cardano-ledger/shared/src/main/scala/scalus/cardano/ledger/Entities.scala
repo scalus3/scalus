@@ -82,10 +82,81 @@ object TransactionException {
         missingWithdrawalsScriptHashes: Set[ScriptHash],
         missingProposalProceduresScriptHashes: Set[ScriptHash],
         missingCertificatesScriptHashes: Set[ScriptHash],
-        extraScriptHashes: Set[ScriptHash]
+        extraScriptHashes: Set[ScriptHash],
+        missingGuardsScriptHashes: Set[ScriptHash]
     ) extends TransactionException(
-          s"Missing or extra script hashes for transactionId $transactionId, missing inputs script hashes: $missingInputsScriptHashes, missing mint script hashes: $missingMintScriptHashes, missing voting procedures script hashes: $missingVotingProceduresScriptHashes, missing withdrawals script hashes: $missingWithdrawalsScriptHashes, missing proposal procedures script hashes: $missingProposalProceduresScriptHashes, missing certificates script hashes: $missingCertificatesScriptHashes, extra script hashes: $extraScriptHashes"
+          s"Missing or extra script hashes for transactionId $transactionId, missing inputs script hashes: $missingInputsScriptHashes, missing mint script hashes: $missingMintScriptHashes, missing voting procedures script hashes: $missingVotingProceduresScriptHashes, missing withdrawals script hashes: $missingWithdrawalsScriptHashes, missing proposal procedures script hashes: $missingProposalProceduresScriptHashes, missing certificates script hashes: $missingCertificatesScriptHashes, missing guards script hashes: $missingGuardsScriptHashes, extra script hashes: $extraScriptHashes"
+        ) {
+
+        /** The constructor of Scalus 1.5, for a tx with no missing guard script. */
+        def this(
+            transactionId: TransactionHash,
+            missingInputsScriptHashes: Set[ScriptHash],
+            missingMintScriptHashes: Set[ScriptHash],
+            missingVotingProceduresScriptHashes: Set[ScriptHash],
+            missingWithdrawalsScriptHashes: Set[ScriptHash],
+            missingProposalProceduresScriptHashes: Set[ScriptHash],
+            missingCertificatesScriptHashes: Set[ScriptHash],
+            extraScriptHashes: Set[ScriptHash]
+        ) = this(
+          transactionId,
+          missingInputsScriptHashes,
+          missingMintScriptHashes,
+          missingVotingProceduresScriptHashes,
+          missingWithdrawalsScriptHashes,
+          missingProposalProceduresScriptHashes,
+          missingCertificatesScriptHashes,
+          extraScriptHashes,
+          Set.empty
         )
+
+        /** The `copy` of Scalus 1.5, kept for compiled code: it keeps `missingGuardsScriptHashes`.
+          */
+        def copy(
+            transactionId: TransactionHash,
+            missingInputsScriptHashes: Set[ScriptHash],
+            missingMintScriptHashes: Set[ScriptHash],
+            missingVotingProceduresScriptHashes: Set[ScriptHash],
+            missingWithdrawalsScriptHashes: Set[ScriptHash],
+            missingProposalProceduresScriptHashes: Set[ScriptHash],
+            missingCertificatesScriptHashes: Set[ScriptHash],
+            extraScriptHashes: Set[ScriptHash]
+        ): MissingOrExtraScriptHashesException = MissingOrExtraScriptHashesException(
+          transactionId,
+          missingInputsScriptHashes,
+          missingMintScriptHashes,
+          missingVotingProceduresScriptHashes,
+          missingWithdrawalsScriptHashes,
+          missingProposalProceduresScriptHashes,
+          missingCertificatesScriptHashes,
+          extraScriptHashes,
+          this.missingGuardsScriptHashes
+        )
+    }
+
+    object MissingOrExtraScriptHashesException {
+
+        /** The `apply` of Scalus 1.5, for a tx with no missing guard script. */
+        def apply(
+            transactionId: TransactionHash,
+            missingInputsScriptHashes: Set[ScriptHash],
+            missingMintScriptHashes: Set[ScriptHash],
+            missingVotingProceduresScriptHashes: Set[ScriptHash],
+            missingWithdrawalsScriptHashes: Set[ScriptHash],
+            missingProposalProceduresScriptHashes: Set[ScriptHash],
+            missingCertificatesScriptHashes: Set[ScriptHash],
+            extraScriptHashes: Set[ScriptHash]
+        ): MissingOrExtraScriptHashesException = new MissingOrExtraScriptHashesException(
+          transactionId,
+          missingInputsScriptHashes,
+          missingMintScriptHashes,
+          missingVotingProceduresScriptHashes,
+          missingWithdrawalsScriptHashes,
+          missingProposalProceduresScriptHashes,
+          missingCertificatesScriptHashes,
+          extraScriptHashes
+        )
+    }
 
     // It's Shelley.ScriptWitnessNotValidatingUTXOW in cardano-ledger
     final case class NativeScriptsException(
@@ -556,6 +627,22 @@ object TransactionException {
           s"Cannot collect the Plutus scripts of transactionId $transactionId: ${errors.mkString(", ")}"
         )
 
+    // It's MissingRequiredGuards of DijkstraUtxowPredFailure in cardano-ledger
+    final case class MissingRequiredGuardsException(
+        transactionId: TransactionHash,
+        missingGuards: Set[Credential]
+    ) extends TransactionException(
+          s"Required top-level guards that are not guards of transactionId $transactionId: ${missingGuards.mkString(", ")}"
+        )
+
+    // It's MalformedGuardDatums of DijkstraUtxowPredFailure in cardano-ledger
+    final case class MalformedGuardDatumsException(
+        transactionId: TransactionHash,
+        malformedGuards: Set[Credential]
+    ) extends TransactionException(
+          s"Required top-level guards of transactionId $transactionId that are Plutus scripts without a datum, or key hashes or native scripts with one: ${malformedGuards.mkString(", ")}"
+        )
+
     /** The ledger cannot decode the tx at `protocolVersion`, though the Scalus model holds it, so
       * no ledger rule sees it and there is no ledger constructor.
       *
@@ -650,6 +737,8 @@ object TransactionException {
         case _: PlutusScriptValidationException    => "PlutusScriptValidation"
         case _: PassedUnexpectedlyException        => "PassedUnexpectedly"
         case _: CollectErrorsException             => "CollectErrors"
+        case _: MissingRequiredGuardsException     => "MissingRequiredGuards"
+        case _: MalformedGuardDatumsException      => "MalformedGuardDatums"
         case _: UndecodableTransactionException    => "UndecodableTransaction"
         case _: UnsupportedFeaturesException       => "UnsupportedFeatures"
         case _: IllegalArgumentException           => "IllegalArgument"
@@ -686,7 +775,8 @@ object TransactionException {
                   e.missingVotingProceduresScriptHashes,
                   e.missingWithdrawalsScriptHashes,
                   e.missingProposalProceduresScriptHashes,
-                  e.missingCertificatesScriptHashes
+                  e.missingCertificatesScriptHashes,
+                  e.missingGuardsScriptHashes
                 ).exists(_.nonEmpty)
                 when(
                   e.extraScriptHashes.nonEmpty -> "ExtraneousScriptWitnessesUTXOW",
@@ -781,7 +871,9 @@ object TransactionException {
             case _: OutputBootAddrAttrsTooBigException => Seq("OutputBootAddrAttrsTooBig")
             case _: PlutusScriptValidationException | _: PassedUnexpectedlyException =>
                 Seq("ValidationTagMismatch")
-            case _: CollectErrorsException => Seq("CollectErrors")
+            case _: CollectErrorsException         => Seq("CollectErrors")
+            case _: MissingRequiredGuardsException => Seq("MissingRequiredGuards")
+            case _: MalformedGuardDatumsException  => Seq("MalformedGuardDatums")
             case _: UndecodableTransactionException | _: UnsupportedFeaturesException |
                 _: IllegalArgumentException =>
                 Seq.empty
@@ -819,6 +911,9 @@ object TransactionException {
       "MalformedScriptWitnesses",
       "MalformedReferenceScripts",
       "ScriptIntegrityHashMismatch",
+      // the last checks of UTXOW from protocol version 12 (Dijkstra/Rules/Utxow.hs)
+      "MissingRequiredGuards",
+      "MalformedGuardDatums",
       // (2) UTXOS (B/Rules/Utxos.hs:184-195, 255-266)
       "ValidationTagMismatch",
       "CollectErrors",

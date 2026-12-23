@@ -18,6 +18,23 @@ class TimelockTest extends AnyFunSuite with ScalaCheckPropertyChecks with Arbitr
     )
 
     // Test evaluate method
+    test("RequireGuard holds when its credential is a guard, at any depth"):
+        val key = Credential.KeyHash(keyHash("deadbeef"))
+        val script = Credential.ScriptHash(Timelock.AllOf(IndexedSeq.empty).scriptHash)
+        val interval = ValidityInterval(None, None)
+        def eval(timelock: Timelock, guards: Credential*): Boolean =
+            timelock.evaluate(Set(keyHash("deadbeef")), interval, guards.toSet)
+
+        assert(eval(Timelock.RequireGuard(key), key))
+        assert(!eval(Timelock.RequireGuard(key), script))
+        // a signature is not a guard
+        assert(!eval(Timelock.RequireGuard(key)))
+        assert(!Timelock.RequireGuard(key).evaluate(Set(keyHash("deadbeef")), interval))
+        val both = IndexedSeq(Timelock.RequireGuard(key), Timelock.RequireGuard(script))
+        assert(eval(Timelock.AllOf(both), key, script) && !eval(Timelock.AllOf(both), key))
+        assert(eval(Timelock.AnyOf(both), script) && !eval(Timelock.AnyOf(both)))
+        assert(eval(Timelock.MOf(2, both), key, script) && !eval(Timelock.MOf(2, both), script))
+
     test("Signature with matching key hash should validate"):
         val hash1 = keyHash("deadbeef")
         val hash2 = keyHash("cafebabe")

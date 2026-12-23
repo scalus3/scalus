@@ -79,16 +79,35 @@ enum Timelock:
     def evaluate(
         validatorKeys: Set[AddrKeyHash],
         interval: ValidityInterval
+    ): Boolean = evaluate(validatorKeys, interval, Set.empty)
+
+    /** Evaluates a Timelock script as [[evaluate]] of two arguments, in a transaction with `guards`
+      * (`evalDijkstraNativeScript` in Dijkstra/Scripts.hs).
+      *
+      * @param validatorKeys
+      *   Set of validator key hashes
+      * @param interval
+      *   The transaction validity interval
+      * @param guards
+      *   The guards of the transaction, key 14 of its body: a [[Timelock.RequireGuard]] holds when
+      *   its credential is one of them. Below protocol version 12 it must be empty.
+      * @return
+      *   true if the script evaluates to true, false otherwise
+      */
+    def evaluate(
+        validatorKeys: Set[AddrKeyHash],
+        interval: ValidityInterval,
+        guards: Set[Credential]
     ): Boolean = {
         this match
             case Timelock.Signature(keyHash) =>
                 validatorKeys.contains(keyHash)
 
             case Timelock.AllOf(scripts) =>
-                scripts.forall(s => s.evaluate(validatorKeys, interval))
+                scripts.forall(s => s.evaluate(validatorKeys, interval, guards))
 
             case Timelock.AnyOf(scripts) =>
-                scripts.exists(s => s.evaluate(validatorKeys, interval))
+                scripts.exists(s => s.evaluate(validatorKeys, interval, guards))
 
             case Timelock.MOf(m, scripts) =>
                 // Using a recursive approach to validate M of N scripts
@@ -99,7 +118,7 @@ enum Timelock:
                         remaining match
                             case Seq() => false
                             case Seq(script, tail*) =>
-                                if script.evaluate(validatorKeys, interval) then
+                                if script.evaluate(validatorKeys, interval, guards) then
                                     isValidMOf(n - 1, tail)
                                 else isValidMOf(n, tail)
 
@@ -111,7 +130,7 @@ enum Timelock:
             case Timelock.TimeExpire(lockExpire) =>
                 Timelock.ltePosInfty(interval.invalidHereafter, lockExpire)
 
-            case Timelock.RequireGuard(_) => false
+            case Timelock.RequireGuard(credential) => guards.contains(credential)
     }
 
     def toCbor: Array[Byte] = Cbor.encode(this).toByteArray
