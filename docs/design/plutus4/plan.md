@@ -461,11 +461,17 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   new step: from step 3 the required-signer steps add them, at every version. Also, from version
   12, a script "attached" to a step can be the reference script of an output of the same
   transaction (`assertAttachedScriptExists` in `TransactionStepsProcessor`).
+  And from version 12 a script given by value that an output of the transaction, the collateral
+  return included, also carries must not go in the witnesses, whichever step comes first: the ledger
+  rejects it (`ExtraneousScriptWitnessesUTXOW`), and today the builder adds it with no error. The
+  steps need the protocol version for both.
 - **Design:** [03, TxBuilder](03-guard-scripts.md#6-txbuilder), milestone 1 part, and
   [01, TxBuilder](01-ledger-model.md#txbuilder).
 - **Depends on:** 4.
 - **Done when:** end-to-end tests build and submit to the emulator a transaction that spends an
-  input locked by `RequireGuard` with a key-hash guard, and one with a native-script guard.
+  input locked by `RequireGuard` with a key-hash guard, and one with a native-script guard;
+  and, at version 12, one that mints with a policy given by value and publishes it as the reference
+  script of an output.
 
 **Milestone 1 result:** contract authors can build and validate transactions with key-hash and
 native-script guards on a Dijkstra emulator.
