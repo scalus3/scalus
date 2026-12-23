@@ -1123,6 +1123,8 @@ lazy val scalusStateMachine = crossProject(JSPlatform, JVMPlatform)
       libraryDependencies += "org.scalatest" %% "scalatest" % scalatestVersion % "test",
       publish / skip := true
     )
+    // The verifier and its ScalaTest layer (LeanProofsSuite), for the proofs about the machines.
+    .jvmConfigure(_.dependsOn(scalusVerificationScalatest % Test))
     .jvmSettings(Test / fork := true)
     .jsSettings(jsModuleSettings *)
 

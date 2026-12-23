@@ -7,6 +7,7 @@ on:
     paths:
       - 'scalus-verification/**'
       - 'scalus-verification-scalatest/**'
+      - 'scalus-state-machine/**'
       - 'scalus-examples/jvm/src/test/lean/**'
       - 'scalus-examples/**/vesting/**'
       - 'scalus-examples/**/scalus/examples/htlc/**'
@@ -111,7 +112,7 @@ jobs:
         env:
           SCALUS_REQUIRE_LEAN: "1"
         run: |
-          nix develop .#ci-lean --accept-flake-config --command bash -c "sbt --batch 'scalusVerification/testFull; scalusExamplesJVM/testOnly scalus.examples.vesting.VestingVerificationTest scalus.examples.htlc.HtlcVerificationTest scalus.examples.paymentsplitter.PaymentSplitterVerificationTest scalus.examples.oneshotmint.MintingPolicyVerificationTest scalus.examples.amm.AmmVerificationTest -- -l scalus.verify.uplcblaster.Unfinished'"
+          nix develop .#ci-lean --accept-flake-config --command bash -c "sbt --batch 'scalusVerification/testFull; scalusStateMachineJVM/testOnly scalus.statemachine.CounterVerificationTest; scalusExamplesJVM/testOnly scalus.examples.vesting.VestingVerificationTest scalus.examples.htlc.HtlcVerificationTest scalus.examples.paymentsplitter.PaymentSplitterVerificationTest scalus.examples.oneshotmint.MintingPolicyVerificationTest scalus.examples.amm.AmmVerificationTest -- -l scalus.verify.uplcblaster.Unfinished'"
       - name: The kept results are current
         # The run above asked Lean for every statement. One whose entry was missing or stale was
         # proved again and written into its file, so a file that changed is not the one of this

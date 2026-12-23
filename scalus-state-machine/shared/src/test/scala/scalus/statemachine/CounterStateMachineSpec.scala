@@ -3,6 +3,7 @@ package scalus.statemachine
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.compiler.{compile, Compile, Options}
 import scalus.cardano.onchain.plutus.prelude.*
+import scalus.cardano.onchain.plutus.prelude.Spec.ensuring
 import scalus.cardano.onchain.plutus.v1.PubKeyHash
 import scalus.uplc.builtin.{ByteString, Data, FromData, ToData}
 import scalus.uplc.builtin.Data.toData
@@ -27,7 +28,18 @@ object CounterAction {
 @Compile
 object CounterStateMachine {
 
-    def step(s: CounterState, a: CounterAction, env: Env): Option[Step[CounterState]] =
+    /** The next state, where there is one, has the owner of `s` and a count that is not negative.
+      */
+    def keepsOwnerAndSign(s: CounterState, result: Option[Step[CounterState]]): Boolean =
+        result match
+            case Option.None => true
+            case Option.Some(step) =>
+                step.next match
+                    case Option.None       => true
+                    case Option.Some(next) => next.count >= BigInt(0) && next.owner === s.owner
+
+    def step(s: CounterState, a: CounterAction, env: Env): Option[Step[CounterState]] = {
+        Spec.expects(s.count >= BigInt(0))
         machine(env) {
             a match
                 case CounterAction.Increment =>
@@ -39,6 +51,7 @@ object CounterStateMachine {
                     requireAuthorizedBy(s.owner)
                     finish
         }
+    }.ensuring(result => keepsOwnerAndSign(s, result))
 }
 
 /** The step of [[CounterStateMachine]] as a script, for the tests to run. */
