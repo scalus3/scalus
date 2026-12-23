@@ -34,9 +34,10 @@ final class StepFormNotSupported(message: String) extends RuntimeException(messa
   * value, an operation in a specification clause, and a context or a function with an operation
   * that is kept in data or returned.
   *
-  * A read is refused in a clause too. It rejects the step where there is nothing to read, and the
-  * clause is no part of the script, so the step would be rejected off-chain only. The value is read
-  * in a line of the step, and the clause is about the value.
+  * Nothing in a clause may change what the step gives, as the clause is no part of the script. A
+  * read can: it rejects the step where there is nothing to read, which would then be off-chain
+  * only. So the value is read in a line of the step, and the clause is about the value. A function
+  * that rejects nothing can be used in a clause, as `env.observations.get` is.
   */
 object ThreadStepContext extends SirPass {
 
@@ -453,7 +454,7 @@ object ThreadStepContext extends SirPass {
             val out = SIR.Var(fresh("out"), outType, none)
             val threaded = SIR.LamAbs(
               out,
-              thread(body, out, inner, Rest(discard(_, _)(identity), small = true)),
+              thread(body, out, inner, Rest(discard, small = true)),
               scala.Nil,
               none
             )
@@ -563,7 +564,7 @@ object ThreadStepContext extends SirPass {
         private def condition(sir: AnnotatedSIR, scope: Scope): AnnotatedSIR =
             if mentions(sir, scope.effects) then
                 unsupported(
-                  "an operation of a step in a specification clause, which is no part of the script: a value is read in a line before the clause",
+                  "an operation in a specification clause: it can reject or change the step, and the clause is no part of the script. Read a value in a line before the clause",
                   sir.anns
                 )
             plainAnnotated(sir, scope)
@@ -709,44 +710,37 @@ object ThreadStepContext extends SirPass {
             case Guaranteed(_, value, _) => unguaranteed(value)
             case other                   => other
 
-        /** The `lines` after `value`, of type `Unit`, which is not used, given the `Out` after it.
-          * The value is still evaluated, as it can be a check that fails.
+        /** `lines` after the guarantees of `value`, a variable or a constant, which `lines` use
+          * without them. A verifier finds the guarantees here, where the value is computed, and not
+          * where it is used, which can be inside a function. `EraseSpecifications` removes the
+          * binding.
           */
-        private def discard(value: AnnotatedSIR, out: AnnotatedSIR)(
-            lines: AnnotatedSIR => AnnotatedSIR
-        ): AnnotatedSIR = {
-            // the `Out` with the guarantees of a value that is not evaluated, for a verifier: a
-            // `let` of the value would stay when they are removed
-            def carried(value: AnnotatedSIR): Option[AnnotatedSIR] = value match
-                case _: SIR.Const | _: SIR.Var => Some(out)
-                case SIR.Cast(term, _, _)      => carried(term)
-                case Guaranteed(ensuring, inner, guarantee) =>
-                    carried(inner).map { o =>
-                        val ignored = SIR.Var(fresh("ignored"), outType, none)
-                        val holds = SIR.LamAbs(
-                          ignored,
-                          SIR.Apply(guarantee, inner, SIRType.Boolean, none),
-                          scala.Nil,
-                          none
-                        )
-                        SIR.Apply(
-                          SIR.Apply(ensuring, o, SIRType.Fun(holds.tp, outType), value.anns),
-                          holds,
-                          outType,
-                          value.anns
-                        )
-                    }
-                case _ => None
-            carried(value) match
-                case Some(o) => lines(o)
-                case None =>
+        private def guaranteed(value: AnnotatedSIR, lines: SIR): SIR = value match
+            case Guaranteed(_, _, _) =>
+                SIR.Let(
+                  scala.List(
+                    Binding(fresh(EraseSpecifications.GuaranteeBinding), value.tp, value)
+                  ),
+                  lines,
+                  SIR.LetFlags.None,
+                  value.anns
+                )
+            case _ => lines
+
+        /** `after` where `value`, of type `Unit`, is not used. It is still evaluated, as it can be
+          * a check that fails.
+          */
+        private def discard(value: AnnotatedSIR, after: AnnotatedSIR): AnnotatedSIR =
+            unguaranteed(value) match
+                case _: SIR.Const | _: SIR.Var => annotated(guaranteed(value, after))
+                case SIR.Cast(term, _, _) if unguaranteed(value) eq value => discard(term, after)
+                case _ =>
                     SIR.Let(
                       scala.List(Binding(fresh("unit"), value.tp, value)),
-                      lines(out),
+                      after,
                       SIR.LetFlags.None,
                       value.anns
                     )
-        }
 
         /** The lines after a branch. Where they are more than the end, they are a local function of
           * the branch's value and of the `Out` after it, which each branch calls.
@@ -774,7 +768,7 @@ object ThreadStepContext extends SirPass {
                       scala.List(Binding(join, function.tp, function)),
                       build(
                         Rest(
-                          (v, o) => discard(v, o)(SIR.Apply(joinVar, _, scope.result, none)),
+                          (v, o) => discard(v, SIR.Apply(joinVar, o, scope.result, none)),
                           small = true
                         )
                       ),
@@ -821,7 +815,8 @@ object ThreadStepContext extends SirPass {
                   Rest(
                     (value, after) =>
                         unguaranteed(value) match
-                            case _: SIR.Var | _: SIR.Const => use(value, after)
+                            case bare @ (_: SIR.Var | _: SIR.Const) =>
+                                guaranteed(value, use(bare, after))
                             case _ =>
                                 val name = fresh("value")
                                 SIR.Let(
@@ -982,7 +977,7 @@ object ThreadStepContext extends SirPass {
             val inner = scope.hides(lambdas.map(_.param.name)).copy(result = outType)
             val threaded: AnnotatedSIR = SIR.LamAbs(
               out,
-              thread(body, out, inner, Rest(discard(_, _)(identity), small = true)),
+              thread(body, out, inner, Rest(discard, small = true)),
               scala.Nil,
               none
             )

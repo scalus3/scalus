@@ -37,6 +37,11 @@ object EraseSpecifications {
     /** The name in SIR of the function behind `Spec.returnsWhen`, applied to `_ => condition`. */
     val ReturnsWhen: String = "scalus.cardano.onchain.plutus.prelude.Spec$.returnsWhere"
 
+    /** What the name of a binding begins with that a pass made only to keep a guarantee of a
+      * variable or a constant: the code after it uses the value itself, and not the binding.
+      */
+    private[scalus] val GuaranteeBinding: String = "guarantee$"
+
     private val functions = Set(Expects, Ensuring, Ensures, ReturnsWhen)
 
     def apply(sir: SIR): SIR =
@@ -141,6 +146,10 @@ object EraseSpecifications {
         case SIR.Decl(_, term) => isFunction(term)
         case _                 => false
 
+    private def isVariableOrConstant(sir: SIR): Boolean = sir match
+        case _: SIR.Var | _: SIR.ExternalVar | _: SIR.Const => true
+        case _                                              => false
+
     /** One run over a program. It remembers the names the removed code used: only a definition
       * among them can have become unused.
       */
@@ -187,7 +196,10 @@ object EraseSpecifications {
                         val definition = functions.contains(binding.name) ||
                             (specified.contains(binding.name) &&
                                 isFunction(binding.value) && unused)
-                        if statement || definition then
+                        // it evaluates a variable or a constant, which cannot fail
+                        def guarantee = binding.name.startsWith(GuaranteeBinding) && unused &&
+                            isVariableOrConstant(erased(binding.value))
+                        if statement || definition || guarantee then
                             removed(binding.value)
                             (after, rest)
                         else (binding.copy(value = erased(binding.value)) :: after, rest)
