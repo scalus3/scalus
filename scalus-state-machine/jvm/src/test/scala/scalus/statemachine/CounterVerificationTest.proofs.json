@@ -1,0 +1,53 @@
+{
+  "environment": {
+    "uplc-blaster": {
+      "Blaster": "a06919767488",
+      "CardanoLedgerApi": "3dd048e3eb86",
+      "PlutusCore": "71872c19a90b",
+      "ScalusProofs": "f8c0133ff0f7aa90",
+      "toolchain": "leanprover/lean4:v4.24.0"
+    }
+  },
+  "results": {
+    "counter.step.contract_without_the_check": {
+      "tactic": "uplc-blaster",
+      "result": "refuted",
+      "statement": "a999a73f7979316d",
+      "programs": [
+        "e5ac82ed8dbb6853",
+        "375cd885d1f029f7",
+        "8d46447adbbde709"
+      ],
+      "notes": {
+        "budget": "447",
+        "kind": "Blaster"
+      },
+      "counterexample": {
+        "a.case": 1,
+        "env.observations": {"list":[]},
+        "s.count": 0,
+        "s.owner.hash": ""
+      },
+      "tests": [
+        "an accepted step keeps the owner, and the count is not negative"
+      ]
+    },
+    "counter.step.stated_contract_holds": {
+      "tactic": "uplc-blaster",
+      "result": "proved",
+      "statement": "a999a73f7979316d",
+      "programs": [
+        "e5ac82ed8dbb6853",
+        "a078d39267a0ad06",
+        "39595ed688f4c428"
+      ],
+      "notes": {
+        "budget": "474",
+        "kind": "Blaster"
+      },
+      "tests": [
+        "an accepted step keeps the owner, and the count is not negative"
+      ]
+    }
+  }
+}
