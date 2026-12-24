@@ -78,26 +78,22 @@ object DRep {
       */
     given Decoder[DRep] with {
         def read(r: Reader): DRep = {
-            r.readArrayHeader()
-            val tag = r.readInt()
-
-            val drep = tag match
+            LedgerRecord.readSum(r, "DRep") {
                 case 0 =>
-                    DRep.KeyHash(r.read[AddrKeyHash]())
+                    (2, DRep.KeyHash(r.read[AddrKeyHash]()))
 
                 case 1 =>
-                    DRep.ScriptHash(r.read[scalus.cardano.ledger.ScriptHash]())
+                    (2, DRep.ScriptHash(r.read[scalus.cardano.ledger.ScriptHash]()))
 
                 case 2 =>
-                    DRep.AlwaysAbstain
+                    (1, DRep.AlwaysAbstain)
 
                 case 3 =>
-                    DRep.AlwaysNoConfidence
+                    (1, DRep.AlwaysNoConfidence)
 
-                case _ =>
+                case tag =>
                     r.validationFailure(s"Invalid DRep type: $tag")
-
-            drep
+            }
         }
     }
 

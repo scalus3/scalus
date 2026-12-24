@@ -45,20 +45,21 @@ object PoolVotingThresholds {
     /** CBOR Decoder for PoolVotingThresholds. Decodes from an array of 5 UnitIntervals.
       */
     given Decoder[PoolVotingThresholds] = (r: Reader) => {
-        r.readArrayHeader()
+        val unbounded = r.readArrayOpen(5)
         val motionNoConfidence = r.read[UnitInterval]()
         val committeeNormal = r.read[UnitInterval]()
         val committeeNoConfidence = r.read[UnitInterval]()
         val hardFork = r.read[UnitInterval]()
         val ppSecurityGroup = r.read[UnitInterval]()
 
-        PoolVotingThresholds(
+        val thresholds = PoolVotingThresholds(
           motionNoConfidence,
           committeeNormal,
           committeeNoConfidence,
           hardFork,
           ppSecurityGroup
         )
+        r.readArrayClose(unbounded, thresholds)
     }
 
     /** ToData instance for PoolVotingThresholds. Encodes as an array of 5 UnitIntervals.
@@ -154,7 +155,7 @@ object DRepVotingThresholds {
     /** CBOR Decoder for DRepVotingThresholds. Decodes from an array of 10 UnitIntervals.
       */
     given Decoder[DRepVotingThresholds] = (r: Reader) => {
-        r.readArrayHeader()
+        val unbounded = r.readArrayOpen(10)
         val motionNoConfidence = r.read[UnitInterval]()
         val committeeNormal = r.read[UnitInterval]()
         val committeeNoConfidence = r.read[UnitInterval]()
@@ -166,7 +167,7 @@ object DRepVotingThresholds {
         val ppGovGroup = r.read[UnitInterval]()
         val treasuryWithdrawal = r.read[UnitInterval]()
 
-        DRepVotingThresholds(
+        val thresholds = DRepVotingThresholds(
           motionNoConfidence,
           committeeNormal,
           committeeNoConfidence,
@@ -178,6 +179,7 @@ object DRepVotingThresholds {
           ppGovGroup,
           treasuryWithdrawal
         )
+        r.readArrayClose(unbounded, thresholds)
     }
 
     /** ToData instance for DRepVotingThresholds. Encodes as an array of 10 UnitIntervals.
