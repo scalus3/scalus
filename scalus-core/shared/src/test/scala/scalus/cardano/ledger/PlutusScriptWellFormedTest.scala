@@ -71,6 +71,12 @@ class PlutusScriptWellFormedTest extends AnyFunSuite {
         assert(wellFormed(Cbor.encode(flat :+ 0.toByte)) == none)
     }
 
+    test("type tags left over after a constant's type are allowed in no language") {
+        // `(program 1.0.0 (con integer 0))`, with the type tags [0] and [0, 0]
+        assert(wellFormed(Cbor.encode(ByteString.fromHex("010000480001").bytes)) == all)
+        assert(wellFormed(Cbor.encode(ByteString.fromHex("010000484001").bytes)) == none)
+    }
+
     test("the padding must end on a byte boundary") {
         // `0x82` ends the padding, `00001`, one bit before the end of the byte
         assert(wellFormed(Cbor.encode(withLastByte(0x82))) == none)
