@@ -4,6 +4,9 @@
 
 ### Upgrading
 
+- The decoders of `MultiAsset`, `Mint` and `Value` need a `ProtocolVersion` in scope, for example
+  `given ProtocolVersion = ProtocolVersion.conwayPV`. Compiled code keeps working and reads at
+  protocol version 9.
 - `BuiltinCostModel` has five more costing functions, for the batch 7 builtins: its constructor,
   `apply` and `copy` take five more arguments (a recorded MiMa break). Recompile code that builds or
   copies a model by its parameters; reading one from JSON or protocol parameters is unchanged.
@@ -276,6 +279,13 @@
   from V3 on; it flagged a missing datum.
 - A redeemer repeated in the array form keeps only its last entry, as the ledger reads the array
   into a map; both were kept, and counted twice in `totalExUnits`.
+- From protocol version 9 the assets of an output or a mint fail to decode with a zero amount, a
+  policy without assets or a repeated key, and at every version when they are too big for the
+  ledger's compact form, as in the ledger. Scalus dropped the first two, kept the last value of a
+  repeated key, and had no size limit (#559).
+- From protocol version 9 a repeated key fails in a block's auxiliary data and in a UTxO map. From
+  Mary to Babbage, a transaction whose mint is empty, or has only zero amounts, decodes, without a
+  mint (#559).
 - `TxBuilder` reports `WrongCredentialType` for a script stake registration that states its
   deposit (tag 7) without the script, as the ledger needs the script; it built a transaction the
   ledger rejects.
