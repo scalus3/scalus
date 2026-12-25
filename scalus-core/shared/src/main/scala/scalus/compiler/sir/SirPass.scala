@@ -12,7 +12,15 @@ package scalus.compiler.sir
   * pass must give the same code for a program and for the program inside another term.
   *
   * What a pass returns is checked by nothing but the lowering: it must be SIR that is well typed,
-  * with every variable bound.
+  * with every variable bound. A later version may have an option to check the types, of what each
+  * pass returns or of the final SIR only. The type checker for it is in
+  * `scalus.compiler.sir.typing`, and only tests run it now.
+  *
+  * The definitions around the program, the `let`s at its head whose names have a dot, are nested
+  * again after the passes, in the order the code uses them. One that the code does not use is left
+  * out. A pass must leave the definitions at the head: those it moves inside the code, as where it
+  * puts a lambda around the whole program, keep the order they have, which can depend on the
+  * specification clauses.
   */
 trait SirPass {
 
