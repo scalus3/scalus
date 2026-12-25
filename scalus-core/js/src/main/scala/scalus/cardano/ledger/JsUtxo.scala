@@ -275,15 +275,13 @@ object JsUtxo {
         wrap(input, output)
     }
 
-    /** The protocol version the JavaScript API reads a UTxO at: the latest Scalus knows, which
-      * rejects no output the chain holds.
-      */
-    private[scalus] given utxoProtocolVersion: ProtocolVersion = ProtocolVersion.dijkstraPV
+    /** The protocol version the JavaScript API reads a script at: the latest Scalus knows. */
+    private given utxoProtocolVersion: ProtocolVersion = ProtocolVersion.dijkstraPV
 
     /** `[input, output]`, or a CBOR map as `toCbor` wrote it up to 1.2. */
     private val pairOrMap: Decoder[Utxos] = Decoder { r =>
-        if r.hasMapHeader || r.hasMapStart then Utxos.mapDecoder(summon[ProtocolVersion]).read(r)
-        else Map(r.read[Utxo]().toTuple)
+        if r.hasMapHeader || r.hasMapStart then UtxosFromAnyEra.mapDecoder.read(r)
+        else Map(UtxosFromAnyEra.pairDecoder.read(r).toTuple)
     }
 
     /** The script of a ledger `script_ref` as bytes, or of a `{ type, script }` record. A Plutus

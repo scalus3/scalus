@@ -113,7 +113,7 @@ object Block:
               r.read[BlockHeader](),
               r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
               r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
-              r.read[Map[Int, KeepRaw[AuxiliaryData]]](),
+              LedgerMap.read[Int, KeepRaw[AuxiliaryData]](r),
               r.read[IndexedSeq[Int]]()
             )
 
@@ -135,7 +135,7 @@ object Block:
               blockHeader,
               r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
               r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
-              r.read[Map[Int, KeepRaw[AuxiliaryData]]](),
+              LedgerMap.read[Int, KeepRaw[AuxiliaryData]](r),
               r.read[IndexedSeq[Int]]()
             )
 

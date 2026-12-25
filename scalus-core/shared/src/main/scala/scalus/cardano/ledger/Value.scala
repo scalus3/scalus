@@ -118,21 +118,32 @@ object Value:
                 w.write(value.coin)
                 w.write(value.assets)
 
-    /** CBOR decoder for Value */
-    given Decoder[Value] with
-        def read(r: Reader): Value =
-            if r.hasArrayHeader then
-                val size = r.readArrayHeader()
-                if size != 2 then
-                    r.validationFailure(s"Expected 2 elements for MultiAssetValue, got $size")
+    /** Decodes a value as the ledger does at the protocol version, which decides which assets
+      * decode (see [[MultiAsset.decoder]]).
+      */
+    given decoder(using ProtocolVersion): Decoder[Value] = Decoder(r => Value.read(r))
 
-                val coin = r.read[Coin]()
-                val multiAsset = r.read[MultiAsset]()
-                new Value(coin, multiAsset)
-            else
-                // Single coin value
-                val coin = r.read[Coin]()
-                Value(coin)
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use Value.decoder, which takes the protocol version", "1.5.0")
+    object given_Decoder_Value extends Decoder[Value]:
+        def read(r: Reader): Value = Value.read(r)(using ProtocolVersion.conwayPV)
+
+    /** Reads a value as the ledger does at protocol version `pv`, see [[decoder]]. */
+    private[ledger] def read(r: Reader)(using ProtocolVersion): Value =
+        if r.hasArrayHeader then
+            val size = r.readArrayHeader()
+            if size != 2 then
+                r.validationFailure(s"Expected 2 elements for MultiAssetValue, got $size")
+
+            val coin = r.read[Coin]()
+            val multiAsset = MultiAsset.read(r)
+            new Value(coin, multiAsset)
+        else
+            // Single coin value
+            val coin = r.read[Coin]()
+            Value(coin)
 
     given CommutativeGroup[Value] with
         def combine(x: Value, y: Value): Value = x + y

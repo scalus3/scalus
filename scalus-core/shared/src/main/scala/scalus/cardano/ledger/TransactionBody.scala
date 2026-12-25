@@ -813,7 +813,13 @@ object TransactionBody:
                     validityStartSlot = Some(r.readLong())
                     true
                 case 9 => // Mint
-                    mint = Some(r.read[Mint]())
+                    val assets = MultiAsset.read(r)
+                    // From Mary to Babbage a mint may be empty, also once its zero amounts are dropped
+                    mint =
+                        if assets.isEmpty && pv >= ProtocolVersion.maryPV &&
+                            pv < ProtocolVersion.conwayPV
+                        then None
+                        else Some(Mint(assets))
                     true
                 case 11 => // Script data hash
                     scriptDataHash = Some(r.read[ScriptDataHash]())

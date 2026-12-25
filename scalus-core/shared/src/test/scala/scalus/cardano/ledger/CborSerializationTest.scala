@@ -267,6 +267,25 @@ class CborSerializationTest extends AnyFunSuite, ScalaCheckPropertyChecks, Arbit
         for era <- Seq(1, 9) do
             assert(scala.util.Try(BlockFile.fromCborArray(bytes(era))).isFailure)
 
+    test("a repeated transaction index in a block's auxiliary data fails from version 9"):
+        val block = arbitrary[Block].sample.get.copy(
+          transactionBodies = IndexedSeq(
+            KeepRaw(TransactionBody(TaggedSortedSet.empty, IndexedSeq.empty, Coin.zero))
+          ),
+          transactionWitnessSets = IndexedSeq(KeepRaw(TransactionWitnessSet())),
+          auxiliaryDataSet = Map.empty,
+          invalidTransactions = IndexedSeq.empty
+        )
+        def decode(era: Int) =
+            val bytes = Cbor.encode(BlockFile(era, block))
+            // the block ends with the auxiliary data, {}, and the invalid transactions, []
+            assert(bytes.takeRight(2).toSeq == Seq(0xa0.toByte, 0x80.toByte))
+            // {0: {}, 0: {}}
+            val repeated = Array(0xa2, 0x00, 0xa0, 0x00, 0xa0, 0x80).map(_.toByte)
+            scala.util.Try(BlockFile.fromCborArray(bytes.dropRight(2) ++ repeated))
+        assert(decode(6).get.block.auxiliaryDataSet.size == 1)
+        assert(decode(7).failed.get.getMessage.contains("Repeated map key 0"))
+
     test(s"Transaction should serialize and deserialize correctly"):
         testSerializationRoundTrip[Transaction]
 

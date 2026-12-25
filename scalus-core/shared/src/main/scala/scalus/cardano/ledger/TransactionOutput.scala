@@ -267,21 +267,34 @@ object TransactionOutput:
     /** Reads an output as the ledger does at protocol version `pv`, which decides how a pointer
       * address reads (see `Address.fromBytes`) and which scripts a reference script may be.
       */
-    private[ledger] def read(r: Reader)(using ProtocolVersion): TransactionOutput =
+    private[ledger] def read(r: Reader)(using pv: ProtocolVersion): TransactionOutput =
+        read(r, assetsVersion = pv)
+
+    /** Reads an output that the chain may hold from any era: at the latest protocol version, but
+      * its assets as before Conway, when they could have zero amounts and policies without assets.
+      */
+    private[ledger] def readFromAnyEra(r: Reader): TransactionOutput =
+        read(r, assetsVersion = ProtocolVersion.valentinePV)(using ProtocolVersion.dijkstraPV)
+
+    private def read(r: Reader, assetsVersion: ProtocolVersion)(using
+        ProtocolVersion
+    ): TransactionOutput =
         // Check the data item type to determine the format
-        if r.hasArrayHeader then readShelleyOutput(r)
-        else if r.hasMapHeader then readBabbageOutput(r)
+        if r.hasArrayHeader then readShelleyOutput(r, assetsVersion)
+        else if r.hasMapHeader then readBabbageOutput(r, assetsVersion)
         else r.validationFailure("Expected Array or Map for TransactionOutput")
 
     /** Helper method to read Shelley-era output from CBOR */
-    private def readShelleyOutput(r: Reader)(using ProtocolVersion): TransactionOutput.Shelley =
+    private def readShelleyOutput(r: Reader, assetsVersion: ProtocolVersion)(using
+        ProtocolVersion
+    ): TransactionOutput.Shelley =
         val size = r.readArrayHeader()
 
         if size < 2 || size > 3 then
             r.validationFailure(s"Expected 2 or 3 elements for ShelleyTransactionOutput, got $size")
 
         val address = Address.read(r)
-        val value = r.read[Value]()
+        val value = Value.read(r)(using assetsVersion)
 
         val datumHash =
             if size == 3 then Some(r.read[DataHash]())
@@ -290,7 +303,9 @@ object TransactionOutput:
         TransactionOutput.Shelley(address, value, datumHash)
 
     /** Helper method to read Babbage-era output from CBOR */
-    private def readBabbageOutput(r: Reader)(using ProtocolVersion): TransactionOutput.Babbage =
+    private def readBabbageOutput(r: Reader, assetsVersion: ProtocolVersion)(using
+        ProtocolVersion
+    ): TransactionOutput.Babbage =
         val size = r.readMapHeader()
 
         var address: Option[Address] = None
@@ -301,7 +316,7 @@ object TransactionOutput:
         for _ <- 0L until size do
             r.readInt() match
                 case 0     => address = Some(Address.read(r))
-                case 1     => value = Some(r.read[Value]())
+                case 1     => value = Some(Value.read(r)(using assetsVersion))
                 case 2     => datumOption = Some(r.read[DatumOption]())
                 case 3     => scriptRef = Some(r.read[ScriptRef]())
                 case other => r.skipDataItem() // Skip unknown fields
