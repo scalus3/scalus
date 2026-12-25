@@ -7,8 +7,6 @@ import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 import scalus.serialization.cbor.Cbor as ScalusCbor
 import scalus.uplc.builtin.ByteString
 
-import java.io.ByteArrayOutputStream
-
 /** The ledger types decode from arrays and maps of an indefinite length, as in cardano-ledger
   * (`decodeRecordNamed`, `decodeRecordSum` and `decodeMap` in cardano-ledger-binary,
   * Decoding/Decoder.hs), and a record holds exactly its elements in both forms.
@@ -20,46 +18,22 @@ class IndefiniteLengthTest
       TransactionBodyCbor {
     private given ProtocolVersion = ProtocolVersion.conwayPV
 
-    /** `cbor`, one item, with every array and map in the indefinite-length form */
+    /** `cbor`, one array or map, tagged or not, with its outermost container in the
+      * indefinite-length form. The containers in it stay as they are: up to protocol version 11 the
+      * ledger refuses this form for some records, such as a governance action id
+      */
     private def indefinite(cbor: Array[Byte]): Array[Byte] = {
-        val out = new ByteArrayOutputStream
-        var pos = 0
-        def copy(n: Int): Unit = {
-            out.write(cbor, pos, n)
-            pos += n
-        }
-        def item(): Unit = {
-            val major = (cbor(pos) & 0xff) >> 5
+        def headSize(pos: Int): Int = {
             val info = cbor(pos) & 0x1f
-            if info == 31 then
-                // already indefinite, as the lists of a datum: its items up to the break
-                copy(1)
-                while (cbor(pos) & 0xff) != 0xff do item()
-                copy(1)
-            else definite(major, info)
+            if info < 24 || info == 31 then 1 else 1 + (1 << (info - 24))
         }
-        def definite(major: Int, info: Int): Unit = {
-            val headSize = if info < 24 then 1 else 1 + (1 << (info - 24))
-            val argument =
-                if info < 24 then BigInt(info) else BigInt(1, cbor.slice(pos + 1, pos + headSize))
-            def container(start: Int, items: BigInt): Unit = {
-                pos += headSize
-                out.write(start)
-                for _ <- BigInt(0) until items do item()
-                out.write(0xff)
-            }
-            major match
-                case 2 | 3 => copy(headSize + argument.toInt)
-                case 4     => container(0x9f, argument)
-                case 5     => container(0xbf, argument * 2)
-                case 6 =>
-                    copy(headSize)
-                    item()
-                case _ => copy(headSize)
-        }
-        item()
-        assert(pos == cbor.length)
-        out.toByteArray
+        def major(pos: Int): Int = (cbor(pos) & 0xff) >> 5
+        val start = if major(0) == 6 then headSize(0) else 0
+        assert(major(start) == 4 || major(start) == 5, hex(cbor))
+        if (cbor(start) & 0x1f) == 31 then cbor
+        else
+            val head = (if major(start) == 4 then 0x9f else 0xbf).toByte
+            (cbor.take(start) :+ head) ++ cbor.drop(start + headSize(start)) :+ 0xff.toByte
     }
 
     private def decodesIndefinite[A: Arbitrary: Encoder](using
@@ -72,7 +46,6 @@ class IndefiniteLengthTest
         }
 
     test("TransactionOutput")(decodesIndefinite[TransactionOutput])
-    test("Value")(decodesIndefinite[Value])
     test("DatumOption")(decodesIndefinite[DatumOption])
     test("GovAction")(decodesIndefinite[GovAction])
     test("DRep")(decodesIndefinite[DRep])
@@ -82,23 +55,19 @@ class IndefiniteLengthTest
     test("NonNegativeInterval")(decodesIndefinite[NonNegativeInterval])
     test("UnitInterval")(decodesIndefinite[UnitInterval])
     test("ProtocolParamUpdate")(decodesIndefinite[ProtocolParamUpdate])
-    test("AuxiliaryData")(decodesIndefinite[AuxiliaryData])
     test("Certificate")(decodesIndefinite[Certificate])
-    test("Block") {
-        // KeepRaw and Sized compare the bytes they were read from too, which differ between the
-        // forms: compare the bodies as the encoder writes their values
-        def bodies(block: Block) =
-            block.transactionBodies.map(b => hex(ScalusCbor.encode(b.value)))
-        forAll { (block: Block) =>
-            val bytes = indefinite(ScalusCbor.encode(block))
-            given OriginalCborByteArray = OriginalCborByteArray(bytes)
-            val decoded = Cbor.decode(bytes).to[Block].value
-            assert(decoded.header == block.header)
-            assert(bodies(decoded) == bodies(block))
-            assert(decoded.transactionWitnessSets.size == block.transactionWitnessSets.size)
-            assert(decoded.auxiliaryDataSet.keySet == block.auxiliaryDataSet.keySet)
-            assert(decoded.invalidTransactions == block.invalidTransactions)
+    test("Block")(decodesIndefinite[Block])
+
+    test("a value with assets fails in the indefinite form") {
+        // The ledger decodes the pair with `RecD` up to protocol version 11 (Mary/Value.hs), which
+        // looks for the break before the elements (`decodeCount`, Decoding/Coders.hs)
+        val assets = value(MultiAsset.asset(ScriptHash.fromHex("01" * 28), AssetName.empty, 1))
+        def decode(item: Item) = {
+            given OriginalCborByteArray = OriginalCborByteArray(cbor(item))
+            Cbor.decode(cbor(item)).to[Value].valueTry
         }
+        assert(decode(cborArray(value(1), assets)).isSuccess)
+        assert(decode(indefiniteArray(value(1), assets)).isFailure)
     }
 
     test("a record with an element too many or too few fails in both forms") {

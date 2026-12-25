@@ -121,11 +121,14 @@ object Value:
     /** CBOR decoder for Value */
     given Decoder[Value] with
         def read(r: Reader): Value =
-            if r.hasArrayHeader || r.hasArrayStart then
-                val unbounded = r.readArrayOpen(2)
+            if r.hasArrayHeader then
+                val size = r.readArrayHeader()
+                if size != 2 then
+                    r.validationFailure(s"Expected 2 elements for MultiAssetValue, got $size")
+
                 val coin = r.read[Coin]()
                 val multiAsset = r.read[MultiAsset]()
-                r.readArrayClose(unbounded, new Value(coin, multiAsset))
+                new Value(coin, multiAsset)
             else
                 // Single coin value
                 val coin = r.read[Coin]()
