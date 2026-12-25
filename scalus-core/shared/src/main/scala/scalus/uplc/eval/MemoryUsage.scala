@@ -56,7 +56,11 @@ object MemoryUsage {
     def memoryUsageByteString(bs: ByteString): CostingInteger =
         CostingInteger((bs.size - 1) / 8 + 1)
 
-    def memoryUsageString(s: String): CostingInteger = CostingInteger(s.length.toLong)
+    /** The number of code points of `s`, as `ExMemoryUsage T.Text` in Plutus, not of its UTF-16
+      * units: a character above U+FFFF counts once.
+      */
+    def memoryUsageString(s: String): CostingInteger =
+        CostingInteger(s.codePointCount(0, s.length).toLong)
 
     def memoryUsageStringByByteLength(s: String): CostingInteger =
         CostingInteger(s.getBytes(StandardCharsets.UTF_8).length.toLong / 4L)

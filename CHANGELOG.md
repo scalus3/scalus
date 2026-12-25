@@ -286,6 +286,8 @@
 - A certificate's array must hold exactly the elements of its certificate, as the ledger's
   `decodeRecordSum` checks, and may have an indefinite length; the length was not checked, and an
   indefinite one failed.
+- Builtins cost a string by its code points in semantics variants A to C, as Plutus does. A
+  character above U+FFFF counted twice, so a script could run out of budget in Scalus only (#560).
 - The JS emulator built a V4 debug script as a V3 one, whose hash differs, so it never replaced
   the release script.
 - Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to
