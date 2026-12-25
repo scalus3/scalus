@@ -48,6 +48,16 @@ object EraseSpecifications {
     private[scalus] def withoutClauses(sir: SIR): SIR =
         if refersTo(sir, functions) then new Pass().erased(sir) else sir
 
+    /** [[apply]] for SIR that a caller's passes have changed
+      * ([[scalus.compiler.Options.sirPasses]]): its definitions are nested again with clauses in it
+      * and without.
+      *
+      * A pass can remove the first use of a definition, or change the order of the uses. The
+      * definitions are then not nested as linking nests them, and nesting them again only where
+      * there is a clause would make the script's bytes depend on its specification.
+      */
+    private[compiler] def afterPasses(sir: SIR): SIR = reordered(withoutClauses(sir))
+
     /** The definitions around a program, nested again in the order linking gives them.
       *
       * Linking nests the definitions a program uses in the order it first meets them, and a clause
@@ -80,12 +90,16 @@ object EraseSpecifications {
         // refers to, on the walk the linker makes of the code.
         val started = mutable.Set.empty[String]
         val finished = mutable.ListBuffer.empty[Binding]
+        def reach(name: String): Unit =
+            for definition <- byName.get(name) if started.add(name) do
+                walk(definition.value)
+                finished += definition
+        // Linked code refers to a definition by an `ExternalVar`. The code of a caller's pass can
+        // refer to one by a `Var` too, which `SIRLinker.nest` takes for a reference as well.
         def walk(code: SIR): Unit = SIRLinker.foreachLinked(code) {
-            case SIR.ExternalVar(_, name, _, _) =>
-                for definition <- byName.get(name) if started.add(name) do
-                    walk(definition.value)
-                    finished += definition
-            case _ => ()
+            case SIR.ExternalVar(_, name, _, _) => reach(name)
+            case SIR.Var(name, _, _)            => reach(name)
+            case _                              => ()
         }
         walk(root)
         val linked = finished.toList.map(binding =>

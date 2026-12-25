@@ -16,7 +16,9 @@ import scalus.uplc.transform.{Optimizer, V1V2Optimizer, V3Optimizer}
   * fill positions
   *
   * The passes of `options.sirPasses` are the caller's, and run first, on the SIR that `run` is
-  * given ([[scalus.compiler.Options.withSirPasses]]).
+  * given ([[scalus.compiler.Options.withSirPasses]]). After them EraseSpecifications nests the
+  * linked definitions again, with a clause in the code or without one, so that a specification does
+  * not change the script.
   *
   * BooleanOptimizer and StaticArgumentTransformation both run when `options.optimizeUplc` is set.
   * MutualRecursionElimination is unconditional (backends reject multi-binding recursive lets);
@@ -53,7 +55,12 @@ object UplcPipeline {
         optimizeBooleans: Boolean
     ): List[(String, SIR => SIR)] =
         options.sirPasses.toList.map(pass => pass.name -> (pass(_))) ++ List(
-          Some("EraseSpecifications" -> (EraseSpecifications(_))),
+          Some(
+            "EraseSpecifications" -> (
+              if options.sirPasses.isEmpty then EraseSpecifications(_)
+              else EraseSpecifications.afterPasses(_)
+            )
+          ),
           Option.when(options.removeTraces)("RemoveTraces" -> (RemoveTraces.transform(_))),
           Option.when(optimizeBooleans)("BooleanOptimizer" -> (BooleanOptimizer.optimize(_))),
           Some("MutualRecursionElimination" -> (MutualRecursionElimination(_))),
