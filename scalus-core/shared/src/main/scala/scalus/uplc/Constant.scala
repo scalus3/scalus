@@ -1,6 +1,6 @@
 package scalus.uplc
 
-import scalus.serialization.flat.{DecoderState, EncoderState, Flat, given}
+import scalus.serialization.flat.{DecoderState, EncoderState, Flat, FlatDecodingError, given}
 import scalus.uplc.DefaultUni.{decodeUni, encodeUni, flatForUni}
 import scalus.uplc.builtin.bls12_381.{G1Element, G2Element, MLResult}
 
@@ -235,7 +235,13 @@ object Constant {
 
         def decode(decoder: DecoderState): Constant =
             val tags = listFlat[Int](using constantTypeTagFlat).decode(decoder)
-            val (tpe, _) = decodeUni(tags)
+            // Tags left over after the type fail, as `decodeKindedUni` in plutus Universe/Core.hs
+            val tpe = decodeUni(tags) match
+                case (tpe, Nil) => tpe
+                case (_, rest) =>
+                    throw new FlatDecodingError(
+                      s"${rest.size} type tags left over after the type of a constant"
+                    )
             val decoded = flatForUni(tpe).decode(decoder)
             Constant.fromValue(tpe, decoded)
 

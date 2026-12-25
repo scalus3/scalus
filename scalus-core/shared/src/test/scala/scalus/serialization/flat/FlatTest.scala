@@ -40,6 +40,19 @@ class FlatTest extends AnyFunSuite with ScalaCheckPropertyChecks with ArbitraryI
         assert(inside.toString.endsWith(",...492 bytes)"))
     }
 
+    test("type tags left over after a constant's type fail to decode") {
+        // The verdicts are those of `uplc convert --if flat-deBruijn` of plutus 1.70.0.0, which
+        // fails on the first program of each pair with "Failed to decode a universe".
+        def decode(hex: String) =
+            ProgramFlatCodec.decodeFlat(builtin.ByteString.fromHex(hex).bytes).term
+        // (con integer 0), with the type tags [0, 0] and [0]
+        intercept[FlatDecodingError](decode("010000484001"))
+        assert(decode("010000480001") == Term.Const(Constant.Integer(0)))
+        // (con (list integer) []), with the type tags [7, 5, 0, 0] and [7, 5, 0]
+        intercept[FlatDecodingError](decode("0100004bd61001"))
+        assert(decode("0100004bd601") == Term.Const(Constant.List(DefaultUni.Integer, Nil)))
+    }
+
     test("malformed Flat tags use typed decoding failures") {
         intercept[FlatDecodingError] { summon[Flat[Term]].decode(DecoderState(Array(0xa0.toByte))) }
         intercept[FlatDecodingError] {
