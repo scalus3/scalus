@@ -290,6 +290,11 @@
   the release script.
 - Auxiliary data in the array form `[metadata, scripts]` with an indefinite length failed to
   decode.
+- Outputs, datum options, governance actions, DReps, relays, voting thresholds, rationals,
+  protocol-parameter updates and Alonzo to Conway blocks decode from arrays and maps of an
+  indefinite length, as in the ledger; they failed. A governance action, DRep, relay, set of voting
+  thresholds, rational or block with an element too many fails, and so does an output with an
+  unknown or repeated key (#561).
 - `PlutusScript.isWellFormed` rejects a script with a constant whose type has more than 32 nodes
   or a `constr` with more than 1024 fields, as the ledger's deserialiser does (Plutus 1.70 from
   protocol version 11, 1.72 at every one). Scalus accepted them.

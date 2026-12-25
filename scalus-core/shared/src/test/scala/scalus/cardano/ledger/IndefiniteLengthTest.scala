@@ -1,0 +1,113 @@
+package scalus.cardano.ledger
+
+import io.bullet.borer.{Cbor, Decoder, Encoder}
+import org.scalacheck.Arbitrary
+import org.scalatest.funsuite.AnyFunSuite
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
+import scalus.serialization.cbor.Cbor as ScalusCbor
+import scalus.uplc.builtin.ByteString
+
+/** The ledger types decode from arrays and maps of an indefinite length, as in cardano-ledger
+  * (`decodeRecordNamed`, `decodeRecordSum` and `decodeMap` in cardano-ledger-binary,
+  * Decoding/Decoder.hs), and a record holds exactly its elements in both forms.
+  */
+class IndefiniteLengthTest
+    extends AnyFunSuite,
+      ScalaCheckPropertyChecks,
+      ArbitraryInstances,
+      TransactionBodyCbor {
+    private given ProtocolVersion = ProtocolVersion.conwayPV
+
+    /** `cbor`, one array or map, tagged or not, with its outermost container in the
+      * indefinite-length form. The containers in it stay as they are: up to protocol version 11 the
+      * ledger refuses this form for some records, such as a governance action id
+      */
+    private def indefinite(cbor: Array[Byte]): Array[Byte] = {
+        def headSize(pos: Int): Int = {
+            val info = cbor(pos) & 0x1f
+            if info < 24 || info == 31 then 1 else 1 + (1 << (info - 24))
+        }
+        def major(pos: Int): Int = (cbor(pos) & 0xff) >> 5
+        val start = if major(0) == 6 then headSize(0) else 0
+        assert(major(start) == 4 || major(start) == 5, hex(cbor))
+        if (cbor(start) & 0x1f) == 31 then cbor
+        else
+            val head = (if major(start) == 4 then 0x9f else 0xbf).toByte
+            (cbor.take(start) :+ head) ++ cbor.drop(start + headSize(start)) :+ 0xff.toByte
+    }
+
+    private def decodesIndefinite[A: Arbitrary: Encoder](using
+        OriginalCborByteArray ?=> Decoder[A]
+    ): Unit =
+        forAll { (a: A) =>
+            val bytes = indefinite(ScalusCbor.encode(a))
+            given OriginalCborByteArray = OriginalCborByteArray(bytes)
+            assert(Cbor.decode(bytes).to[A].value == a, hex(bytes))
+        }
+
+    test("TransactionOutput")(decodesIndefinite[TransactionOutput])
+    test("DatumOption")(decodesIndefinite[DatumOption])
+    test("GovAction")(decodesIndefinite[GovAction])
+    test("DRep")(decodesIndefinite[DRep])
+    test("Relay")(decodesIndefinite[Relay])
+    test("PoolVotingThresholds")(decodesIndefinite[PoolVotingThresholds])
+    test("DRepVotingThresholds")(decodesIndefinite[DRepVotingThresholds])
+    test("NonNegativeInterval")(decodesIndefinite[NonNegativeInterval])
+    test("UnitInterval")(decodesIndefinite[UnitInterval])
+    test("ProtocolParamUpdate")(decodesIndefinite[ProtocolParamUpdate])
+    test("Certificate")(decodesIndefinite[Certificate])
+    test("Block")(decodesIndefinite[Block])
+
+    test("a value with assets fails in the indefinite form") {
+        // The ledger decodes the pair with `RecD` up to protocol version 11 (Mary/Value.hs), which
+        // looks for the break before the elements (`decodeCount`, Decoding/Coders.hs)
+        val assets = value(MultiAsset.asset(ScriptHash.fromHex("01" * 28), AssetName.empty, 1))
+        def decode(item: Item) = {
+            given OriginalCborByteArray = OriginalCborByteArray(cbor(item))
+            Cbor.decode(cbor(item)).to[Value].valueTry
+        }
+        assert(decode(cborArray(value(1), assets)).isSuccess)
+        assert(decode(indefiniteArray(value(1), assets)).isFailure)
+    }
+
+    test("a record with an element too many or too few fails in both forms") {
+        def decode[A](item: Item)(using OriginalCborByteArray ?=> Decoder[A]) = {
+            val bytes = cbor(item)
+            given OriginalCborByteArray = OriginalCborByteArray(bytes)
+            // so that a failure is the decoder's own, not that of bytes it left unread
+            Cbor.decode(bytes).withPrefixOnly.to[A].valueTry
+        }
+        val keyHash = value(ByteString.fromHex("01" * 28))
+        val address = value(ByteString.fromHex("61" + "01" * 28))
+        val dataHash = value(ByteString.fromHex("02" * 32))
+        val one = value(1)
+        for array <- Seq[Seq[Item] => Item](cborArray(_*), indefiniteArray(_*)) do
+            assert(decode[DRep](array(Seq(value(0), keyHash))).isSuccess)
+            assert(decode[DRep](array(Seq(value(0), keyHash, one))).isFailure)
+            assert(decode[DRep](array(Seq(value(0)))).isFailure)
+            assert(decode[DRep](array(Seq(value(2)))).get == DRep.AlwaysAbstain)
+            assert(decode[DRep](array(Seq(value(2), one))).isFailure)
+            assert(decode[GovAction](array(Seq(value(6)))).get == GovAction.InfoAction)
+            assert(decode[GovAction](array(Seq(value(6), one))).isFailure)
+            assert(decode[Relay](array(Seq(value(2), value("a.example")))).isSuccess)
+            assert(decode[Relay](array(Seq(value(2), value("a.example"), one))).isFailure)
+            assert(decode[TransactionOutput](array(Seq(address, one))).isSuccess)
+            assert(decode[TransactionOutput](array(Seq(address, one, dataHash))).isSuccess)
+            assert(decode[TransactionOutput](array(Seq(address, one, dataHash, one))).isFailure)
+            assert(decode[TransactionOutput](array(Seq(address))).isFailure)
+    }
+
+    test("an output map with an unknown or a repeated key fails in both forms") {
+        val address = 0 -> value(ByteString.fromHex("61" + "01" * 28))
+        val amount = 1 -> value(1)
+        def decode(fields: (Int, Item)*)(indefinite: Boolean) = {
+            val bytes = bodyBytes(fields, indefinite)
+            given OriginalCborByteArray = OriginalCborByteArray(bytes)
+            Cbor.decode(bytes).to[TransactionOutput].valueTry
+        }
+        for indefinite <- Seq(false, true) do
+            assert(decode(address, amount)(indefinite).isSuccess)
+            assertRejected(decode(address, amount, 4 -> value(1))(indefinite), "Unknown key 4")
+            assertRejected(decode(address, amount, amount)(indefinite), "Repeated key 1")
+    }
+}

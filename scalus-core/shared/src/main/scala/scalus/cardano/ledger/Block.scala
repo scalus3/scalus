@@ -108,14 +108,15 @@ object Block:
       */
     given decoder(using OriginalCborByteArray, ProtocolVersion): Decoder[Block] =
         r =>
-            r.readArrayHeader()
-            Block(
+            val unbounded = r.readArrayOpen(5)
+            val block = Block(
               r.read[BlockHeader](),
               r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
               r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
               r.read[Map[Int, KeepRaw[AuxiliaryData]]](),
               r.read[IndexedSeq[Int]]()
             )
+            r.readArrayClose(unbounded, block)
 
     /** The given decoder of Scalus 1.5, kept under its name for compiled code. It decodes the
       * transactions at the protocol version in the header, which may be one major version ahead of
@@ -128,16 +129,17 @@ object Block:
     @targetName("decoder")
     def decoderAtHeaderVersion(using OriginalCborByteArray): Decoder[Block] =
         r =>
-            r.readArrayHeader()
+            val unbounded = r.readArrayOpen(5)
             val blockHeader = r.read[BlockHeader]()
             given ProtocolVersion = blockHeader.headerBody.protocolVersion
-            Block(
+            val block = Block(
               blockHeader,
               r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
               r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
               r.read[Map[Int, KeepRaw[AuxiliaryData]]](),
               r.read[IndexedSeq[Int]]()
             )
+            r.readArrayClose(unbounded, block)
 
 /** A block as the node stores it, `[era, block]`, with the era tag of `encodeDiskHfcBlock` in
   * ouroboros-consensus (Cardano/Node.hs): 2 for Shelley to 8 for Dijkstra.
