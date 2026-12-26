@@ -203,6 +203,48 @@ private[verify] object Specifications {
         leading(term) ++ (if ofResult.isEmpty then Nil else leading(inner)) ++ ofTheResult
     }
 
+    /** The clauses that the SIR of `function` states before the passes of `Options.sirPasses`, and
+      * not after them. The verifier reads the clauses after the passes, so it would not know of
+      * these.
+      *
+      * A clause is the same one after a pass where it is of the same kind, at the same position,
+      * and in the same definition: a pass can write its condition in another way, and can copy it.
+      * The clauses of a definition that is not there after the passes are not lost, as nothing
+      * calls that function any more. Those of `function` itself are, unless its code, which is then
+      * the program's, has them.
+      */
+    def lost(function: FunctionDef[?, ?], before: SIR, after: SIR): List[Clause] = {
+        type Key = (Clause.Kind, SIRPosition)
+        // The clauses of each definition, by its name, and those of the program inside them.
+        def stated(sir: SIR): (Map[String, List[(Key, Clause)]], List[(Key, Clause)]) = sir match
+            case SIR.Decl(_, inner) => stated(inner)
+            case _ =>
+                val (definitions, program) = Wrappers.definitions(sir)
+                def of(name: String, code: SIR): List[(Key, Clause)] =
+                    for
+                        (site, _) <- Obligations.sites(code, Obligations.clauseArities)
+                        kind <- Clause.kindOf(site.callee)
+                    yield (kind, site.node.anns.pos) -> Clause.at(site.node, kind, name, 1)
+                (
+                  definitions.bindings.map(b => b.name -> of(b.name, b.value)).toMap,
+                  of(function.name, program)
+                )
+        def missing(was: List[(Key, Clause)], is: List[(Key, Clause)]): List[Clause] = {
+            val kept = is.map(_._1).toSet
+            was.collect { case (key, clause) if !kept(key) => clause }
+        }
+        val (definitionsBefore, programBefore) = stated(before)
+        val (definitionsAfter, programAfter) = stated(after)
+        val ofDefinitions = definitionsBefore.toList.flatMap { (name, was) =>
+            definitionsAfter
+                .get(name)
+                .orElse(Option.when(name == function.name)(programAfter))
+                .fold(Nil)(missing(was, _))
+        }
+        (missing(programBefore, programAfter) ++ ofDefinitions).distinct
+            .sortBy(clause => (clause.file, clause.line, clause.column))
+    }
+
     /** The clause a statement of the body is, where it is one, at its call. */
     private def clauseAt(sir: SIR, name: String): Option[Clause] = sir match
         case SIR.Cast(inner, _, _) => clauseAt(inner, name)

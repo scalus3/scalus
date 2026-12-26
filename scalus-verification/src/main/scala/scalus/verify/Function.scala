@@ -247,13 +247,26 @@ object FunctionDef {
 
     /** Adds what compiling a function gives: its SIR, its UPLC program and that program's
       * signature. The SIR is the one the program is lowered from, after the passes of the options
-      * (`Options.sirPasses`), so what is read of the SIR is of the script.
+      * (`Options.sirPasses`), so what is read of the SIR is of the script. `A` and `R` are the
+      * types of the function after the passes.
+      *
+      * It throws an `IllegalArgumentException` where the passes lose a clause of a specification: a
+      * guarantee that the code states would be neither proved nor reported as open.
       */
     def fromCompiled[A, R](
         entry: FunctionDef[A, R],
         compiled: PlutusV3[?]
     ): FunctionDef[A, R] = {
+        val passes = compiled.options.sirPasses
         val sir = compiled.options.withSirPasses(compiled.sir)
+        if passes.nonEmpty then
+            val lost = Specifications.lost(entry, compiled.sir, sir)
+            require(
+              lost.isEmpty,
+              s"the passes of Options.sirPasses (${passes.map(_.name).mkString(", ")}) lose " +
+                  s"clauses of ${entry.ref.displayName}: ${lost.map(_.where).mkString(", ")}. A " +
+                  "pass must keep each clause, in the definition that states it and at its position"
+            )
         entry
             .withRepresentation(Representation.Sir, sir)
             .withRepresentation(Representation.Uplc, compiled.program)
