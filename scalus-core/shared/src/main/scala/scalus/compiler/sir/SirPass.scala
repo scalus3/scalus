@@ -21,6 +21,13 @@ package scalus.compiler.sir
   * out. A pass must leave the definitions at the head: those it moves inside the code, as where it
   * puts a lambda around the whole program, keep the order they have, which can depend on the
   * specification clauses.
+  *
+  * A verifier reads the SIR after the passes: the types of the functions, and the clauses of
+  * [[scalus.cardano.onchain.plutus.prelude.Spec]]. So a pass must keep each clause of a function
+  * that it keeps, in that function and with the source position of its call. It can write the
+  * condition in another way only where the condition says the same of the new code. The compiler
+  * removes the clauses after the passes, and `FunctionDef.fromCompiled` of scalus-verification
+  * refuses a program whose passes lose one.
   */
 trait SirPass {
 
