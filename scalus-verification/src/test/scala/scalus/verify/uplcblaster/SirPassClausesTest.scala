@@ -2,10 +2,27 @@ package scalus.verify.uplcblaster
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.*
-import scalus.compiler.sir.{AnnotatedSIR, Binding, SIR, SirPass}
+import scalus.cardano.onchain.plutus.prelude.Spec
+import scalus.compiler.Compile
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRType, SirPass}
 import scalus.compiler.sir.transform.EraseSpecifications
-import scalus.uplc.PlutusV3
+import scalus.uplc.{Constant, PlutusV3}
 import scalus.verify.*
+
+@Compile
+object SirPassExamples {
+
+    /** States a clause where it is inlined, also in a condition. */
+    inline def positive(x: BigInt): Boolean = {
+        Spec.expects(x > BigInt(-1000))
+        x > BigInt(0)
+    }
+
+    def stated(x: BigInt): BigInt = {
+        Spec.ensures(positive(x))
+        x
+    }
+}
 
 /** The passes of `Options.sirPasses` and the clauses of a specification, which the verifier reads
   * after them. The functions are those of `SpecificationsTest`.
@@ -90,5 +107,89 @@ class SirPassClausesTest extends AnyFunSuite {
         }
         val guarded = afterPass("guarded", SpecifiedExamples.guarded)(pass)
         assert(!guarded(Representation.Sir).toString.contains("clamp"))
+    }
+
+    test("a pass that moves a function and loses its clauses is refused") {
+        val anns = AnnotationsDecl.empty
+        val erased = passed("moving") { b =>
+            Some(
+              if b.name.endsWith(".clamp") then b.copy(value = EraseSpecifications(b.value)) else b
+            )
+        }
+        // a value of the pass's own around the definitions: they are not at the head any more
+        def around(sir: SIR): SIR = sir match
+            case SIR.Decl(data, inner) => SIR.Decl(data, around(inner))
+            case program =>
+                val one = SIR.Const(Constant.Integer(1), SIRType.Integer, anns)
+                val value = Binding("value", SIRType.Integer, one)
+                SIR.Let(List(value), program, SIR.LetFlags.None, anns)
+        val error = intercept[IllegalArgumentException](
+          afterPass("guarded", SpecifiedExamples.guarded)(
+            SirPass("moving")(sir => around(erased(sir)))
+          )
+        ).getMessage
+        assert(error.contains("Spec.expects at SpecificationsTest.scala:"), error)
+        // moved with its clauses, it is as it was
+        afterPass("guarded", SpecifiedExamples.guarded)(SirPass("moving")(around))
+    }
+
+    test("a pass can drop an unused function of a script applied to its parameter") {
+        val first = scalus.compiler.compile((x: BigInt, lo: BigInt, hi: BigInt) => lo)
+        val inlining = passed("inlining") { b =>
+            if b.name.endsWith(".clamp") then None
+            else if b.name.endsWith(".guarded") then Some(b.copy(value = first))
+            else Some(b)
+        }
+        val pass = SirPass("inlining") {
+            case SIR.Apply(f, arg, tp, anns) =>
+                inlining(f) match
+                    case f: AnnotatedSIR => SIR.Apply(f, arg, tp, anns)
+                    case other           => fail(s"a declaration in an application: $other")
+            case sir => inlining(sir)
+        }
+        val script = PlutusV3.compile((x: BigInt) =>
+            (lo: BigInt) => (hi: BigInt) => SpecifiedExamples.guarded(x, lo, hi)
+        )(using UplcBlaster.options.copy(sirPasses = Seq(pass)))
+        val applied = FunctionDef.fromCompiled(
+          FunctionDef.synthetic[(BigInt, BigInt), BigInt]("applied", 2),
+          script(BigInt(1))
+        )
+        assert(!applied(Representation.Sir).toString.contains("clamp"))
+    }
+
+    test("a condition written in another way need not keep the clauses inlined into it") {
+        def rewritten(sir: SIR): SIR = sir match
+            case lam: SIR.LamAbs => lam.copy(term = rewritten(lam.term))
+            case let: SIR.Let =>
+                let.copy(
+                  bindings = let.bindings.map(b => b.copy(value = rewritten(b.value))),
+                  body = rewritten(let.body)
+                )
+            case apply @ SIR.Apply(
+                  SIR.ExternalVar(_, EraseSpecifications.Ensures, _, _),
+                  condition: SIR.LamAbs,
+                  _,
+                  anns
+                ) =>
+                val holds = SIR.Const(Constant.Bool(true), SIRType.Boolean, anns)
+                apply.copy(arg = condition.copy(term = holds))
+            case _ => sir
+        def compiled(passes: SirPass*) = FunctionDef.fromCompiled(
+          FunctionDef.qualified[BigInt, BigInt](
+            "scalus.verify.uplcblaster.SirPassExamples$.stated"
+          ),
+          PlutusV3.compile(SirPassExamples.stated)(using
+            UplcBlaster.options.copy(sirPasses = passes)
+          )
+        )
+        def expects(function: FunctionDef[BigInt, BigInt]): Boolean =
+            Obligations
+                .sites(function(Representation.Sir), Map(EraseSpecifications.Expects -> 1))
+                .nonEmpty
+        assert(expects(compiled()), "the condition has a clause in it")
+        val pass = passed("rewriting")(b => Some(b.copy(value = rewritten(b.value))))
+        val after = compiled(pass)
+        assert(!expects(after))
+        assert(Specifications.read(after).nonEmpty)
     }
 }
