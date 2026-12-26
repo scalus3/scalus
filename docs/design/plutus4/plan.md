@@ -442,17 +442,36 @@ No MiMa break: the new fields are appended, and the old 20-parameter constructor
   - a Plutus-script guard needs a `Guarding` redeemer, at its position among all guards, and still
     fails as not supported until step 10;
   - `DijkstraGuardRulesTest` has the cases of `Imp/UtxowSpec.hs` that need no sub-transactions.
+- **(c) Done.** Checked at cardano-ledger `b39e535718`. As delivered:
+  - `AllProvidedReferenceScripts` and `AllResolvedScripts` have overloads with the protocol version,
+    which from 12 return the reference scripts of the created outputs too, the collateral return
+    included. The validators, the script data hash and the evaluator use them. The functions without
+    a version are unchanged;
+  - as in the ledger, the min fee and the limit on the size of reference scripts do not count these
+    scripts;
+  - `DijkstraOutputReferenceScriptsTest` has the cases of "Reference scripts in outputs (CIP-0172)"
+    that need no sub-transactions;
+  - the transaction builder's check that an attached script exists still ignores the outputs of
+    the transaction: see step 5.
 
 ### 5. TxBuilder for key-hash and native guards
 
 - **Scope:** a native-script guard step (attached or by reference); a required top-level guard
   step without a datum; a clear failure for these steps below version 12. Key-hash guards need no
-  new step: from step 3 the required-signer steps add them, at every version.
+  new step: from step 3 the required-signer steps add them, at every version. Also, from version
+  12, a script "attached" to a step can be the reference script of an output of the same
+  transaction (`assertAttachedScriptExists` in `TransactionStepsProcessor`).
+  And from version 12 a script given by value that an output of the transaction, the collateral
+  return included, also carries must not go in the witnesses, whichever step comes first: the ledger
+  rejects it (`ExtraneousScriptWitnessesUTXOW`), and today the builder adds it with no error. The
+  steps need the protocol version for both.
 - **Design:** [03, TxBuilder](03-guard-scripts.md#6-txbuilder), milestone 1 part, and
   [01, TxBuilder](01-ledger-model.md#txbuilder).
 - **Depends on:** 4.
 - **Done when:** end-to-end tests build and submit to the emulator a transaction that spends an
-  input locked by `RequireGuard` with a key-hash guard, and one with a native-script guard.
+  input locked by `RequireGuard` with a key-hash guard, and one with a native-script guard;
+  and, at version 12, one that mints with a policy given by value and publishes it as the reference
+  script of an output.
 
 **Milestone 1 result:** contract authors can build and validate transactions with key-hash and
 native-script guards on a Dijkstra emulator.

@@ -19,7 +19,11 @@ object MalformedGuardDatumsValidator extends STS.Validator {
         if required.isEmpty then return success
 
         for
-            scripts <- AllResolvedScripts.allResolvedScriptsMap(event, state.utxos)
+            scripts <- AllResolvedScripts.allResolvedScriptsMap(
+              event,
+              state.utxos,
+              context.env.params.protocolVersion.toMajor
+            )
             malformed = required.collect {
                 case (guard, datum) if needsDatum(guard, scripts).exists(_ != datum.isDefined) =>
                     guard

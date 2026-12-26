@@ -16,7 +16,8 @@ object MissingRequiredDatumsValidator extends STS.Validator {
         for
             allResolvedPlutusScriptsMap <- AllResolvedScripts.allResolvedPlutusScriptsMap(
               transaction,
-              utxos
+              utxos,
+              context.env.params.protocolVersion.toMajor
             )
 
             (neededDatumHashes, inputsWithMissingDatumHash) = getInputDataHashesTxBody(
