@@ -515,6 +515,9 @@ The call node stores only a typed name, a
   the representation in which the V3 lowering passes each parameter and the result, computed with
   the options the program was compiled with. `blaster-uplc` checks it against the one its tests
   call the function with.
+- **An entry has the SIR after the passes of `Options.sirPasses`**, which is what the program is
+  lowered from. The clauses and the types are read there, before the compiler erases the clauses.
+  `FunctionDef.fromCompiled` refuses a program whose passes lose a clause.
 - **A function of several parameters takes them as one tuple.** An entry records its `arity`, and
   a call passes a tuple written out as `(a, b, ...)`. Its compiled programs are curried, so
   `blaster-uplc` applies the program to each component in turn. A function of one parameter whose

@@ -1270,7 +1270,7 @@ final class Verifier private (results: Option[KeptResults]) {
         // guarantees of the code it is inlined into.
         val ofLoops = Specifications.loopClauses(term, loops, Specifications.inLibrary)
         Obligations
-            .sites(term, clauseArities)
+            .sites(term, Obligations.clauseArities)
             .filterNot(found => ofLoops.contains(found._1.node))
             .flatMap { found =>
                 Clause.kindOf(found._1.callee).map { kind =>
@@ -1283,14 +1283,6 @@ final class Verifier private (results: Option[KeptResults]) {
             }
     }
 
-    private val clauseArities =
-        Map(
-          Obligations.Ensures -> 1,
-          Obligations.Ensuring -> 2,
-          Obligations.Expects -> 1,
-          Obligations.ReturnsWhen -> 1
-        )
-
     /** Whether the code of a function here states a clause of a specification: whether
       * [[specifications]] has any, without saying how each stands.
       */
@@ -1298,7 +1290,7 @@ final class Verifier private (results: Option[KeptResults]) {
         functionTable.definitions.exists(definition =>
             definition
                 .get(Representation.Sir)
-                .exists(sir => Obligations.sites(sir, clauseArities).nonEmpty)
+                .exists(sir => Obligations.sites(sir, Obligations.clauseArities).nonEmpty)
         )
     }
 
