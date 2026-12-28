@@ -284,7 +284,10 @@ object SumCaseClassRepresentation {
                                   otherValueRepr
                                 )
                             elementRepr.isCompatibleOn(elemType, otherElemRepr, pos)
-                        case None => elementRepr.isDataCentric
+                        // The type of `Nil` has no element type. Its constant still has one, and a
+                        // list of data is not a list of pairs, so it needs a conversion.
+                        case None =>
+                            elementRepr.isInstanceOf[ProductCaseClassRepresentation.ProdBuiltinPair]
                 // SumUplcConstr is compatible with SumBuiltinList(Transparent) —
                 // a Transparent (unknown/passthrough) element TypeVar accepts any list
                 // representation as proxy. Unwrapped/Fixed have concrete element-shape

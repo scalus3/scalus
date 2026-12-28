@@ -7,7 +7,7 @@ import scalus.uplc.builtin.{ByteString, Data}
 import scalus.compiler.compile
 import scalus.cardano.onchain.plutus.prelude.List as PList
 import scalus.uplc.eval.{PlutusVM, Result}
-import scalus.uplc.{Constant, Term}
+import scalus.uplc.{Constant, DefaultFun, DefaultUni, Term}
 
 /** Tests for Data constructor compilation.
   *
@@ -151,6 +151,14 @@ class DataConstructorCompileTest extends AnyFunSuite {
         val sir = compile { Data.Map(PList.Nil) }
         val result = evalToData(sir.toUplc())
         assert(result == Data.Map(PList.Nil))
+    }
+
+    test("Data.Map with empty map gives mapData an empty list of pairs of data") {
+        val sir = compile { Data.Map(PList.Nil) }
+        val pairs = DefaultUni.Pair(DefaultUni.Data, DefaultUni.Data)
+        val expected =
+            Term.Builtin(DefaultFun.MapData) $ Term.Const(Constant.List(pairs, Nil))
+        assert(sir.toUplc() ~=~ expected)
     }
 
     test("Data.Map with entries compiles to mapData builtin") {
