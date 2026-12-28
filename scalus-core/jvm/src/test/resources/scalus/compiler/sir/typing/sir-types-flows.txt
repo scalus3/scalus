@@ -213,6 +213,8 @@ scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$10 | sir-types.term.exte
 scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$11 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
 scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$13 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
 scalus.cardano.onchain.plutus.v3.TxInfo$.<init>$default$7 | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
+scalus.compiler.ParameterlessMethods$.identity | sir-types.module.definition/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-28
+scalus.compiler.ParameterlessValues$.moduleGenericFunction | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-28
 scalus.compiler.sir.lowering.UnboxedNilFixtures$.bigIntUnboxedNil | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
 scalus.compiler.sir.lowering.UnboxedNilFixtures$.byteStringUnboxedNil | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11
 scalus.importstest.ExportsUse$.sameBound | sir-types.term.external.type/forall-move | 1 | forall move of a polymorphic definition with no parameter, pinned 2026-12-11

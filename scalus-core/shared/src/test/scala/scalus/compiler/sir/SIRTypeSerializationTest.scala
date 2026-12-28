@@ -98,9 +98,7 @@ class SIRTypeSerializationTest extends AnyFunSuite {
         }
         // println(sir.pretty.render(100))
         // println(s"sir.tp=${sir.tp.show}")
-        val txInfoSIRType = sir.tp match
-            case SIRType.Fun(SIRType.Unit, tp) => tp
-            case _ => fail(s"expected function type, we have ${sir.tp.show}")
+        val txInfoSIRType = sir.tp
         val constrDecl = txInfoSIRType match
             case SIRType.CaseClass(constrDecl, typeArgs, _) => constrDecl
             case SIRType.SumCaseClass(dataDecl, typeArgs) =>
@@ -156,10 +154,7 @@ class SIRTypeSerializationTest extends AnyFunSuite {
         assert(params1(8).name == "signatories")
 
         val sir2 = encodeDecodeSIR(sir)
-        val tp2 = sir2.tp match {
-            case SIRType.Fun(SIRType.Unit, tp) => tp
-            case _ => fail(s"expected function type, we have ${sir2.tp.show}")
-        }
+        val tp2 = sir2.tp
         val constrDecl2 = tp2 match
             case SIRType.CaseClass(constrDecl, typeArgs, _) => constrDecl
             case SIRType.SumCaseClass(dataDecl, typeArgs) =>

@@ -1219,8 +1219,11 @@ final class SIRCompiler(
                   ),
                   origType
                 )
-        // TODO: check that this is not from an apply call.
-        if isNoArgsMethod(e.symbol) && !SIRType.isPolyFunOrFun(origType)
+        // A method without parameter lists is a function of `Unit` in SIR, and its name is a call.
+        // The name of a method with an empty list is not: compileApply adds the unit for `f()`.
+        // The type of the method does not tell this: the result can itself be a function, and a
+        // local method has its type in SIR, `Unit -> T`, in the environment.
+        if isParameterlessMethod(e.symbol)
         then
             val anns = AnnotationsDecl.fromSrcPos(e.srcPos)
             val applySirType = sirTypeInEnv(taTree.tpe.widen.dealias, e.srcPos, env)
@@ -1241,6 +1244,12 @@ final class SIRCompiler(
         sym.flags.is(Flags.Method) && !sym.flags.is(Flags.CaseAccessor) &&
         sym.paramSymss.flatten.forall(_.isType)
     }
+
+    /** Whether `sym` is a method with no parameter list, `def f: T` or `def f[A]: T`, and not one
+      * with an empty list, `def f(): T`.
+      */
+    private def isParameterlessMethod(sym: Symbol): Boolean =
+        isNoArgsMethod(sym) && !sym.info.stripPoly.isInstanceOf[MethodType]
 
     sealed trait CompileMemberDefResult
     object CompileMemberDefResult {
