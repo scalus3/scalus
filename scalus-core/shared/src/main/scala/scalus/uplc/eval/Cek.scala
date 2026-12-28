@@ -491,6 +491,14 @@ enum CekValue {
         case VCon(Constant.List(_, l)) => l
         case _ => throw new KnownTypeUnliftingError(DefaultUni.ProtoList, this)
     }
+
+    /** The elements of a list whose type is `list elemType`. Plutus unlifts a list by its type, so
+      * a list of another type fails, also when it is empty.
+      */
+    private[uplc] def asListOf(elemType: DefaultUni): List[Constant] = this match {
+        case VCon(Constant.List(`elemType`, l)) => l
+        case _ => throw new KnownTypeUnliftingError(DefaultUni.List(elemType), this)
+    }
     def asPair: (Constant, Constant) = this match {
         case VCon(Constant.Pair(l, r)) => (l, r)
         case _ => throw new KnownTypeUnliftingError(DefaultUni.ProtoPair, this)

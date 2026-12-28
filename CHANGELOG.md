@@ -296,6 +296,9 @@
 - `BlockFile` decodes a block's transactions at the lowest protocol version of the block's era, as
   the node does, not at the version in the header, which may be one major version ahead: a valid
   Conway block whose header says 12 failed on the rules of 12.
+- `listData`, `mapData`, `constrData`, `writeBits` and the multi-scalar multiplications fail for a list
+  of another type, as Plutus does. They looked at the elements only, so an empty list of any type
+  passed, and a script that the ledger fails succeeded.
 - The flat decoder rejects a constant with type tags left over after its type, as Plutus does; it
   dropped them, so a malformed script passed as well formed (#558).
 - `MissingRequiredDatumsValidator` lets a Plutus V4 script spend an output without a datum, as
