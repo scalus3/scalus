@@ -30,10 +30,7 @@ object ZeroArgMethodTestDefs {
 class ZeroArgMethodLoweringTest extends AnyFunSuite {
     private given Options = Options.release
 
-    // Known bug: zero-arg methods in @Compile objects produce incorrect SIR.
-    // The lowering sees `nullHashes((), ())` instead of `nullHashes()`.
-    // Change `ignore` to `test` once the bug is fixed.
-    ignore("zero-arg method in @Compile object should lower without error") {
+    test("zero-arg method in @Compile object should lower without error") {
         // This should not throw LoweringException
         val compiled = PlutusV3.compile(ZeroArgMethodTestDefs.callsZeroArg)
         given PlutusVM = PlutusVM.makePlutusV3VM()
