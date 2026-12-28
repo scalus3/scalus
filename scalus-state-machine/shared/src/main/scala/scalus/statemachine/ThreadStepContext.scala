@@ -728,10 +728,16 @@ object ThreadStepContext extends SirPass {
             case _ => lines
 
         /** `after` where `value`, of type `Unit`, is not used. It is still evaluated, as it can be
-          * a check that fails.
+          * a check that fails. A function in its place is a check that nothing calls: it is
+          * refused, as the script would accept what the check rejects.
           */
         private def discard(value: AnnotatedSIR, after: AnnotatedSIR): AnnotatedSIR =
             unguaranteed(value) match
+                case function if SIRType.isPolyFunOrFun(function.tp) =>
+                    unsupported(
+                      s"a value of type ${function.tp.show} ends a branch or a function with an operation, where a value of type Unit is expected: it is a function that is not called",
+                      function.anns
+                    )
                 case _: SIR.Const | _: SIR.Var => annotated(guaranteed(value, after))
                 case SIR.Cast(term, _, _) if unguaranteed(value) eq value => discard(term, after)
                 case _ =>

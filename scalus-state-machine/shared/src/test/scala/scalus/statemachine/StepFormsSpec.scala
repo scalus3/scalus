@@ -2,6 +2,7 @@ package scalus.statemachine
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.compiler.{compile, Compile, Options}
+import scalus.compiler.sir.{AnnotatedSIR, Binding, SIR, SIRType}
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.PubKeyHash
 import scalus.uplc.builtin.{ByteString, Data}
@@ -46,6 +47,24 @@ object ChecksMachine {
             continue(s)
         }
 
+    def checkInBranch(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def check(): Unit = scalus.cardano.onchain.plutus.prelude.require(s.count > BigInt(0))
+            if s.count > BigInt(100) then requireAuthorizedBy(s.owner)
+            else check()
+            continue(s)
+        }
+
+    def checkInLoop(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def check(): Unit = scalus.cardano.onchain.plutus.prelude.require(s.count > BigInt(0))
+            List(s.count).foreach { n =>
+                transfer(s.owner, n)
+                check()
+            }
+            continue(s)
+        }
+
     def failInBranchIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           failInBranch(s.to[CounterState], env.to[Env]).toData == expected
@@ -57,6 +76,14 @@ object ChecksMachine {
     def requireInLoopIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           requireInLoop(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def checkInBranchIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          checkInBranch(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def checkInLoopIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          checkInLoop(s.to[CounterState], env.to[Env]).toData == expected
         )
     def requireInHelperIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
@@ -362,6 +389,56 @@ class StepFormsSpec extends AnyFunSuite {
           ChecksMachine.requireInHelper,
           s => accepted(s, List(Transfer(s.owner, s.count)))
         )
+    }
+
+    /** `sir` with each call of the local function `check` replaced by `uncalled` of the function.
+      */
+    private def withoutCallsOfCheck(sir: SIR)(uncalled: SIR.Var => AnnotatedSIR): SIR = {
+        def any(sir: SIR): SIR = sir match
+            case SIR.Decl(data, body)    => SIR.Decl(data, any(body))
+            case annotated: AnnotatedSIR => term(annotated)
+        def term(sir: AnnotatedSIR): AnnotatedSIR = sir match
+            case SIR.Apply(check @ SIR.Var(name, _, _), _: SIR.Const, _, _)
+                if name.startsWith("check") =>
+                uncalled(check)
+            case SIR.Apply(f, arg, tp, anns) => SIR.Apply(term(f), term(arg), tp, anns)
+            case SIR.LamAbs(param, body, typeParams, anns) =>
+                SIR.LamAbs(param, any(body), typeParams, anns)
+            case SIR.IfThenElse(c, t, f, tp, anns) =>
+                SIR.IfThenElse(term(c), term(t), term(f), tp, anns)
+            case SIR.Let(bindings, body, flags, anns) =>
+                SIR.Let(
+                  bindings.map(b => Binding(b.name, b.tp, any(b.value))),
+                  any(body),
+                  flags,
+                  anns
+                )
+            case other => other
+        any(sir)
+    }
+
+    test("a check that is not called is refused, and not left out") {
+        agrees(
+          PlutusV3.compile(ChecksMachine.checkInBranchIs),
+          ChecksMachine.checkInBranch,
+          accepted(_, List.Nil)
+        )
+        agrees(
+          PlutusV3.compile(ChecksMachine.checkInLoopIs),
+          ChecksMachine.checkInLoop,
+          s => accepted(s, List(Transfer(owner, s.count)))
+        )
+        def castToUnit(check: SIR.Var) = SIR.Cast(check, SIRType.Unit, check.anns)
+        val inBranch = compile(ChecksMachine.checkInBranch)
+        val inLoop = compile(ChecksMachine.checkInLoop)
+        for sir <- Seq(
+              withoutCallsOfCheck(inBranch)(identity),
+              withoutCallsOfCheck(inBranch)(castToUnit),
+              withoutCallsOfCheck(inLoop)(castToUnit)
+            )
+        do
+            val error = intercept[StepFormNotSupported](ThreadStepContext(sir))
+            assert(error.getMessage.contains("a function that is not called"))
     }
 
     test("a function that only gives the context to another is threaded") {
