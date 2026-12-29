@@ -400,10 +400,6 @@ stays deprecated.
   agree with the on-chain representation (#551).
 - Two threads can compile copies of one script at the same time; it could throw
   `ArrayIndexOutOfBoundsException`.
-- A field of a generic `@UplcRepr(UplcConstr)` type has the type argument's type when it is
-  selected: `cell.value.x` of a `Cell[Point]` did not compile. A function in such a field, as in
-  `Cell((x: BigInt) => x + 1)`, was given its argument as `Data` after generic code took the cell,
-  and the script failed.
 - `==` and `hashCode` of `Data`, and so the `equalsData` builtin, overflowed the stack on data
   nested a few thousand levels deep, which a transaction can hold: they now recurse at most 128
   levels and continue below them from a list on the heap (#420).

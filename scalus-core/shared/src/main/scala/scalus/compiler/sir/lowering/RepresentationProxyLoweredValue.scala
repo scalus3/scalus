@@ -183,11 +183,10 @@ object RepresentationAnnotatedTypeProxyLoweredValue {
         }
 
         repr match
-            case _: SumCaseClassRepresentation.SumUplcConstr =>
-                val onData = typegens.UplcConstrOnData.isFormOf(tp, repr)
+            case sum: SumCaseClassRepresentation.SumUplcConstr =>
                 Some(
                   stringSentinel(
-                    if onData then typegens.UplcConstrOnData.Name else "UplcConstr"
+                    if sum.onData then typegens.UplcConstrOnData.Name else "UplcConstr"
                   )
                 )
             case SumCaseClassRepresentation.DataConstr =>

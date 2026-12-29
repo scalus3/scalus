@@ -4,6 +4,8 @@ package typegens
 import scalus.compiler.sir.*
 import scalus.uplc.Constant
 
+import scala.collection.mutable
+
 /** The forms of the fields of a `@UplcRepr(UplcConstrOnData)` type.
   *
   * The value is a native `Constr(tag, fields)`, as with `UplcConstr`. They differ in what a field
@@ -12,13 +14,18 @@ import scalus.uplc.Constant
   *     `Cell[BigInt]`. Generic code does not know the type argument, so it can neither make nor
   *     read such a field, and a `Cell` is rebuilt where concrete code meets generic code;
   *   - with `UplcConstrOnData`, the field has the form in which generic code holds a value of an
-  *     abstract type (`defaultTypeVarReperesentation`): `Data`, and a function that takes and
-  *     returns its values so.
+  *     abstract type: `Data`, and a function that takes and returns its values so. A type with no
+  *     `Data` form, as a case class with a function, is held in its own form.
   *
   * So the forms come from the declaration alone, and never from the type arguments. Generic and
   * concrete code agree on them, and the constructor converts its arguments to them.
+  *
+  * Only the annotation asks for these forms. A value made by an annotated type, or at an annotated
+  * place, is marked by [[ProductCaseClassRepresentation.ProdUplcConstr.onData]], and the code that
+  * reads it goes by the mark. The fields can't tell: a `UplcConstr` value filled by generic code
+  * holds `Data` as well.
   */
-private[lowering] object UplcConstrOnData {
+private[sir] object UplcConstrOnData {
 
     /** The name in the `uplcRepr` annotation. */
     val Name = "UplcConstrOnData"
@@ -44,26 +51,83 @@ private[lowering] object UplcConstrOnData {
         case SIRType.TypeProxy(ref) if ref != null => appliesTo(ref)
         case _                                     => false
 
-    /** Whether `value` is in this form: its type says so, or a field of its representation has the
-      * type parameter's form where the type's own form is another.
+    /** Whether a constructor makes its value in this form though its type is not declared so: the
+      * annotation is on the type that the value is made for, or the constructor adds an element to
+      * a list in this form.
       */
-    def isFormOf(value: LoweredValue)(using LoweringContext): Boolean =
-        appliesTo(value.sirType) || isFormOf(value.sirType, value.representation)
+    def isAskedFor(
+        constr: SIR.Constr,
+        loweredArgs: scala.List[LoweredValue],
+        target: Option[SIRType]
+    ): Boolean =
+        target.exists(appliesTo) ||
+            (constr.name == SIRType.List.Cons.name &&
+                loweredArgs.lastOption.exists(tail => isFormOf(tail.representation)))
 
-    def isFormOf(tp: SIRType, repr: LoweredValueRepresentation)(using LoweringContext): Boolean =
-        repr match
-            case proxy: SumCaseClassRepresentation.SumReprProxy => isFormOf(tp, proxy.ref)
-            case sum: SumCaseClassRepresentation.SumUplcConstr
-                if sum.variants.values.exists(_.fieldReprs.contains(TypeParameterRepr)) =>
-                val own = SumUplcConstrOps.buildSumUplcConstr(tp)
-                sum.variants.exists { (tag, variant) =>
-                    own.variants.get(tag).exists { ownVariant =>
-                        variant.fieldReprs.zip(ownVariant.fieldReprs).exists { (field, ownField) =>
-                            field == TypeParameterRepr && ownField != TypeParameterRepr
-                        }
-                    }
-                }
+    /** Whether a function of the type `tp` returns a list or an option annotated with this form. */
+    def isResultOf(tp: SIRType): Boolean = SIRType.collectPolyOrFun(tp) match
+        case Some((_, _, out)) => isResultOf(out)
+        case None =>
+            tp match
+                case SIRType.Annotated(_, anns) => isIn(anns)
+                case _                          => false
+
+    /** For each argument of a constructor, the annotated type that it is made for, if this form is
+      * asked for there: by the annotation of the field, or for the tail of a list by `target`, the
+      * type that the list itself is made for. The argument is then made in this form at once, and
+      * not converted to it from `Data`, which can't hold a function.
+      *
+      * @param tp
+      *   the type of the constructed value
+      */
+    def argumentTargets(
+        constr: SIR.Constr,
+        tp: SIRType,
+        target: Option[SIRType]
+    ): scala.List[Option[SIRType]] = {
+        def fieldTarget(param: TypeBinding, typeArgs: Map[SIRType.TypeVar, SIRType]) = {
+            val (inner, typeAnns) = param.tp match
+                case SIRType.Annotated(inner, anns) => (inner, Some(anns))
+                case tp                             => (tp, None)
+            (Some(param.annotations) ++ typeAnns)
+                .find(isIn)
+                .map(SIRType.Annotated(SIRType.substitute(inner, typeArgs, Map.empty), _))
+        }
+        SIRType.collectProd(tp) match
+            case Some((_, decl, typeArgs)) if decl.params.length == constr.args.length =>
+                val subst = decl.typeParams.zip(typeArgs).toMap
+                val targets = decl.params.map(fieldTarget(_, subst))
+                if constr.name == SIRType.List.Cons.name && targets.nonEmpty then
+                    targets.init :+ targets.last.orElse(target.filter(appliesTo))
+                else targets
+            case _ => constr.args.map(_ => None)
+    }
+
+    /** Whether the function type `tp` mentions the type parameter `tv` in a value of this form. The
+      * function then has the functions that `tv` stands for from that value, or gives them to it,
+      * and they are held as [[functionRepr]] says.
+      */
+    def isHeldIn(tp: SIRType, tv: SIRType.TypeVar): Boolean = {
+        def mentions(tp: SIRType): Boolean = SIRType.isTypeVarsUsedIn(scala.List(tv), tp)
+        tp match
+            case SIRType.Fun(in, out)        => isHeldIn(in, tv) || isHeldIn(out, tv)
+            case SIRType.TypeLambda(_, body) => isHeldIn(body, tv)
+            case SIRType.Annotated(inner, anns) =>
+                if isIn(anns) then mentions(inner) else isHeldIn(inner, tv)
+            case SIRType.SumCaseClass(_, args) =>
+                if appliesTo(tp) then args.exists(mentions) else args.exists(isHeldIn(_, tv))
+            case SIRType.CaseClass(_, args, _) =>
+                if appliesTo(tp) then args.exists(mentions) else args.exists(isHeldIn(_, tv))
             case _ => false
+    }
+
+    /** Whether a value with the representation `repr` was made in this form. */
+    def isFormOf(repr: LoweredValueRepresentation): Boolean = repr match
+        case prod: ProductCaseClassRepresentation.ProdUplcConstr => prod.onData
+        case sum: SumCaseClassRepresentation.SumUplcConstr       => sum.onData
+        case proxy: SumCaseClassRepresentation.SumReprProxy =>
+            proxy.ref != null && isFormOf(proxy.ref)
+        case _ => false
 
     /** The form of the field `param`, unless it is a recursive field of an enum, which the caller
       * ties to the form of the enum.
@@ -75,6 +139,20 @@ private[lowering] object UplcConstrOnData {
             else SirTypeUplcGenerator.defaultRepresentation(tp)
         }
     }
+
+    /** The representation of a field that is read, where the field has the form `repr` and the type
+      * `tp`, with the type arguments of the value. A field of a type parameter's type that is known
+      * here gets the representation that describes what it holds.
+      */
+    def readRepr(tp: SIRType, repr: LoweredValueRepresentation, pos: SIRPosition)(using
+        LoweringContext
+    ): LoweredValueRepresentation =
+        if repr != TypeParameterRepr || isTypeParameter(tp) then repr
+        else if SIRType.isPolyFunOrFun(tp) then functionRepr(tp)
+        else if hasDataForm(tp) then SirTypeUplcGenerator.defaultTypeVarReperesentation(tp)
+        else
+            checkOwnForm(tp, pos)
+            SirTypeUplcGenerator.defaultRepresentation(tp)
 
     /** Converts an argument of the constructor to the form of its field.
       *
@@ -90,18 +168,111 @@ private[lowering] object UplcConstrOnData {
         val value = if isTypeParameter(fieldType) then arg else arg.maybeUpcast(fieldType, pos)
         repr match
             case TypeParameterRepr =>
+                val tp = value.sirType
                 val converted =
-                    if SIRType.isPolyFunOrFun(value.sirType) then value.toRepresentation(repr, pos)
-                    else
+                    if SIRType.isPolyFunOrFun(tp) then
+                        LoweredValue.alignTypeArgumentsAndRepresentations(value, tp, repr, pos)
+                    else if hasDataForm(tp) then
                         value
                             .toRepresentation(
-                              SirTypeUplcGenerator.defaultTypeVarReperesentation(value.sirType),
+                              SirTypeUplcGenerator.defaultTypeVarReperesentation(tp),
                               pos
                             )
                             .toRepresentation(repr, pos)
+                    else
+                        checkOwnForm(tp, pos)
+                        value.toRepresentation(SirTypeUplcGenerator.defaultRepresentation(tp), pos)
                 if converted.representation == repr then converted
                 else new RepresentationProxyLoweredValue(converted, repr, pos)
             case _ => value.toRepresentation(repr, pos)
+    }
+
+    /** The value with the type of its enum, if its type is a constructor of the enum. The type
+      * arguments come from the declaration: the parent in the type can be a `List[*]`.
+      */
+    def withEnumType(value: LoweredValue, pos: SIRPosition)(using LoweringContext): LoweredValue =
+        value.sirType match
+            case SIRType.CaseClass(decl, typeArgs, Some(parent)) =>
+                SIRType.retrieveDataDecl(parent) match
+                    case Right(enumDecl) =>
+                        val subst = decl.typeParams.zip(typeArgs).toMap
+                        val enumArgs =
+                            decl.parentTypeArgs.map(SIRType.substitute(_, subst, Map.empty))
+                        val enumType = SIRType.SumCaseClass(enumDecl, enumArgs)
+                        val up = value.maybeUpcast(enumType, pos)
+                        TypeRepresentationProxyLoweredValue(up, enumType, up.representation, pos)
+                    case Left(_) => value
+            case _ => value
+
+    /** A list or an option in the form of its type, as `UplcConstr` has it. */
+    def toOwnForm(value: LoweredValue, pos: SIRPosition)(using LoweringContext): LoweredValue = {
+        val tp = value.sirType match
+            case SIRType.Annotated(inner, anns) if isIn(anns) => inner
+            case tp                                           => tp
+        TypeRepresentationProxyLoweredValue(value, tp, value.representation, pos)
+            .toRepresentation(SumUplcConstrOps.buildSumUplcConstr(tp, pos), pos)
+    }
+
+    /** Whether generic code can hold a value of the type as `Data`. */
+    def hasDataForm(tp: SIRType)(using LoweringContext): Boolean = {
+        val seen = mutable.Set.empty[String]
+        def constr(decl: ConstrDecl): Boolean = decl.params.forall(p => check(p.tp))
+        def check(tp: SIRType): Boolean = tp match
+            case SIRType.Fun(_, _)                     => false
+            case SIRType.BLS12_381_MlResult            => false
+            case SIRType.Annotated(inner, _)           => check(inner)
+            case SIRType.TypeLambda(_, body)           => check(body)
+            case SIRType.TypeProxy(ref) if ref != null => check(ref)
+            case SIRType.SumCaseClass(decl, args) =>
+                args.forall(check) && (!seen.add(decl.name) || decl.constructors.forall(constr))
+            case SIRType.CaseClass(decl, args, _) =>
+                args.forall(check) && (!seen.add(decl.name) || constr(decl))
+            case _ => true
+        check(tp)
+    }
+
+    /** The representation of a function that is held at a type parameter's place: it takes and
+      * returns its values as generic code holds them, and so do the functions among them.
+      */
+    def functionRepr(tp: SIRType): LoweredValueRepresentation =
+        SIRType.collectPolyOrFun(tp) match
+            case Some((_, in, out)) =>
+                LambdaRepresentation(
+                  tp,
+                  InOutRepresentationPair(functionRepr(in), functionRepr(out))
+                )
+            case None => TypeParameterRepr
+
+    /** A type with no `Data` form is held in its own form. If that form depends on a type parameter
+      * of the code around, generic and concrete code would not agree on it.
+      */
+    private def checkOwnForm(tp: SIRType, pos: SIRPosition)(using lctx: LoweringContext): Unit = {
+        def mentionsTypeParameter(tp: SIRType): Boolean = tp match
+            case _: SIRType.TypeVar =>
+                lctx.resolveTypeVarIfNeeded(tp) match
+                    case _: SIRType.TypeVar => true
+                    case known              => mentionsTypeParameter(known)
+            case SIRType.Fun(in, out) => mentionsTypeParameter(in) || mentionsTypeParameter(out)
+            case SIRType.Annotated(inner, _)   => mentionsTypeParameter(inner)
+            case SIRType.SumCaseClass(_, args) => args.exists(mentionsTypeParameter)
+            case SIRType.CaseClass(_, args, _) => args.exists(mentionsTypeParameter)
+            case _                             => false
+        def dependsOnTypeParameter(tp: SIRType): Boolean = tp match
+            case SIRType.Annotated(inner, _) => dependsOnTypeParameter(inner)
+            case SIRType.CaseClass(_, args, _) if appliesTo(tp) =>
+                args.exists(a => !isHeldAlike(a) && dependsOnTypeParameter(a))
+            case SIRType.SumCaseClass(_, args) if appliesTo(tp) =>
+                args.exists(a => !isHeldAlike(a) && dependsOnTypeParameter(a))
+            case _ => mentionsTypeParameter(tp)
+        def isHeldAlike(tp: SIRType): Boolean =
+            isTypeParameter(tp) || SIRType.isPolyFunOrFun(tp) || hasDataForm(tp)
+        if dependsOnTypeParameter(tp) then
+            throw LoweringException(
+              s"A field of a type parameter's type in a @UplcRepr($Name) type can't hold a " +
+                  s"${tp.show} in generic code: the type has no Data form, and its own form " +
+                  "depends on a type parameter that is not known here.",
+              pos
+            )
     }
 
     private def isTypeParameter(tp: SIRType): Boolean = tp match

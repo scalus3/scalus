@@ -533,6 +533,10 @@ object SumCaseClassRepresentation {
     case class SumUplcConstr(
         variants: SortedMap[Int, ProductCaseClassRepresentation.ProdUplcConstr]
     ) extends SumCaseClassRepresentation(false, false) {
+
+        /** See [[ProductCaseClassRepresentation.ProdUplcConstr.onData]]. */
+        def onData: Boolean = variants.values.exists(_.onData)
+
         override def defaultUni(semanticType: SIRType)(using LoweringContext): DefaultUni =
             DefaultUni.BuiltinValue // Native Constr values stored as BuiltinValue in lists
 
@@ -682,8 +686,8 @@ object SumCaseClassRepresentation {
                                 a.isCompatibleOn(SIRType.FreeUnificator, b.ref, pos)
                             else true
                         case (
-                              ProductCaseClassRepresentation.ProdUplcConstr(tagA, fieldsA),
-                              ProductCaseClassRepresentation.ProdUplcConstr(tagB, fieldsB)
+                              ProductCaseClassRepresentation.ProdUplcConstr(tagA, fieldsA, _),
+                              ProductCaseClassRepresentation.ProdUplcConstr(tagB, fieldsB, _)
                             ) =>
                             tagA == tagB && fieldsCompatibleTracked(fieldsA, fieldsB, seen, pos)
                         case _ =>
@@ -917,10 +921,14 @@ object ProductCaseClassRepresentation {
       *   constructor tag (index in the DataDecl's constructor list)
       * @param fieldReprs
       *   representation for each field, in order
+      * @param onData
+      *   the value was made by a type annotated with `UplcConstrOnData`, or at a place annotated
+      *   so: its fields have the forms of [[typegens.UplcConstrOnData]]
       */
     case class ProdUplcConstr(
         tag: Int,
-        fieldReprs: scala.List[LoweredValueRepresentation]
+        fieldReprs: scala.List[LoweredValueRepresentation],
+        onData: Boolean = false
     ) extends ProductCaseClassRepresentation(false, false) {
 
         override def defaultUni(semanticType: SIRType)(using LoweringContext): DefaultUni =
@@ -945,7 +953,7 @@ object ProductCaseClassRepresentation {
             if this.stableKey == repr.stableKey then true
             else
                 repr match {
-                    case ProdUplcConstr(otherTag, otherFieldReprs) =>
+                    case ProdUplcConstr(otherTag, otherFieldReprs, _) =>
                         tag == otherTag &&
                         SumCaseClassRepresentation.SumUplcConstr.fieldsCompatibleTracked(
                           fieldReprs,
@@ -1002,7 +1010,11 @@ object ProductCaseClassRepresentation {
         ): String =
             fieldReprs
                 .map(_.stableKeyInternal(seen))
-                .mkString(s"ProdUplcConstr($tag,[", ",", "])")
+                .mkString(
+                  s"ProdUplcConstr($tag,[",
+                  ",",
+                  if onData then "],onData)" else "])"
+                )
     }
 
     /** BuiltinArray with parameterized element representation.
@@ -1335,6 +1347,10 @@ case class LambdaRepresentation(
             declaredParamType match
                 case tv: SIRType.TypeVar if tv.isBuiltin && reprSubstitutes.contains(tv) =>
                     reprSubstitutes(tv)
+                case tv: SIRType.TypeVar
+                    if !tv.isBuiltin && SIRType.isPolyFunOrFun(argumentType) &&
+                        typegens.UplcConstrOnData.isHeldIn(funTp, tv) =>
+                    typegens.UplcConstrOnData.functionRepr(argumentType)
                 case tv: SIRType.TypeVar if !tv.isBuiltin =>
                     typegens.SirTypeUplcGenerator.defaultTypeVarReperesentation(argumentType)
                 case SIRType.Fun(defIn, defOut) =>
@@ -1418,6 +1434,8 @@ case class LambdaRepresentation(
         reprSubstitutes: Map[SIRType.TypeVar, LoweredValueRepresentation]
     )(using lctx: LoweringContext): Option[SumCaseClassRepresentation.SumUplcConstr] = {
         if reprSubstitutes.isEmpty then return None
+        // The forms of these fields do not depend on the type arguments.
+        if suc.onData then return Some(suc)
         // Extract decl + typeArgs from declaredParamType.
         def extract(tp: SIRType): Option[(DataDecl, scala.List[SIRType])] = tp match
             case SIRType.SumCaseClass(decl, args)      => Some((decl, args))

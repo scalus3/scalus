@@ -40,6 +40,10 @@ enum UplcRepresentation {
       *
       * So a value made by concrete code goes to generic code, and back, with no conversion. The
       * cost is that a `BigInt` at a type parameter's place is wrapped as `Data`.
+      *
+      * A type that has no `Data` form, as a case class with a function, is held in its own form.
+      * Generic code can't make such a value from its own type parameter: with a function for `A`,
+      * an `Option[A]` that is not annotated is `Data` in generic code, and the script fails.
       */
     case UplcConstrOnData
 

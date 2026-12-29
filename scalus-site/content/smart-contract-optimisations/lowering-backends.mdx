@@ -134,7 +134,8 @@ Generic code does not know what `A` is, so it cannot convert a `value` between `
 declaration, and is the same in `Counted[A]` and in `Counted[BigInt]`. With `UplcConstr`, the compiler
 rebuilds the value where concrete code meets generic code. A list or an option can be annotated where it
 is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData)`: matching on it is direct, and
-its methods, such as `map`, first convert it to an ordinary list.
+its methods, such as `map`, first convert it to an ordinary list. A list of functions can't be an
+ordinary list, so its methods are the native ones.
 
 `@UplcRepr` is most useful with the template-based backends (Scott Encoding and Sum of Products), where structural decisions affect every conversion. With V3 Lowering, types already stay as `Data` internally, so `@UplcRepr(UplcRepresentation.Data)` is the de-facto default.
 
