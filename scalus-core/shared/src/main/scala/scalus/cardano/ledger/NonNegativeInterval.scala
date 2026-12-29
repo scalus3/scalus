@@ -308,10 +308,10 @@ object NonNegativeInterval {
       */
     given Decoder[NonNegativeInterval] = (r: Reader) => {
         r.readTag() // Read and discard tag 30
-        r.readArrayHeader()
+        val unbounded = r.readArrayOpen(2)
         val numerator = r.readLong()
         val denominator = r.readLong()
-        NonNegativeInterval(numerator, denominator)
+        r.readArrayClose(unbounded, NonNegativeInterval(numerator, denominator))
     }
 
     /** ToData instance for NonNegativeInterval. Encodes as array [numerator, denominator] in Plutus

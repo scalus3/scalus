@@ -90,10 +90,7 @@ object Relay {
       */
     given Decoder[Relay] = new Decoder[Relay] {
         def read(r: Reader): Relay = {
-            r.readArrayHeader()
-            val tag = r.readInt()
-
-            val relay = tag match {
+            LedgerRecord.readSum(r, "Relay") {
                 case 0 => // SingleHostAddr
                     // Read port
                     val port = r.read[Option[Int]]()
@@ -104,7 +101,7 @@ object Relay {
                     // Read IPv6
                     val ipv6 = r.read[Option[ByteString]]()
 
-                    Relay.SingleHostAddr(port, ipv4, ipv6)
+                    (4, Relay.SingleHostAddr(port, ipv4, ipv6))
 
                 case 1 => // SingleHostName
                     // Read port
@@ -114,20 +111,18 @@ object Relay {
                     val dnsName = r.readString()
                     validateDnsName(dnsName)
 
-                    Relay.SingleHostName(port, dnsName)
+                    (3, Relay.SingleHostName(port, dnsName))
 
                 case 2 => // MultiHostName
                     // Read DNS name
                     val dnsName = r.readString()
                     validateDnsName(dnsName)
 
-                    Relay.MultiHostName(dnsName)
+                    (2, Relay.MultiHostName(dnsName))
 
-                case _ =>
+                case tag =>
                     throw new IllegalArgumentException(s"Invalid Relay tag: $tag")
             }
-
-            relay
         }
     }
 }

@@ -188,8 +188,6 @@ object ProtocolParamUpdate {
       * values.
       */
     given Decoder[ProtocolParamUpdate] = (r: Reader) => {
-        val mapSize = r.readMapHeader()
-
         // Initialize all fields
         var minFeeA: Option[Coin] = None
         var minFeeB: Option[Coin] = None
@@ -225,7 +223,7 @@ object ProtocolParamUpdate {
         // Read all fields based on their keys. The ledger's sparse decoder fails on a repeated
         // key whatever the protocol version (`applyField` in cardano-ledger-binary Coders.hs).
         val seen = scala.collection.mutable.Set.empty[Int]
-        for _ <- 0L until mapSize do {
+        LedgerMap.readEntries(r) {
             val key = r.readInt()
             if !seen.add(key) then r.validationFailure(s"Repeated key $key in ProtocolParamUpdate")
 

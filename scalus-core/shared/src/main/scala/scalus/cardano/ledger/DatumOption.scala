@@ -97,12 +97,8 @@ object DatumOption:
     /** CBOR decoder for DatumOption */
     given Decoder[DatumOption] with
         def read(r: Reader): DatumOption =
-            val size = r.readArrayHeader()
-            if size != 2 then r.validationFailure(s"Expected 2 elements for DatumOption, got $size")
-
-            val tag = r.readInt()
-            tag match
-                case 0 => DatumOption.Hash(r.read[DataHash]())
+            LedgerRecord.readSum(r, "DatumOption") {
+                case 0 => (2, DatumOption.Hash(r.read[DataHash]()))
                 case 1 =>
                     val tag = r.readTag()
                     if tag != EmbeddedCBOR then
@@ -112,5 +108,6 @@ object DatumOption:
                     val bytes: Array[Byte] = r.readBytes()
 
                     // The tag-24 payload is exactly the datum's CBOR: keep it, spec [SC-13c]
-                    DatumOption.Inline.fromCbor(bytes)
-                case other => r.validationFailure(s"Invalid DatumOption tag: $tag")
+                    (2, DatumOption.Inline.fromCbor(bytes))
+                case other => r.validationFailure(s"Invalid DatumOption tag: $other")
+            }

@@ -280,25 +280,31 @@ object TransactionOutput:
         ProtocolVersion
     ): TransactionOutput =
         // Check the data item type to determine the format
-        if r.hasArrayHeader then readShelleyOutput(r, assetsVersion)
-        else if r.hasMapHeader then readBabbageOutput(r, assetsVersion)
+        if r.hasArrayHeader || r.hasArrayStart then readShelleyOutput(r, assetsVersion)
+        else if r.hasMapHeader || r.hasMapStart then readBabbageOutput(r, assetsVersion)
         else r.validationFailure("Expected Array or Map for TransactionOutput")
 
     /** Helper method to read Shelley-era output from CBOR */
     private def readShelleyOutput(r: Reader, assetsVersion: ProtocolVersion)(using
         ProtocolVersion
     ): TransactionOutput.Shelley =
-        val size = r.readArrayHeader()
+        val size = if r.tryReadArrayStart() then -1L else r.readArrayHeader()
 
-        if size < 2 || size > 3 then
+        if size != -1 && (size < 2 || size > 3) then
             r.validationFailure(s"Expected 2 or 3 elements for ShelleyTransactionOutput, got $size")
 
         val address = Address.read(r)
-        val value = Value.read(r)(using assetsVersion)
+        val value = Value.read(r, assetsVersion)
 
         val datumHash =
-            if size == 3 then Some(r.read[DataHash]())
-            else None
+            if size == 2 || (size == -1 && r.tryReadBreak()) then None
+            else
+                val hash = r.read[DataHash]()
+                if size == -1 && !r.tryReadBreak() then
+                    r.validationFailure(
+                      "Expected 2 or 3 elements for ShelleyTransactionOutput, got more"
+                    )
+                Some(hash)
 
         TransactionOutput.Shelley(address, value, datumHash)
 
@@ -306,20 +312,26 @@ object TransactionOutput:
     private def readBabbageOutput(r: Reader, assetsVersion: ProtocolVersion)(using
         ProtocolVersion
     ): TransactionOutput.Babbage =
-        val size = r.readMapHeader()
-
         var address: Option[Address] = None
         var value: Option[Value] = None
         var datumOption: Option[DatumOption] = None
         var scriptRef: Option[ScriptRef] = None
 
-        for _ <- 0L until size do
-            r.readInt() match
-                case 0     => address = Some(Address.read(r))
-                case 1     => value = Some(Value.read(r)(using assetsVersion))
-                case 2     => datumOption = Some(r.read[DatumOption]())
-                case 3     => scriptRef = Some(r.read[ScriptRef]())
-                case other => r.skipDataItem() // Skip unknown fields
+        LedgerMap.readFields(r, "BabbageTransactionOutput") {
+            case 0 =>
+                address = Some(Address.read(r))
+                true
+            case 1 =>
+                value = Some(Value.read(r, assetsVersion))
+                true
+            case 2 =>
+                datumOption = Some(r.read[DatumOption]())
+                true
+            case 3 =>
+                scriptRef = Some(r.read[ScriptRef]())
+                true
+            case _ => false
+        }
 
         // Address and value are required
         if address.isEmpty then

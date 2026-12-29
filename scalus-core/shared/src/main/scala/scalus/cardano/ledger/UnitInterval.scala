@@ -80,10 +80,10 @@ object UnitInterval {
       */
     given Decoder[UnitInterval] = (r: Reader) => {
         r.readTag(Tag.Other(30)) // Read and discard tag 30
-        r.readArrayHeader(2)
+        val unbounded = r.readArrayOpen(2)
         val numerator = r.readLong()
         val denominator = r.readLong()
-        UnitInterval(numerator, denominator)
+        r.readArrayClose(unbounded, UnitInterval(numerator, denominator))
     }
 
     given ReadWriter[UnitInterval] =

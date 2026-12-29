@@ -191,16 +191,12 @@ object GovAction {
       */
     given Decoder[GovAction] = new Decoder[GovAction] {
         def read(r: Reader): GovAction = {
-            // For other actions, read the array and the tag
-            r.readArrayHeader()
-            val tag = r.readInt()
-
-            val action = tag match {
+            LedgerRecord.readSum(r, "GovAction") {
                 case 0 => // ParameterChange
                     val prevActionId = r.read[Option[GovActionId]]()
                     val protocolParamUpdate = r.read[ProtocolParamUpdate]()
                     val policyHash = r.read[Option[PolicyHash]]()
-                    GovAction.ParameterChange(prevActionId, protocolParamUpdate, policyHash)
+                    (4, GovAction.ParameterChange(prevActionId, protocolParamUpdate, policyHash))
 
                 case 1 => // HardForkInitiation
                     val prevActionId = r.read[Option[GovActionId]]()
@@ -210,16 +206,16 @@ object GovAction {
                           s"Protocol version ${protocolVersion.major} exceeds the maximum " +
                               s"expected version of $MaxHardForkMajor"
                         )
-                    GovAction.HardForkInitiation(prevActionId, protocolVersion)
+                    (3, GovAction.HardForkInitiation(prevActionId, protocolVersion))
 
                 case 2 => // TreasuryWithdrawals
                     val withdrawals = LedgerMap.readDistinct[RewardAccount, Coin](r)
                     val policyHash = r.read[Option[PolicyHash]]()
-                    GovAction.TreasuryWithdrawals(withdrawals, policyHash)
+                    (3, GovAction.TreasuryWithdrawals(withdrawals, policyHash))
 
                 case 3 => // NoConfidence
                     val prevActionId = r.read[Option[GovActionId]]()
-                    GovAction.NoConfidence(prevActionId)
+                    (2, GovAction.NoConfidence(prevActionId))
 
                 case 4 => // UpdateCommittee
                     val prevActionId = r.read[Option[GovActionId]]()
@@ -233,19 +229,25 @@ object GovAction {
                         .toSet
                     val addedMembers = LedgerMap.readDistinct[Credential, Long](r)
                     val threshold = r.read[UnitInterval]()
-                    GovAction.UpdateCommittee(prevActionId, removedMembers, addedMembers, threshold)
+                    (
+                      5,
+                      GovAction.UpdateCommittee(
+                        prevActionId,
+                        removedMembers,
+                        addedMembers,
+                        threshold
+                      )
+                    )
 
                 case 5 => // NewConstitution
                     val prevActionId = r.read[Option[GovActionId]]()
                     val constitution = r.read[Constitution]()
-                    GovAction.NewConstitution(prevActionId, constitution)
-                case 6 => GovAction.InfoAction
+                    (3, GovAction.NewConstitution(prevActionId, constitution))
+                case 6 => (1, GovAction.InfoAction)
 
-                case _ =>
+                case tag =>
                     throw new IllegalArgumentException(s"Invalid GovAction tag: $tag")
             }
-
-            action
         }
     }
 }
