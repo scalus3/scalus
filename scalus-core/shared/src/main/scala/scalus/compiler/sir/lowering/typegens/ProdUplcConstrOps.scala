@@ -30,9 +30,14 @@ import scalus.uplc.Term
   */
 object ProdUplcConstrOps {
 
+    /** @param onDefault
+      *   the value is used as one annotated with `UplcConstrOnDefault`, when its type is not
+      *   declared so
+      */
     def genConstr(
         constr: SIR.Constr,
-        loweredArgs: scala.List[LoweredValue]
+        loweredArgs: scala.List[LoweredValue],
+        onDefault: Boolean = false
     )(using
         lctx: LoweringContext
     ): LoweredValue = {
@@ -53,7 +58,7 @@ object ProdUplcConstrOps {
         //   expected, surfacing as native-UC selectors applied to Data.Constr
         //   scrutinees at runtime. For TypeVar fields, keep arg as-is (we
         //   cannot compute a concrete target repr without the substitution).
-        val adoptedArgs = loweredArgs.zip(constrDecl.params).map { (arg, param) =>
+        def adoptedToOwnForms = loweredArgs.zip(constrDecl.params).map { (arg, param) =>
             if SIRType.isPolyFunOrFun(param.tp) then
                 val canonicalRepr = FunSirTypeGenerator.defaultRepresentation(param.tp)
                 arg.toRepresentation(canonicalRepr, constr.anns.pos)
@@ -76,6 +81,10 @@ object ProdUplcConstrOps {
                                 .toRepresentation(targetRepr, constr.anns.pos)
                         else arg
         }
+        val adoptedArgs =
+            if onDefault || UplcConstrOnDefault.appliesTo(constr.tp) then
+                adoptedToDefaultForms(constr, constrIndex, constrDecl, loweredArgs)
+            else adoptedToOwnForms
         val fieldReprs = adoptedArgs.map(_.representation).toList
         val repr = ProdUplcConstr(constrIndex, fieldReprs)
 
@@ -106,20 +115,48 @@ object ProdUplcConstrOps {
         loweredValue
     }
 
+    /** The arguments in the forms that [[UplcConstrOnDefault]] gives to the fields. */
+    private def adoptedToDefaultForms(
+        constr: SIR.Constr,
+        constrIndex: Int,
+        constrDecl: ConstrDecl,
+        loweredArgs: scala.List[LoweredValue]
+    )(using lctx: LoweringContext): scala.List[LoweredValue] = {
+        val pos = constr.anns.pos
+        val cc = SIRType.collectProdCaseClass(constr.tp).map(_._2)
+        val form = cc.flatMap(_.parent) match
+            case Some(parent) =>
+                SumUplcConstrOps
+                    .buildSumUplcConstr(parent, pos, onDefault = true)
+                    .variants(constrIndex)
+            case None =>
+                buildProdUplcConstrRepr(constr.tp, honorFieldAnnotations = true, onDefault = true)
+        val typeArgs = constrDecl.typeParams.zip(cc.fold(Nil)(_.typeArgs)).toMap
+        loweredArgs.zip(constrDecl.params).zip(form.fieldReprs).map { case ((arg, param), repr) =>
+            val fieldType =
+                lctx.resolveTypeVarIfNeeded(SIRType.substitute(param.tp, typeArgs, Map.empty))
+            UplcConstrOnDefault.adoptArgument(arg, fieldType, repr, pos)
+        }
+    }
+
     /** Builds the `ProdUplcConstr` repr for product type `tp` by mapping each constructor parameter
       * to its field-level repr. When `honorFieldAnnotations` is true (Data-compatible emitter),
       * field-level `@UplcRepr` annotations override the parameter type's natural repr; otherwise
-      * (non-Data emitter) the natural repr is used unconditionally.
+      * (non-Data emitter) the natural repr is used unconditionally. With `onDefault`, or when the
+      * type is declared so, the field forms are those of [[UplcConstrOnDefault]].
       */
     def buildProdUplcConstrRepr(
         tp: SIRType,
-        honorFieldAnnotations: Boolean
+        honorFieldAnnotations: Boolean,
+        onDefault: Boolean = false
     )(using lctx: LoweringContext): ProdUplcConstr = {
+        val fieldsOnDefault = onDefault || UplcConstrOnDefault.appliesTo(tp)
         val constrIndex = ProductCaseEmitter.retrieveConstrIndex(tp, SIRPosition.empty)
         val constrDecl = ProductCaseEmitter.retrieveConstrDecl(tp, SIRPosition.empty)
         val fieldReprs = constrDecl.params.map { param =>
             val paramType = lctx.resolveTypeVarIfNeeded(param.tp)
-            if honorFieldAnnotations then
+            if fieldsOnDefault then UplcConstrOnDefault.fieldRepr(param)
+            else if honorFieldAnnotations then
                 SirTypeUplcGenerator
                     .resolveFieldRepr(param, paramType)
                     .getOrElse(SirTypeUplcGenerator.defaultRepresentation(paramType))

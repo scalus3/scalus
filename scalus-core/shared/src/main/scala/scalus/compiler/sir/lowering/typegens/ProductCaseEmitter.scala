@@ -266,7 +266,7 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
       * that the field is converted by the generator of its type. A type variable that is left is
       * resolved from the context, when it can be.
       */
-    private def fieldTypes(tp: SIRType, pos: SIRPosition)(using
+    private[typegens] def fieldTypes(tp: SIRType, pos: SIRPosition)(using
         lctx: LoweringContext
     ): scala.List[SIRType] =
         SIRType.collectProd(tp) match

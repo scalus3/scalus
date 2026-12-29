@@ -74,7 +74,11 @@ object ProductCaseUplcConstrOnlyEmitter extends SirTypeUplcGenerator {
                   pos
                 )
 
-        val rawFieldType = lctx.resolveTypeVarIfNeeded(constrDecl.params(fieldIndex).tp)
+        val rawFieldType =
+            lctx.resolveTypeVarIfNeeded(constrDecl.params(fieldIndex).tp) match
+                case resolved if resolved ne constrDecl.params(fieldIndex).tp          => resolved
+                case declared if SIRType.collectProd(loweredScrutinee.sirType).isEmpty => declared
+                case _ => ProductCaseEmitter.fieldTypes(loweredScrutinee.sirType, pos)(fieldIndex)
         val fieldRepr = puc.fieldReprs(fieldIndex)
 
         val fieldParam = constrDecl.params(fieldIndex)

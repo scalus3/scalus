@@ -2777,7 +2777,11 @@ object LoweredValue {
 
     }
 
-    private def alignTypeArgumentsAndRepresentations(
+    /** Converts `arg` to `targetRepresentation`. A function is wrapped where it takes or returns
+      * its values in other forms: one that is given at a type parameter's place takes and returns
+      * them in the type variable's form.
+      */
+    private[lowering] def alignTypeArgumentsAndRepresentations(
         arg: LoweredValue,
         targetType: SIRType,
         targetRepresentation: LoweredValueRepresentation,

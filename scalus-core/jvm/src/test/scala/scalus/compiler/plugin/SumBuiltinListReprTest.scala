@@ -34,4 +34,14 @@ class SumBuiltinListReprTest extends AnyFunSuite with SnippetCompilation {
           s"expected a SumBuiltinList(UplcConstr) rejection, got: $errors"
         )
     }
+
+    test("SumBuiltinList(UplcConstrOnDefault) is rejected") {
+        val errors = compileSnippet(
+          snippet("UplcRepresentation.SumBuiltinList(UplcRepresentation.UplcConstrOnDefault)")
+        )
+        assert(
+          errors.exists(_.contains("SumBuiltinList(UplcConstrOnDefault)) is not supported")),
+          s"expected a SumBuiltinList(UplcConstrOnDefault) rejection, got: $errors"
+        )
+    }
 }

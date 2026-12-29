@@ -25,7 +25,8 @@ private object FromDataMacros {
                                 deriveFromDataProductCaseOneElement[A]
                             // UplcConstr product types share the same Data binary encoding
                             // as ProductCase (Constr(tag, [fields])), so the same derivation works.
-                            case Some("ProductCase") | Some("UplcConstr") | None =>
+                            case Some("ProductCase") | Some("UplcConstr") |
+                                Some("UplcConstrOnDefault") | None =>
                                 deriveFromDataCaseClassApply[A]
                             case Some(other) =>
                                 report.errorAndAbort(
@@ -38,7 +39,8 @@ private object FromDataMacros {
                     }
                 else
                     getUplcRepr[A] match
-                        case Some("SumCase") | Some("UplcConstr") | None =>
+                        case Some("SumCase") | Some("UplcConstr") | Some("UplcConstrOnDefault") |
+                            None =>
                             deriveFromDataSumCaseClassApply[A]
                         case Some(other) =>
                             report.errorAndAbort(

@@ -119,10 +119,18 @@ object SumUplcConstrOps {
       *
       * `pos` is used in error messages so we can locate the SIR site that triggered the build
       * (otherwise these errors only carry the JVM stack, no SIR file/line context).
+      *
+      * With `onDefault`, or when the type is declared so, the field forms are those of
+      * [[UplcConstrOnDefault]].
       */
-    def buildSumUplcConstr(tp: SIRType, pos: SIRPosition = SIRPosition.empty)(using
+    def buildSumUplcConstr(
+        tp: SIRType,
+        pos: SIRPosition = SIRPosition.empty,
+        onDefault: Boolean = false
+    )(using
         lctx: LoweringContext
     ): SumUplcConstr = {
+        val fieldsOnDefault = onDefault || UplcConstrOnDefault.appliesTo(tp)
         val (constructors, typeArgs, typeParams) = tp match
             case SIRType.SumCaseClass(decl, tArgs) => (decl.constructors, tArgs, decl.typeParams)
             case SIRType.CaseClass(cd, tArgs, Some(parent)) =>
@@ -131,9 +139,10 @@ object SumUplcConstrOps {
                         (decl.constructors, pArgs, decl.typeParams)
                     case _ => (scala.List(cd), tArgs, cd.typeParams)
             case SIRType.CaseClass(cd, tArgs, None) => (scala.List(cd), tArgs, cd.typeParams)
-            case SIRType.TypeLambda(_, body)        => return buildSumUplcConstr(body, pos)
-            case SIRType.TypeProxy(ref)             => return buildSumUplcConstr(ref, pos)
-            case SIRType.Annotated(tp1, _)          => return buildSumUplcConstr(tp1, pos)
+            case SIRType.TypeLambda(_, body) =>
+                return buildSumUplcConstr(body, pos, fieldsOnDefault)
+            case SIRType.TypeProxy(ref)    => return buildSumUplcConstr(ref, pos, fieldsOnDefault)
+            case SIRType.Annotated(tp1, _) => return buildSumUplcConstr(tp1, pos, fieldsOnDefault)
             case _ =>
                 return SumUplcConstr(scala.collection.immutable.SortedMap.empty)
 
@@ -212,17 +221,17 @@ object SumUplcConstrOps {
                                     typeSubstByName.getOrElse(tv.name, param.tp)
                                 case _ => lctx.resolveTypeVarIfNeeded(param.tp)
                         case _ => lctx.resolveTypeVarIfNeeded(param.tp)
-                    // Check for field-level @UplcRepr annotation override
-                    SirTypeUplcGenerator
+                    def isSelfRef = selfDeclName.exists { sn =>
+                        extractDeclName(paramType).contains(sn)
+                    } && instantiationKey(
+                      paramType,
+                      typeSubstByName,
+                      Nil
+                    ) == tpInstantiationKey
+                    def ownForm = SirTypeUplcGenerator
+                        // Check for field-level @UplcRepr annotation override
                         .resolveFieldRepr(param, paramType)
                         .getOrElse {
-                            val isSelfRef = selfDeclName.exists { sn =>
-                                extractDeclName(paramType).contains(sn)
-                            } && instantiationKey(
-                              paramType,
-                              typeSubstByName,
-                              Nil
-                            ) == tpInstantiationKey
                             if isSelfRef then selfProxy
                             else
                                 paramType match
@@ -266,6 +275,9 @@ object SumUplcConstrOps {
                                         // field reprs are the field type's stable default.
                                         SirTypeUplcGenerator.defaultRepresentation(paramType)
                         }
+                    if !fieldsOnDefault then ownForm
+                    else if isSelfRef then selfProxy
+                    else UplcConstrOnDefault.fieldRepr(param)
                 }
                 idx -> ProductCaseClassRepresentation.ProdUplcConstr(idx, fieldReprs)
             }

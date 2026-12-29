@@ -45,8 +45,35 @@ object FunSirTypeGenerator extends SirTypeUplcConvertingGenerator {
     override def defaultTypeVarReperesentation(
         tp: SIRType
     )(using lctx: LoweringContext): LoweredValueRepresentation = {
-        // unchanged function.
-        defaultRepresentation(tp)
+        // Generic code calls a function with values in the type variable's form, and takes such a
+        // value from it.
+        val inTypeVarForm = TypeVarRepresentation(SIRType.TypeVarKind.Fixed)
+        LambdaRepresentation(tp, InOutRepresentationPair(inTypeVarForm, inTypeVarForm))
+    }
+
+    /** `input` in the form `output`, where one of the two is a type variable's. The function is
+      * wrapped, as one that is given to a generic function is, where it takes or returns its values
+      * in other forms. A `Transparent` form is not known, so there it only changes the name.
+      */
+    private def throughTypeVar(
+        input: LoweredValue,
+        output: LoweredValueRepresentation,
+        pos: SIRPosition
+    )(using LoweringContext): LoweredValue = {
+        val isUnknown = input.representation match
+            case tvr: TypeVarRepresentation => tvr.isBuiltin
+            case _                          => false
+        val converted =
+            if isUnknown || !SIRType.isPolyFunOrFun(input.sirType) then input
+            else
+                LoweredValue.alignTypeArgumentsAndRepresentations(
+                  input,
+                  input.sirType,
+                  output,
+                  pos
+                )
+        if converted.representation == output then converted
+        else new RepresentationProxyLoweredValue(converted, output, pos)
     }
 
     override def canBeConvertedToData(tp: SIRType)(using LoweringContext): Boolean = false
@@ -104,29 +131,15 @@ object FunSirTypeGenerator extends SirTypeUplcConvertingGenerator {
                       tvr: TypeVarRepresentation
                     ) =>
                     if tvr.isBuiltin then input
-                    else
-                        RepresentationProxyLoweredValue(
-                          input,
-                          outputRepresentation,
-                          pos
-                        )
+                    else throughTypeVar(input, tvr, pos)
                 case (
                       tvr: TypeVarRepresentation,
                       LambdaRepresentation(outInRepr, outOutRepr)
                     ) =>
-                    new RepresentationProxyLoweredValue(
-                      input,
-                      outputRepresentation,
-                      pos
-                    )
+                    throughTypeVar(input, outputRepresentation, pos)
                 case (tvr1: TypeVarRepresentation, tvr2: TypeVarRepresentation) =>
                     if tvr2.isBuiltin then input
-                    else
-                        new RepresentationProxyLoweredValue(
-                          input,
-                          outputRepresentation,
-                          pos
-                        )
+                    else throughTypeVar(input, tvr2, pos)
                 case _ =>
                     throw LoweringException(
                       s"Unfunctional representation target (${outputRepresentation}) during conversion for ${input.sirType.show} from ${input.representation} to $outputRepresentation",

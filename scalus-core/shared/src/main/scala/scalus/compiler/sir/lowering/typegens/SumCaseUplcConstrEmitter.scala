@@ -69,9 +69,15 @@ object SumCaseUplcConstrEmitter extends SumCaseUplcConstrCommon {
             else if SIRType.isSum(constr.tp) then
                 preservedParentCaseClassForm(constr.tp, constr.data, constr.name)
             else constr.data.constrType(constr.name)
+        // A list annotated where it is used: the annotation is on the expected type, or on the tail
+        // that the element is added to.
+        val onDefault = optTargetType.exists(UplcConstrOnDefault.appliesTo) ||
+            (isListType(effectiveTp) &&
+                loweredArgs.lastOption.exists(tail => UplcConstrOnDefault.appliesTo(tail.sirType)))
         ProdUplcConstrOps.genConstr(
           constr.copy(tp = effectiveTp),
-          loweredArgs
+          loweredArgs,
+          onDefault
         )
     }
 
