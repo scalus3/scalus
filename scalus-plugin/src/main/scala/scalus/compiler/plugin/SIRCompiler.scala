@@ -1251,6 +1251,25 @@ final class SIRCompiler(
     private def isParameterlessMethod(sym: Symbol): Boolean =
         isNoArgsMethod(sym) && !sym.info.stripPoly.isInstanceOf[MethodType]
 
+    /** Whether the call `f()`, with an empty argument list, gives a unit to what `f` is in SIR.
+      *
+      * A function value takes it: `f` is then not a method that waits for its arguments, whatever
+      * its symbol is, as in `chooseData(d, a, b, c, d, e)()` and `make(n)()`.
+      *
+      * A method with no parameters at all is a function of one `Unit`, whatever the number of its
+      * empty lists, and the last of them gives the unit. A method with parameters in another list,
+      * as `def f()(x: A)`, is a function of those only: compileDefDef has no parameter for the
+      * empty list. A builtin has the parameters of its own type: `chooseUnit()(a)` takes the unit.
+      *
+      * @param compiled
+      *   `f` in SIR
+      * @param result
+      *   the type of the call
+      */
+    private def takesUnit(f: Tree, compiled: SIR, result: Type): Boolean =
+        !f.tpe.widen.stripPoly.isInstanceOf[MethodType] || compiled.isInstanceOf[SIR.Builtin] ||
+            (isNoArgsMethod(f.symbol) && !result.widen.isInstanceOf[MethodType])
+
     sealed trait CompileMemberDefResult
     object CompileMemberDefResult {
         case class Compiled(b: LocalBinding) extends CompileMemberDefResult
@@ -2724,7 +2743,8 @@ final class SIRCompiler(
             if isSpecificationCall(f.symbol) then mkAnns(applyTree.srcPos, env)
             else AnnotationsDecl.fromSrcPos(applyTree.srcPos)
         val applyAnns = position ++ annsData
-        if argsSir.isEmpty then
+        if argsSir.isEmpty && !takesUnit(f, fSir, applyTpe) then fSir
+        else if argsSir.isEmpty then
             SIR.Apply(
               fSir,
               SIR.Const(scalus.uplc.Constant.Unit, SIRType.Unit, applyAnns),
