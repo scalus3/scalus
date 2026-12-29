@@ -43,7 +43,7 @@ const alice = "addr_test1vzpwq95z3xyum8vqndgdd9mdnmafh3djcxnc6jemlgdmswcve6tkw";
 // A network is a slot configuration and a set of protocol parameters together,
 // so the emulator cannot validate against one network's parameters while doing
 // slot arithmetic for another.
-const emulator = Emulator.create(CardanoInfo.preview(), {
+const emulator = Emulator.create(CardanoInfo.preprod(), {
   utxos: [new Utxo("00".repeat(32), 0, alice, Value.ada(1000n))],
 });
 
@@ -70,8 +70,8 @@ parameters as one coherent triple – and, optionally, the state to start from.
 
 ```typescript
 CardanoInfo.mainnet()   // mainnet parameters and slot configuration
-CardanoInfo.preprod()   // preprod testnet
-CardanoInfo.preview()   // preview testnet
+CardanoInfo.preprod()   // preprod testnet, with the rules of mainnet
+CardanoInfo.preview()   // preview testnet, at protocol version 12 (Dijkstra)
 
 // Yaci DevKit, a private testnet, or anything else with its own timing:
 const devnet = CardanoInfo.custom(
@@ -81,10 +81,14 @@ const devnet = CardanoInfo.custom(
 );
 ```
 
+Preview follows the live network, so it refuses some older encodings. For example, a transaction
+with redeemers from Lucid Evolution fails there, because it writes them as a list, and protocol
+version 12 reads only a map. Use `preprod()` or `mainnet()` for it.
+
 Every field of the options object is optional:
 
 ```typescript
-const emulator = Emulator.create(CardanoInfo.preview(), {
+const emulator = Emulator.create(CardanoInfo.preprod(), {
   utxos: [new Utxo(txHash, 0, alice, Value.ada(1000n))],
   slot: 1_000_000,                        // defaults to the slot containing Date.now()
   stakeRegistrations: [
@@ -234,10 +238,10 @@ block makes it visible, and a fork can roll it back. `blockProduction` picks the
 
 ```typescript
 // The default: every submitTx forges a block at once, so every example above still holds.
-const instant = Emulator.create(CardanoInfo.preview(), { utxos });
+const instant = Emulator.create(CardanoInfo.preprod(), { utxos });
 
 // Only produceBlock() or awaitTx forges a block; a submitted transaction waits in the mempool.
-const manual = Emulator.create(CardanoInfo.preview(), { utxos, blockProduction: "manual" });
+const manual = Emulator.create(CardanoInfo.preprod(), { utxos, blockProduction: "manual" });
 ```
 
 `awaitTx` (`"produceBlock"`, the default, or `"waitOnly"`), `orphanTxs` (`"returnToMempool"`, the
@@ -315,7 +319,7 @@ mempool, and the emulator forges them at once into the same block, with the same
 rollback, use `blockProduction: "manual"`, use `orphanTxs: "drop"`, or move the slot first:
 
 ```typescript
-const instant = Emulator.create(CardanoInfo.preview(), { utxos });
+const instant = Emulator.create(CardanoInfo.preprod(), { utxos });
 instant.submitTx(txCborBytes);
 instant.rollback(1);                    // the same block again, at the same point
 instant.tick(1);
@@ -481,7 +485,7 @@ class EmulatorProvider implements Provider {
   }
 }
 
-const lucid = await Lucid(new EmulatorProvider(emulator), "Preview");
+const lucid = await Lucid(new EmulatorProvider(emulator), "Preprod");
 lucid.selectWallet.fromSeed(seed);
 
 const tx = await lucid.newTx().pay.ToAddress(bob, { lovelace: 25_000_000n }).complete();

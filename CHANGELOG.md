@@ -124,6 +124,13 @@
   unknown tag. Code compiled against 1.5.0 keeps decoding at the version in the header.
 - `Data.hashCode` returns other values. Code or tests that depend on the iteration order of a hash
   set or map of `Data`, or of terms that hold `Data` constants, can see another order.
+- `CardanoInfo.preview` is at protocol version 12 (Dijkstra), as the live network is, where it was at
+  11. The Emulator refuses there what the node refuses, for example a certificate without a deposit,
+  or redeemers encoded as a list, as Lucid Evolution writes them. For the rules of mainnet, use
+  `CardanoInfo.preprod` or `mainnet`.
+- The Plutus memory limits and `minPoolCost` of `CardanoInfo.preprod` and `preview` are those of
+  mainnet again: 16,500,000 per transaction, 72,000,000 per block, 170 ada. A test on them that
+  needs more memory fails.
 
 ### Added
 
@@ -237,6 +244,8 @@
 - A decoded transaction body keeps the order of its required signers (key 14), where it sorted
   them, so a body whose signers are not sorted re-encodes with other bytes than before. A printed
   body lists its `guards` in place of `requiredSigners`.
+- Protocol parameters: preprod is at epoch 334 and preview at epoch 1526, with the cost model of
+  PlutusV4. Mainnet did not change.
 - The conformance tests run on the Plutus 1.71.0.0 corpus, the version of cardano-node 11.2.4: 1009
   cases, none skipped.
 - `UplcCli.evalFlat` takes the semantics variants F and G, which need the `uplc` of Plutus 1.71 or

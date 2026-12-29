@@ -21,8 +21,8 @@ class ProtocolParamsTest extends AnyFunSuite {
     // governance fields, so the Blockfrost reader does not take them.
     private val blockfrostResources = Seq(
       "blockfrost-params-epoch-645.json",
-      "blockfrost-params-preprod-310.json",
-      "blockfrost-params-preview-1370.json"
+      "blockfrost-params-preprod-334.json",
+      "blockfrost-params-preview-1526.json"
     )
 
     private def resource(name: String) = {

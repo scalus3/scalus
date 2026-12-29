@@ -33,7 +33,7 @@ Each example is a starting point. Check every signature in `scalus.d.ts` before 
 ```typescript
 import { CardanoInfo, Emulator, Utxo, Value } from "scalus";
 
-const emulator = Emulator.create(CardanoInfo.preview(), {
+const emulator = Emulator.create(CardanoInfo.preprod(), {
   utxos: [new Utxo("00".repeat(32), 0, aliceAddress, Value.ada(1000n))],
 });
 const result = emulator.submitTx(signedTxBytes); // never throws

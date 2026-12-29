@@ -26,23 +26,23 @@ object CardanoInfo {
           SlotConfig.mainnet
         )
 
-    /** Cardano info for Preprod testnet, epoch 310, major protocol version 11 (van Rossem hard
-      * fork), including the parameter update enacted at epoch 305 that raised the Plutus memory
-      * limits (tx 17,500,000, block 77,500,000) and lowered minPoolCost to 75 ada
+    /** Cardano info for Preprod testnet, epoch 334, major protocol version 11 (van Rossem hard
+      * fork). The Plutus memory limits (tx 16,500,000, block 72,000,000) and minPoolCost (170 ada)
+      * are those of mainnet again, after the higher limits preprod had from epoch 305
       */
     lazy val preprod: CardanoInfo =
         CardanoInfo(
-          inlineProtocolParams("blockfrost-params-preprod-310.json"),
+          inlineProtocolParams("blockfrost-params-preprod-334.json"),
           Network.Testnet,
           SlotConfig.preprod
         )
 
-    /** Cardano info for Preview testnet, epoch 1370, major protocol version 11 (van Rossem hard
-      * fork)
+    /** Cardano info for Preview testnet, epoch 1526, major protocol version 12 (Dijkstra hard
+      * fork), with the cost model of PlutusV4
       */
     lazy val preview: CardanoInfo =
         CardanoInfo(
-          inlineProtocolParams("blockfrost-params-preview-1370.json"),
+          inlineProtocolParams("blockfrost-params-preview-1526.json"),
           Network.Testnet,
           SlotConfig.preview
         )

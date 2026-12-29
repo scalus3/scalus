@@ -196,15 +196,17 @@ describe("Emulator as a lucid-evolution Provider: spending a Plutus script UTxO"
     let scriptAddress: string;
 
     beforeAll(async () => {
-        emulator = Emulator.create(CardanoInfo.preview());
+        // Not preview: it is at protocol version 12, which refuses redeemers encoded as a list, as
+        // lucid writes them.
+        emulator = Emulator.create(CardanoInfo.preprod());
         provider = new EmulatorProvider(emulator);
-        lucid = await Lucid(provider, "Preview");
+        lucid = await Lucid(provider, "Preprod");
         lucid.selectWallet.fromSeed(SEED);
         alice = await lucid.wallet().address();
         // Lucid derives the address from the script bytes; the emulator's ledger derives the hash
         // it checks the witness against from the same bytes. Seeding the UTxO at lucid's address
         // and having the ledger accept the spend is the two agreeing.
-        scriptAddress = validatorToAddress("Preview", validator);
+        scriptAddress = validatorToAddress("Preprod", validator);
         // Two wallet UTxOs: one to balance the transaction, one for collateral.
         emulator.addUtxo(new Utxo("00".repeat(32), 0, alice, Value.ada(1000n)));
         emulator.addUtxo(new Utxo("00".repeat(32), 1, alice, Value.ada(1000n)));

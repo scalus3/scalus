@@ -111,7 +111,7 @@ const alice = "addr_test1vzpwq95z3xyum8vqndgdd9mdnmafh3djcxnc6jemlgdmswcve6tkw";
 // A network is a slot configuration and a set of protocol parameters together, so the
 // emulator cannot validate against one network's parameters while doing slot arithmetic
 // for another.
-const emulator = Emulator.create(CardanoInfo.preview(), {
+const emulator = Emulator.create(CardanoInfo.preprod(), {
   utxos: [new Utxo("00".repeat(32), 0, alice, Value.ada(1000n))],
 });
 
@@ -132,6 +132,10 @@ cover the networks. Every field of the options object is optional: `utxos`, `slo
 `orphanTxs`, `securityParam`), the governance options (`committee`, `committeeHotKeys`,
 `constitution`) and the reward options (`blockIssuer`, `poolPerformance`, `activeSlotsCoeff`).
 An invalid option throws a `TypeError`.
+
+Preprod has the rules of mainnet (protocol version 11). Preview is at protocol version 12
+(Dijkstra), as the live network is, and refuses some older encodings: for example, a transaction
+with redeemers from Lucid Evolution fails there, because it writes them as a list.
 
 ### Querying UTxOs
 
@@ -243,7 +247,7 @@ With `"manual"`, accepted transactions wait in the mempool until you forge a blo
 see a pending transaction, a fork and a rollback:
 
 ```typescript
-const emulator = Emulator.create(CardanoInfo.preview(), { utxos, blockProduction: "manual" });
+const emulator = Emulator.create(CardanoInfo.preprod(), { utxos, blockProduction: "manual" });
 
 emulator.submitTx(txCborBytes);
 emulator.getTxStatus(txHash).status; // "Pending"
@@ -326,7 +330,7 @@ Every field of `Emulator.create`'s options object beyond `utxos` seeds ledger st
 transaction would otherwise have to establish first:
 
 ```typescript
-const emulator = Emulator.create(CardanoInfo.preview(), {
+const emulator = Emulator.create(CardanoInfo.preprod(), {
   utxos: [new Utxo(txHash, 0, alice, Value.ada(1000n))],
   slot: 1_000_000,   // defaults to the slot containing Date.now()
   stakeRegistrations: [
