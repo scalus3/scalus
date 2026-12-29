@@ -776,10 +776,11 @@ object ScalusRuntime {
                 typegens.SirTypeUplcGenerator.defaultRepresentation(elemType)
             case other => other
         val resolvedOutListRepr = SumCaseClassRepresentation.SumBuiltinList(resolvedOutElemRepr)
-        // Elements that are in the type variable's form already need no conversion, and no type.
+        // With `UplcConstrOnData`, elements that are in the type variable's form already need no
+        // conversion, and no type.
         val sameElementForm = input.representation match
             case sum: SumCaseClassRepresentation.SumUplcConstr =>
-                resolvedOutElemRepr == typegens.UplcConstrOnData.TypeParameterRepr &&
+                sum.onData && resolvedOutElemRepr == typegens.UplcConstrOnData.TypeParameterRepr &&
                 sum.variants.values.forall(_.fieldReprs.headOption.forall(_ == resolvedOutElemRepr))
             case _ => false
         if elemType.isInstanceOf[SIRType.TypeVar] && !sameElementForm then

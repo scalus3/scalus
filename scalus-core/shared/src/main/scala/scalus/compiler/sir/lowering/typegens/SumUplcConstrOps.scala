@@ -115,6 +115,23 @@ object SumUplcConstrOps {
         dataDeclSubst ++ parentSubst ++ typeParamSubst
     }
 
+    /** The types of the fields of the constructor `constrDecl` in a value of the type `tp`, with
+      * the type arguments of `tp`.
+      */
+    private def fieldTypesOf(tp: SIRType, constrDecl: ConstrDecl, pos: SIRPosition)(using
+        lctx: LoweringContext
+    ): scala.List[SIRType] =
+        if SIRType.isProd(tp) then ProductCaseEmitter.fieldTypes(tp, pos)
+        else
+            val decl = DataConstrEmitter
+                .findConstructors(tp, pos)
+                .find(_.name == constrDecl.name)
+                .getOrElse(constrDecl)
+            val subst = constrSubstFor(tp, decl, dataDeclSubst(tp))
+            decl.params.map(p =>
+                lctx.resolveTypeVarIfNeeded(SIRType.substitute(p.tp, subst, Map.empty))
+            )
+
     /** Build SumUplcConstr with variant info from the type's DataDecl.
       *
       * `pos` is used in error messages so we can locate the SIR site that triggered the build
@@ -275,11 +292,17 @@ object SumUplcConstrOps {
                                         // field reprs are the field type's stable default.
                                         SirTypeUplcGenerator.defaultRepresentation(paramType)
                         }
+                    // The form of a type declared with `UplcConstrOnData` does not depend on its
+                    // type arguments, so a field with other ones, as `Nest[Option[A]]` in
+                    // `Nest[A]`, has the form that is being built too.
+                    def isSelfForm = isSelfRef || (selfDeclName.exists(sn =>
+                        extractDeclName(paramType).contains(sn)
+                    ) && UplcConstrOnData.appliesTo(paramType))
                     if !fieldsOnData then ownForm
-                    else if isSelfRef then selfProxy
+                    else if isSelfForm then selfProxy
                     else UplcConstrOnData.fieldRepr(param)
                 }
-                idx -> ProductCaseClassRepresentation.ProdUplcConstr(idx, fieldReprs)
+                idx -> ProductCaseClassRepresentation.ProdUplcConstr(idx, fieldReprs, fieldsOnData)
             }
             .to(scala.collection.immutable.SortedMap)
         val result = SumUplcConstr(variants)
@@ -318,7 +341,9 @@ object SumUplcConstrOps {
           id = headId,
           name = headId,
           sir = SIR.Var(headId, elemType, AnnotationsDecl(pos)),
-          representation = elemRepr
+          representation =
+              if scrutineeRepr.onData then UplcConstrOnData.readRepr(elemType, elemRepr, pos)
+              else elemRepr
         )
         val tailId = lctx.uniqueVarName("t")
         val tailVar = new VariableLoweredValue(
@@ -608,12 +633,26 @@ object SumUplcConstrOps {
         sirCase.pattern match
             case constrPattern: Pattern.Constr =>
                 val constrDecl = constrPattern.constr
+                val onData = UplcConstrOnData.isFormOf(loweredScrutinee.representation)
+                // A field in the form of `UplcConstrOnData` is read by its type, with the type
+                // arguments of the scrutinee: the form itself does not depend on them.
+                lazy val knownFieldTypes =
+                    fieldTypesOf(loweredScrutinee.sirType, constrDecl, pos)
                 val fieldVars =
                     constrPattern.bindings.zipWithIndex.map { (name, fieldIdx) =>
                         val typeBinding = constrDecl.params(fieldIdx)
-                        val tp0 = lctx.resolveTypeVarIfNeeded(typeBinding.tp)
+                        val tp0 =
+                            if UplcConstrOnData.isIn(typeBinding.annotations) then
+                                SIRType.Annotated(
+                                  knownFieldTypes(fieldIdx),
+                                  typeBinding.annotations
+                                )
+                            else if onData then knownFieldTypes(fieldIdx)
+                            else lctx.resolveTypeVarIfNeeded(typeBinding.tp)
                         val fieldRepr = variantFieldReprs match
-                            case Some(reprs) if fieldIdx < reprs.size => reprs(fieldIdx)
+                            case Some(reprs) if fieldIdx < reprs.size =>
+                                if onData then UplcConstrOnData.readRepr(tp0, reprs(fieldIdx), pos)
+                                else reprs(fieldIdx)
                             case _ => SirTypeUplcGenerator.defaultRepresentation(tp0)
                         val tp = fieldRepr match
                             case _: SumCaseClassRepresentation.SumReprProxy
@@ -683,6 +722,9 @@ object SumUplcConstrOps {
                 if inSum.isCompatibleOn(input.sirType, outSum, pos) then
                     RepresentationProxyLoweredValue(input, representation, pos)
                 else sumUplcConstrToSumUplcConstr(input, inSum, outSum, pos)
+            case (_: SumBuiltinList, outSum: SumUplcConstr)
+                if outSum.onData && input.isEffortLess && isEmptyByType(input.sirType) =>
+                emptyUplcConstrList(input.sirType, outSum, pos)
             // SumBuiltinList → SumUplcConstr: iterate builtin list and rebuild as Constr chain
             case (inBl: SumBuiltinList, outSum: SumUplcConstr) =>
                 ScalusRuntime.builtinListToUplcConstr(input, outSum, input.sirType, pos)
@@ -699,6 +741,13 @@ object SumUplcConstrOps {
                       input.sirType,
                       pos,
                       "SumUplcConstr → SumBuiltinList"
+                    )
+                if inSum.onData && !UplcConstrOnData.hasDataForm(elemTypeRaw) then
+                    throw LoweringException(
+                      s"A list of ${elemTypeRaw.show} can't be an ordinary list: its elements have " +
+                          "no Data form. A function that takes an ordinary list can't be applied " +
+                          "to it, match on the list instead.",
+                      pos
                     )
                 // If element type is a TypeVar, try to resolve via lctx.filledTypes first;
                 // only treat it as "unresolved Fixed" if it's still a non-passthrough
@@ -793,6 +842,32 @@ object SumUplcConstrOps {
                 )
     }
 
+    /** Whether a builtin list of the type `tp` has no elements: the type is that of `List.Nil`, or
+      * the elements have no `Data` form, as functions, so no builtin list can hold them.
+      */
+    private def isEmptyByType(tp: SIRType)(using LoweringContext): Boolean =
+        SumCaseClassRepresentation.SumBuiltinList.retrieveListElementType(tp) match
+            case Some(elemType) => !UplcConstrOnData.hasDataForm(elemType)
+            case None =>
+                SIRType.retrieveConstrDecl(tp).exists(_.name == SIRType.List.NilConstr.name)
+
+    /** The empty native list, `Constr(0, [])`. */
+    private def emptyUplcConstrList(
+        tp: SIRType,
+        repr: SumUplcConstr,
+        inPos: SIRPosition
+    )(using LoweringContext): LoweredValue =
+        new ComplexLoweredValue(Set.empty) {
+            override def sirType: SIRType = tp
+            override def representation: LoweredValueRepresentation = repr
+            override def pos: SIRPosition = inPos
+            override def termInternal(gctx: TermGenerationContext): Term =
+                Term.Constr(scalus.cardano.ledger.Word64(0L), scala.List.empty, ann(inPos))
+            override def docDef(ctx: LoweredValue.PrettyPrintingContext): Doc =
+                Doc.text("Constr(0)")
+            override def docRef(ctx: LoweredValue.PrettyPrintingContext): Doc = docDef(ctx)
+        }
+
     /** Convert SumUplcConstr → SumUplcConstr with different field reprs. Detects SumReprProxy
       * (self-referential tail) to decide:
       *   - No proxy → direct Case conversion
@@ -854,7 +929,8 @@ object SumUplcConstrOps {
                       id = name,
                       name = name,
                       sir = SIR.Var(name, tp, AnnotationsDecl(pos)),
-                      representation = repr
+                      representation =
+                          if inPuc.onData then UplcConstrOnData.readRepr(tp, repr, pos) else repr
                     )
                 }
                 val convertedFields = fieldVars.zip(inPuc.fieldReprs).zip(outPuc.fieldReprs).map {
@@ -863,6 +939,12 @@ object SumUplcConstrOps {
                         else
                             // For SumReprProxy fields (recursive tail), use the letrec call
                             (inRepr, outRepr) match
+                                // The tail of a list that was built by its elements is in its own
+                                // form, and not in that of the whole list.
+                                case (_, _: SumCaseClassRepresentation.SumReprProxy)
+                                    if outSum.onData && !inRepr
+                                        .isInstanceOf[SumCaseClassRepresentation.SumReprProxy] =>
+                                    fv.toRepresentation(outSum, pos)
                                 case (_: SumCaseClassRepresentation.SumReprProxy, _) |
                                     (_, _: SumCaseClassRepresentation.SumReprProxy) =>
                                     recCall match
@@ -874,6 +956,8 @@ object SumUplcConstrOps {
                                               s"SumReprProxy field but no letrec — internal error",
                                               pos
                                             )
+                                case _ if outPuc.onData =>
+                                    UplcConstrOnData.adoptArgument(fv, fv.sirType, outRepr, pos)
                                 case _ =>
                                     fv.toRepresentation(outRepr, pos)
                 }

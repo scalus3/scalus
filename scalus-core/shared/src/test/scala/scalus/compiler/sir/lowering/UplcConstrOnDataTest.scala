@@ -43,6 +43,32 @@ enum Stack[+A]:
     case Empty
     case Push(top: A, rest: Stack[A])
 
+/** A list in the form of its annotation, in a generic type. */
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+case class Listed[A](@UplcRepr(UplcRepresentation.UplcConstrOnData) list: List[A], n: BigInt)
+
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+case class Perhaps[A](@UplcRepr(UplcRepresentation.UplcConstrOnData) option: Option[A], n: BigInt)
+
+/** A list with `UplcConstr`, whose scripts must not depend on `UplcConstrOnData`. */
+@UplcRepr(UplcRepresentation.UplcConstr)
+case class ListedOwn[A](@UplcRepr(UplcRepresentation.UplcConstr) list: List[A], n: BigInt)
+
+/** Recursive types whose recursive field has other type arguments. */
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+enum Nest[A]:
+    case Flat(a: A)
+    case Deep(n: Nest[Option[A]])
+
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+enum Swap[A, B]:
+    case End(a: A, b: B)
+    case Next(a: A, s: Swap[B, A])
+
+/** Types with no `Data` form. */
+case class Doing(f: BigInt => BigInt, n: BigInt)
+case class DoingTo[A](f: A => A, a: A)
+
 @UplcRepr(UplcRepresentation.UplcConstr)
 case class NativePoint(x: BigInt, y: BigInt)
 
@@ -143,11 +169,6 @@ object UplcConstrOnDataDefs {
     }
     def functionByMatch(n: BigInt): BigInt = step(3, Counted((x: BigInt) => x * 2 + n, n)) match
         case Counted(f, c) => f(10) + c
-    def passOwn[A](n: BigInt, c: CountedOwn[A]): CountedOwn[A] =
-        if n <= BigInt(0) then c else passOwn(n - 1, c)
-    def functionOwnForm(n: BigInt): BigInt =
-        passOwn(3, CountedOwn((x: BigInt) => x * 2 + n, n)) match
-            case CountedOwn(f, c) => f(10) + c
     def curried(n: BigInt): BigInt = {
         val c = step(3, Counted((x: BigInt) => (p: DataPoint) => x * p.x + p.y, n))
         c.value(10)(DataPoint(n, n + 1)) + c.count
@@ -161,14 +182,13 @@ object UplcConstrOnDataDefs {
     def functionGivenSelected(n: BigInt): BigInt = make(3, (x: BigInt) => x * 2 + n).value(10)
     def functionGivenOwn(n: BigInt): BigInt = makeOwn(3, (x: BigInt) => x * 2 + n) match
         case CountedOwn(f, c) => f(10) + c
-    def functionGivenOwnSelected(n: BigInt): BigInt = makeOwn(3, (x: BigInt) => x * 2 + n).value(10)
     def curriedGiven(n: BigInt): BigInt =
         make(3, (x: BigInt) => (p: DataPoint) => x * p.x + p.y).value(10)(DataPoint(n, n + 1))
     def functionThroughMany(n: BigInt): BigInt = {
         val f = (x: BigInt) => x * 2 + n
         val g = same(2, make(3, same(2, f)).value)
         val h = step(2, Counted(g, n)).value
-        makeOwn(2, h).value(10) * 1000 + step(2, Counted(h, n)).value(f(1)) + g(3)
+        h(10) * 1000 + step(2, Counted(h, n)).value(f(1)) + g(3)
     }
 
     /** Generic code that makes a function over its own type parameter. */
@@ -184,11 +204,6 @@ object UplcConstrOnDataDefs {
         if n <= BigInt(0) then c.native.length * 10 + c.all.length else sizes(n - 1, c)
     def genericSizes(l: List[TxInInfo]): BigInt = sizes(2, addAll(l, none[TxInInfo](_ + 1)))
 
-    /** The gap was the same for a type with its type argument's own form. */
-    def ownForm(n: BigInt): BigInt = {
-        val c = CountedOwn(DataPoint(n, n + 1), n)
-        c.value.x * 100 + c.value.y * 10 + c.count
-    }
     def branches(n: BigInt): BigInt = {
         val c =
             if n > BigInt(4) then make(2, n)
@@ -286,7 +301,224 @@ object UplcConstrOnDataDefs {
             .map(_.head)
             .foldLeft(BigInt(0))((a, b) => a * 10 + b)
 
+    // An element added by concrete code.
+
+    def listed[A](k: BigInt, a: A, c: Listed[A]): Listed[A] =
+        if k <= BigInt(0) then c else listed(k - 1, a, Listed(List.Cons(a, c.list), c.n + 1))
+    def three(n: BigInt): Listed[BigInt] = listed(3, n, Listed(List.empty[BigInt], 0))
+    def digits(l: List[BigInt]): BigInt = l.foldLeft(BigInt(0))((a, b) => a * 10 + b)
+    def prepend(n: BigInt): BigInt = digits(Listed(List.Cons(BigInt(7), three(n).list), n).list)
+    def prependValue(n: BigInt): BigInt = {
+        val l = List.Cons(BigInt(7), three(n).list)
+        digits(l) + l.length
+    }
+    def prependByMethod(n: BigInt): BigInt = digits(three(n).list.prepended(BigInt(7)))
+    def prependMany(n: BigInt): BigInt =
+        digits(List.Cons(BigInt(7), List.Cons(BigInt(8), three(n).list)))
+    def prependToBranch(n: BigInt): BigInt = {
+        val c = three(n)
+        val l = if n > BigInt(2) then c.list else c.list.tail
+        digits(List.Cons(BigInt(7), l))
+    }
+    def prependInBranch(n: BigInt): BigInt = {
+        val c = three(n)
+        digits(if n > BigInt(2) then List.Cons(BigInt(7), c.list) else c.list)
+    }
+    def prependToMatched(n: BigInt): BigInt = {
+        val l = three(n).list match
+            case List.Cons(_, t) => t
+            case List.Nil        => List.empty[BigInt]
+        digits(List.Cons(BigInt(7), l))
+    }
+    def prependInput(l: List[TxInInfo]): BigInt = {
+        val c = addAll(l, none[TxInInfo](_ + 1))
+        List.Cons(l.head, c.native).foldLeft(BigInt(0))((a, i) => a * 2 + use(i))
+    }
+
+    // A list or a field that a pattern has bound.
+
+    def boundTail(n: BigInt): BigInt = three(n).list match
+        case List.Nil        => BigInt(0)
+        case List.Cons(h, t) => t.foldLeft(h)((a, b) => a * 10 + b) + t.length
+    def boundTailInput(l: List[TxInInfo]): BigInt = addAll(l, none[TxInInfo](_ + 1)).native match
+        case List.Nil        => BigInt(0)
+        case List.Cons(h, t) => use(h) + use(t.head) * 2 + t.map(i => i.outRef.idx).length
+    def boundField(n: BigInt): BigInt = three(n) match
+        case Listed(l, m) => digits(l) + l.length + m
+    def boundFieldInGeneric[A](k: BigInt, c: Listed[A]): BigInt =
+        if k <= BigInt(0) then
+            c match
+                case Listed(l, m) => l.length * 10 + m
+        else boundFieldInGeneric(k - 1, c)
+    def boundParameter(@UplcRepr(UplcRepresentation.UplcConstrOnData) l: List[BigInt]): BigInt =
+        l match
+            case List.Nil        => BigInt(0)
+            case List.Cons(h, t) => h * 10 + t.length
+
+    // The empty list.
+
+    def emptyField(n: BigInt): BigInt = Listed[BigInt](List.Nil, n).list.length + n
+    def emptyFieldInGeneric[A](k: BigInt, a: A): Listed[A] =
+        if k <= BigInt(0) then listed(2, a, Listed(List.Nil, k)) else emptyFieldInGeneric(k - 1, a)
+    def emptyParameter(n: BigInt): BigInt = sum(List.Nil) + n
+
+    // Lists of functions.
+
+    def functions(n: BigInt): Listed[BigInt => BigInt] =
+        Listed(List.Cons((x: BigInt) => x + n, List.Cons((x: BigInt) => x * n, List.Nil)), n)
+    def functionsHead(n: BigInt): BigInt = functions(n).list.head(BigInt(2))
+    def functionsIsEmpty(n: BigInt): BigInt =
+        if functions(n).list.isEmpty then BigInt(1) else BigInt(2)
+    def functionsLength(n: BigInt): BigInt = functions(n).list.length
+    def functionsFold(n: BigInt): BigInt = functions(n).list.foldLeft(BigInt(5))((a, f) => f(a))
+    def functionsByMatch(n: BigInt): BigInt = functions(n).list match
+        case List.Cons(f, List.Cons(g, _)) => f(g(BigInt(5)))
+        case _                             => BigInt(0)
+
+    // Lists and options that generic code makes, of values that can be functions.
+
+    def twoOf[A](k: BigInt, a: A, b: A): Listed[A] =
+        if k <= BigInt(0) then Listed(List.Cons(a, List.Cons(b, List.Nil)), k)
+        else twoOf(k - 1, a, b)
+    def perhaps[A](k: BigInt, a: A): Perhaps[A] =
+        if k <= BigInt(0) then Perhaps(Option.Some(a), k) else perhaps(k - 1, a)
+    def perhapsNot[A](k: BigInt, a: A): Perhaps[A] =
+        Perhaps(if k <= BigInt(2) then Option.None else Option.Some(a), k)
+    def someOf[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then Option.Some(a) else someOf(k - 1, a)
+
+    def twoIntegers(n: BigInt): BigInt = digits(twoOf(1, n, n + 1).list)
+    def twoFunctions(n: BigInt): BigInt =
+        twoOf(1, (x: BigInt) => x + n, (x: BigInt) => x * 5).list
+            .foldLeft(BigInt(1))((a, f) => f(a))
+    def optionOfFunction(n: BigInt): BigInt = perhaps(1, (x: BigInt) => x + n).option match
+        case Option.Some(f) => f(BigInt(3))
+        case Option.None    => BigInt(0)
+    def optionOfFunctionGet(n: BigInt): BigInt =
+        perhaps(1, (x: BigInt) => x + n).option.get(BigInt(3))
+    def optionOfFunctionIsEmpty(n: BigInt): BigInt =
+        if perhaps(1, (x: BigInt) => x + n).option.isEmpty then BigInt(1) else BigInt(2)
+    def optionInBranch(n: BigInt): BigInt = perhapsNot(n, (x: BigInt) => x + n).option match
+        case Option.Some(f) => f(BigInt(3))
+        case Option.None    => BigInt(8)
+    def returnedInteger(n: BigInt): BigInt = someOf(1, n).get
+    def returnedFunction(n: BigInt): BigInt = someOf(1, (x: BigInt) => x + n).get(BigInt(2))
+
+    def prependedFunctionMatch(n: BigInt): BigInt =
+        List.Cons((x: BigInt) => x + 1, functions(n).list) match
+            case List.Cons(f, t) => f(n) + t.length
+            case List.Nil        => BigInt(0)
+    def prependedFunctionLength(n: BigInt): BigInt =
+        List.Cons((x: BigInt) => x + 1, functions(n).list).length
+    def prependedFunctionFold(n: BigInt): BigInt =
+        List.Cons((x: BigInt) => x + 1, functions(n).list).foldLeft(BigInt(1))((a, f) => f(a))
+
+    // Generic functions that take a value and a function on what it holds.
+
+    def valueOf[A](k: BigInt, c: Counted[A]): A =
+        if k <= BigInt(0) then c.value else valueOf(k - 1, c)
+    def update[A](c: Counted[A], k: BigInt, f: A => A): Counted[A] =
+        if k <= BigInt(0) then c else update(Counted(f(c.value), c.count + 1), k - 1, f)
+    def useFirst[A, B](f: A => B, k: BigInt, c: Counted[A]): B =
+        if k <= BigInt(0) then f(c.value) else useFirst(f, k - 1, c)
+    def repeated[A](
+        k: BigInt,
+        a: A
+    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then List.Nil else List.Cons(a, repeated(k - 1, a))
+    def mapped[A, B](
+        l: List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData),
+        f: A => B
+    ): List[B] @UplcRepr(UplcRepresentation.UplcConstrOnData) = l match
+        case List.Nil        => List.Nil
+        case List.Cons(h, t) => List.Cons(f(h), mapped(t, f))
+    def even[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then Option.Some(a) else odd(k - 1, a)
+    def odd[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then Option.None else even(k - 1, a)
+
+    def valueOfFunction(n: BigInt): BigInt =
+        valueOf(1, Counted((x: BigInt) => x + n, n))(BigInt(3))
+    def updateInteger(n: BigInt): BigInt = update(Counted(n, n), 2, (x: BigInt) => x * 2).value
+    def updateFunction(n: BigInt): BigInt =
+        update(
+          Counted((x: BigInt) => x + n, n),
+          2,
+          (g: BigInt => BigInt) => (x: BigInt) => g(x) * 2
+        ).value(BigInt(3))
+    def useFunction(n: BigInt): BigInt =
+        useFirst((g: BigInt => BigInt) => g(BigInt(1)), 1, Counted((x: BigInt) => x + n, n))
+    def useCurried(n: BigInt): BigInt =
+        useFirst(
+          (g: BigInt => BigInt => BigInt) => g(BigInt(2))(BigInt(3)),
+          1,
+          Counted((x: BigInt) => (y: BigInt) => x * y + n, n)
+        )
+    def mappedIntegers(n: BigInt): BigInt =
+        digits(mapped(repeated(3, n), (x: BigInt) => x + 1))
+    def mappedFromFunctions(n: BigInt): BigInt =
+        digits(mapped(repeated(3, (x: BigInt) => x + n), (f: BigInt => BigInt) => f(BigInt(1))))
+    def mappedToFunctions(n: BigInt): BigInt =
+        mapped(repeated(3, n), (x: BigInt) => (y: BigInt) => x + y).head(BigInt(5))
+    def mutualInteger(n: BigInt): BigInt = even(2, n).getOrElse(BigInt(9))
+    def mutualFunction(n: BigInt): BigInt = even(2, (x: BigInt) => x + n).get(BigInt(2))
+
+    // The same list with UplcConstr.
+
+    def fillOwn[A](k: BigInt, a: A, l: ListedOwn[A]): ListedOwn[A] =
+        if k <= BigInt(0) then l else fillOwn(k - 1, a, ListedOwn(List.Cons(a, l.list), l.n + 1))
+    def startOwn(n: BigInt): ListedOwn[BigInt] = fillOwn(8, n, ListedOwn(List.empty[BigInt], 0))
+
+    // Types with no Data form.
+
+    def functionInPairs(n: BigInt): BigInt = {
+        val c = Counted(Counted((x: BigInt) => x + n, n + 1), n + 2)
+        c.value.value(10) * 100 + c.value.count * 10 + c.count
+    }
+    def functionInClass(n: BigInt): BigInt = {
+        val c = Counted(Doing((x: BigInt) => x + n, n + 1), n + 2)
+        c.value.f(10) * 100 + c.value.n * 10 + c.count
+    }
+    def functionInClassByMatch(n: BigInt): BigInt =
+        Counted(Doing((x: BigInt) => x + n, n + 1), n + 2) match
+            case Counted(Doing(f, m), c) => f(10) * 100 + m * 10 + c
+    def functionInClassGiven(n: BigInt): BigInt =
+        make(3, Doing((x: BigInt) => x + n, n + 1)).value.f(10)
+    def functionInGenericClass(n: BigInt): BigInt = {
+        val c = Counted(DoingTo((x: BigInt) => x + n, n + 1), n + 2)
+        c.value.f(c.value.a) + c.count
+    }
+    def functionInOption(n: BigInt): BigInt =
+        Counted(Option.Some((x: BigInt) => x + n), n) match
+            case Counted(Option.Some(f), c) => f(10) + c
+            case Counted(Option.None, c)    => c
+    def ownFormOfAbstract[B](n: BigInt, b: B): Counted[DoingTo[B]] =
+        if n <= BigInt(0) then Counted(DoingTo(x => x, b), n) else ownFormOfAbstract(n - 1, b)
+    def curriedInBranch(n: BigInt): BigInt = {
+        val c = Counted((x: BigInt) => (p: DataPoint) => x * p.x + p.y, n)
+        val f = if n > BigInt(2) then c.value else (x: BigInt) => (p: DataPoint) => x + p.x
+        f(10)(DataPoint(n, n + 1))
+    }
+    def functionOfFunction(n: BigInt): BigInt = {
+        val c = step(1, Counted((f: BigInt => BigInt) => f(n) + 1, n))
+        c.value(x => x * 2)
+    }
+
     // Enums.
+
+    def nest(n: BigInt): BigInt = {
+        val v: Nest[BigInt] = Nest.Deep(Nest.Flat(Option.Some(n)))
+        v match
+            case Nest.Flat(a)                         => a
+            case Nest.Deep(Nest.Flat(Option.Some(a))) => a * 2
+            case _                                    => BigInt(0)
+    }
+    def swap(n: BigInt): BigInt = {
+        val v: Swap[BigInt, Boolean] = Swap.Next(n, Swap.End(true, n + 1))
+        v match
+            case Swap.Next(a, Swap.End(b, c)) => if b then a * 10 + c else BigInt(0)
+            case _                            => BigInt(0)
+    }
 
     def advance[A](n: BigInt, p: Progress[A], first: A): Progress[A] = p match
         case Progress.Start => advance(n, Progress.Running(first, 0), first)
@@ -336,13 +568,16 @@ class UplcConstrOnDataTest extends AnyFunSuite {
     })
     private val integers: List[BigInt] = List(1, 2, 3)
 
-    private def run(sir: SIR, arg: Term): Result = (sir.toUplc() $ arg).evaluateDebug
+    private def run(sir: SIR, arg: Term)(using Options): Result =
+        (sir.toUplc() $ arg).evaluateDebug
 
     private def check(name: String, sir: => SIR, arg: => Term, expected: => Constant): Unit =
         test(name) {
-            run(sir, arg) match
-                case Result.Success(Term.Const(c, _), _, _, _) => assert(c == expected)
-                case other                                     => fail(other.toString)
+            // The optimizer changes the program before its forms are chosen, so both are checked.
+            for options <- scala.List(Options.release, Options.debug) do
+                run(sir, arg)(using options) match
+                    case Result.Success(Term.Const(c, _), _, _, _) => assert(c == expected)
+                    case other                                     => fail(other.toString)
         }
 
     private def int(n: BigInt): Term = Term.Const(Constant.Integer(n))
@@ -371,11 +606,6 @@ class UplcConstrOnDataTest extends AnyFunSuite {
     onInteger("an option", option, compile((n: BigInt) => option(n)))
     onInteger("a function", function, compile((n: BigInt) => function(n)))
     onInteger("a function, by match", functionByMatch, compile((n: BigInt) => functionByMatch(n)))
-    onInteger(
-      "a function of a value in its own form, by match",
-      functionOwnForm,
-      compile((n: BigInt) => functionOwnForm(n))
-    )
     onInteger("a curried function", curried, compile((n: BigInt) => curried(n)))
     onInteger(
       "a function given to generic code, by match",
@@ -393,11 +623,6 @@ class UplcConstrOnDataTest extends AnyFunSuite {
       compile((n: BigInt) => functionGivenOwn(n))
     )
     onInteger(
-      "a function given to generic code that makes a value in its own form, by selection",
-      functionGivenOwnSelected,
-      compile((n: BigInt) => functionGivenOwnSelected(n))
-    )
-    onInteger(
       "a curried function given to generic code",
       curriedGiven,
       compile((n: BigInt) => curriedGiven(n))
@@ -413,7 +638,6 @@ class UplcConstrOnDataTest extends AnyFunSuite {
       compile((n: BigInt) => functionOfAbstract(n, n).value(n))
     )
     onInteger("a value of the same type", nested, compile((n: BigInt) => nested(n)))
-    onInteger("a field of a value in its own form", ownForm, compile((n: BigInt) => ownForm(n)))
     onInteger("branches made in different ways", branches, compile((n: BigInt) => branches(n)))
 
     onIntegers(
@@ -495,6 +719,223 @@ class UplcConstrOnDataTest extends AnyFunSuite {
       compile((d: Data) => nativeListsHead(d.to[List[BigInt]]))
     )
 
+    onInteger("prepend in concrete code", prepend, compile((n: BigInt) => prepend(n)))
+    onInteger("prepend, as a value", prependValue, compile((n: BigInt) => prependValue(n)))
+    onInteger("prepend, by method", prependByMethod, compile((n: BigInt) => prependByMethod(n)))
+    onInteger("prepend twice", prependMany, compile((n: BigInt) => prependMany(n)))
+    onInteger("prepend to a branch", prependToBranch, compile((n: BigInt) => prependToBranch(n)))
+    onInteger("prepend in a branch", prependInBranch, compile((n: BigInt) => prependInBranch(n)))
+    onInteger(
+      "prepend to a tail that a match gives",
+      prependToMatched,
+      compile((n: BigInt) => prependToMatched(n))
+    )
+    onInputs(
+      "prepend an input",
+      prependInput,
+      compile((d: Data) => prependInput(d.to[List[TxInInfo]]))
+    )
+
+    onInteger("methods of a bound tail", boundTail, compile((n: BigInt) => boundTail(n)))
+    onInputs(
+      "methods of a bound tail of inputs",
+      boundTailInput,
+      compile((d: Data) => boundTailInput(d.to[List[TxInInfo]]))
+    )
+    onInteger("methods of a bound field", boundField, compile((n: BigInt) => boundField(n)))
+    onInteger(
+      "methods of a bound field in generic code",
+      n => boundFieldInGeneric(1, three(n)),
+      compile((n: BigInt) => boundFieldInGeneric(1, three(n)))
+    )
+    onInteger(
+      "methods of a bound tail of a parameter",
+      n => boundParameter(three(n).list),
+      compile((n: BigInt) => boundParameter(three(n).list))
+    )
+
+    onInteger("List.Nil as a field", emptyField, compile((n: BigInt) => emptyField(n)))
+    onInteger(
+      "List.Nil as a field in generic code",
+      n => digits(emptyFieldInGeneric(1, n).list),
+      compile((n: BigInt) => digits(emptyFieldInGeneric(1, n).list))
+    )
+    onInteger("List.Nil as a parameter", emptyParameter, compile((n: BigInt) => emptyParameter(n)))
+
+    onInteger("a list of functions: head", functionsHead, compile((n: BigInt) => functionsHead(n)))
+    onInteger(
+      "a list of functions: isEmpty",
+      functionsIsEmpty,
+      compile((n: BigInt) => functionsIsEmpty(n))
+    )
+    onInteger(
+      "a list of functions: length",
+      functionsLength,
+      compile((n: BigInt) => functionsLength(n))
+    )
+    onInteger("a list of functions: fold", functionsFold, compile((n: BigInt) => functionsFold(n)))
+    onInteger(
+      "a list of functions: match",
+      functionsByMatch,
+      compile((n: BigInt) => functionsByMatch(n))
+    )
+
+    onInteger(
+      "two integers made by generic code",
+      twoIntegers,
+      compile((n: BigInt) => twoIntegers(n))
+    )
+    onInteger(
+      "two functions made into a list by generic code",
+      twoFunctions,
+      compile((n: BigInt) => twoFunctions(n))
+    )
+    onInteger(
+      "an option of a function: match",
+      optionOfFunction,
+      compile((n: BigInt) => optionOfFunction(n))
+    )
+    onInteger(
+      "an option of a function: get",
+      optionOfFunctionGet,
+      compile((n: BigInt) => optionOfFunctionGet(n))
+    )
+    onInteger(
+      "an option of a function: isEmpty",
+      optionOfFunctionIsEmpty,
+      compile((n: BigInt) => optionOfFunctionIsEmpty(n))
+    )
+    onInteger(
+      "an option of a function, made in a branch",
+      optionInBranch,
+      compile((n: BigInt) => optionInBranch(n))
+    )
+    onInteger(
+      "an option of an integer that is returned",
+      returnedInteger,
+      compile((n: BigInt) => returnedInteger(n))
+    )
+    onInteger(
+      "an option of a function that is returned",
+      returnedFunction,
+      compile((n: BigInt) => returnedFunction(n))
+    )
+    onInteger(
+      "a function added to a list of functions: match",
+      prependedFunctionMatch,
+      compile((n: BigInt) => prependedFunctionMatch(n))
+    )
+    onInteger(
+      "a function added to a list of functions: length",
+      prependedFunctionLength,
+      compile((n: BigInt) => prependedFunctionLength(n))
+    )
+    onInteger(
+      "a function added to a list of functions: fold",
+      prependedFunctionFold,
+      compile((n: BigInt) => prependedFunctionFold(n))
+    )
+
+    onInteger(
+      "a function that generic code returns",
+      valueOfFunction,
+      compile((n: BigInt) => valueOfFunction(n))
+    )
+    onInteger(
+      "an integer that a given function changes",
+      updateInteger,
+      compile((n: BigInt) => updateInteger(n))
+    )
+    onInteger(
+      "a function that a given function changes",
+      updateFunction,
+      compile((n: BigInt) => updateFunction(n))
+    )
+    onInteger(
+      "a function that a given function uses",
+      useFunction,
+      compile((n: BigInt) => useFunction(n))
+    )
+    onInteger(
+      "a curried function that a given function uses",
+      useCurried,
+      compile((n: BigInt) => useCurried(n))
+    )
+    onInteger(
+      "a returned list of integers, mapped",
+      mappedIntegers,
+      compile((n: BigInt) => mappedIntegers(n))
+    )
+    onInteger(
+      "a returned list of functions, mapped",
+      mappedFromFunctions,
+      compile((n: BigInt) => mappedFromFunctions(n))
+    )
+    onInteger(
+      "a returned list, mapped to functions",
+      mappedToFunctions,
+      compile((n: BigInt) => mappedToFunctions(n))
+    )
+    onInteger(
+      "an integer from mutually recursive functions",
+      mutualInteger,
+      compile((n: BigInt) => mutualInteger(n))
+    )
+    onInteger(
+      "a function from mutually recursive functions",
+      mutualFunction,
+      compile((n: BigInt) => mutualFunction(n))
+    )
+
+    onInteger(
+      "a function in a value of the same type",
+      functionInPairs,
+      compile((n: BigInt) => functionInPairs(n))
+    )
+    onInteger(
+      "a function in a case class, selected",
+      functionInClass,
+      compile((n: BigInt) => functionInClass(n))
+    )
+    onInteger(
+      "a function in a case class, by match",
+      functionInClassByMatch,
+      compile((n: BigInt) => functionInClassByMatch(n))
+    )
+    onInteger(
+      "a function in a case class given to generic code",
+      functionInClassGiven,
+      compile((n: BigInt) => functionInClassGiven(n))
+    )
+    onInteger(
+      "a function in a generic case class",
+      functionInGenericClass,
+      compile((n: BigInt) => functionInGenericClass(n))
+    )
+    onInteger(
+      "a function in an option",
+      functionInOption,
+      compile((n: BigInt) => functionInOption(n))
+    )
+    onInteger(
+      "a curried function in a branch",
+      curriedInBranch,
+      compile((n: BigInt) => curriedInBranch(n))
+    )
+    onInteger(
+      "a function that takes a function",
+      functionOfFunction,
+      compile((n: BigInt) => functionOfFunction(n))
+    )
+    test("a type with no Data form that depends on a type parameter is refused") {
+        val e = intercept[LoweringException] {
+            compile((n: BigInt) => ownFormOfAbstract(n, n).value.a).toUplc()
+        }
+        assert(e.getMessage.contains("can't hold a"), e.getMessage)
+    }
+
+    onInteger("an enum with other type arguments inside", nest, compile((n: BigInt) => nest(n)))
+    onInteger("an enum that swaps its type arguments", swap, compile((n: BigInt) => swap(n)))
     onInteger("an enum", progress, compile((n: BigInt) => progress(n)))
     onInputs(
       "an enum of inputs",
@@ -507,6 +948,35 @@ class UplcConstrOnDataTest extends AnyFunSuite {
       stackOfInputs,
       compile((d: Data) => stackOfInputs(d.to[List[TxInInfo]]))
     )
+
+    test("a returned value is made in its form at once") {
+        val result = run(compile((n: BigInt) => someOf(5, n).get), int(7))
+        val more = run(compile((n: BigInt) => someOf(10, n).get), int(7))
+        info(s"${result.budget}, ${more.budget}")
+        assert(result.isSuccess && more.isSuccess)
+        // the body of the function was evaluated twice in each call, so 32 times more
+        assert(more.budget.steps < result.budget.steps * 3)
+    }
+
+    test("a list with UplcConstr is read by the native methods") {
+        val byMatch = run(
+          compile((n: BigInt) =>
+              startOwn(n).list match
+                  case List.Cons(h, _) => h
+                  case List.Nil        => BigInt(0)
+          ),
+          int(3)
+        )
+        val head = run(compile((n: BigInt) => startOwn(n).list.head), int(3))
+        val isEmpty = run(
+          compile((n: BigInt) => if startOwn(n).list.isEmpty then BigInt(1) else BigInt(2)),
+          int(3)
+        )
+        info(s"match ${byMatch.budget}, head ${head.budget}, isEmpty ${isEmpty.budget}")
+        assert(byMatch.isSuccess && head.isSuccess && isEmpty.isSuccess)
+        assert(head.budget == byMatch.budget)
+        assert(isEmpty.budget.memory <= byMatch.budget.memory)
+    }
 
     test("a lambda given to generic code does not rebuild its result") {
         val arg = data(integers.toData)

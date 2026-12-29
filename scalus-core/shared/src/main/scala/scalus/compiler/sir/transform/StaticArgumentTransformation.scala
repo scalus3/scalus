@@ -2,6 +2,7 @@ package scalus.compiler.sir.transform
 
 import scalus.compiler.sir.SIR.*
 import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRType}
+import scalus.compiler.sir.lowering.typegens.UplcConstrOnData
 
 import scala.collection.mutable
 
@@ -62,7 +63,7 @@ object StaticArgumentTransformation {
         case Let(List(b), body, flags, anns) if flags.isRec && !flags.isLazy =>
             val newRhs = transform(b.value)
             val newBody = transform(body)
-            trySat(b.name, newRhs) match
+            trySat(b.name, b.tp, newRhs) match
                 case Some(wrapper) =>
                     Let(
                       List(Binding(b.name, b.tp, wrapper)),
@@ -143,7 +144,24 @@ object StaticArgumentTransformation {
 
     // ------------------------------------------------------------------ SAT core
 
-    private def trySat(name: String, rhs: SIR): Option[SIR] = {
+    /** The type of the body of a function of the type `tp` with `arity` parameters. The body itself
+      * does not carry the `UplcConstrOnData` annotation of the declared result type, and without it
+      * the result would be made in another form and converted.
+      */
+    private def resultType(tp: SIRType, arity: Int, body: SIR): SIRType = {
+        @scala.annotation.tailrec
+        def declared(tp: SIRType, n: Int): SIRType = tp match
+            case SIRType.TypeLambda(_, t)     => declared(t, n)
+            case SIRType.Fun(_, out) if n > 0 => declared(out, n - 1)
+            case _                            => tp
+        (declared(tp, arity), body.tp) match
+            case (_, bodyTp: SIRType.Annotated) => bodyTp
+            case (SIRType.Annotated(_, anns), tp) if UplcConstrOnData.isIn(anns) =>
+                SIRType.Annotated(tp, anns)
+            case (_, tp) => tp
+    }
+
+    private def trySat(name: String, tp: SIRType, rhs: SIR): Option[SIR] = {
         val (lams, innerBody) = peel(rhs)
         val params = lams.map(_.param)
         val n = params.length
@@ -163,7 +181,8 @@ object StaticArgumentTransformation {
         val changingLams = lams.lazyZip(staticMask).collect { case (l, false) => l }.toList
         val changing = changingLams.map(_.param)
         val satName = name + SatSuffix
-        val satTp = changing.foldRight(innerBody.tp)((p, acc) => SIRType.Fun(p.tp, acc))
+        val resultTp = resultType(tp, n, innerBody)
+        val satTp = changing.foldRight(resultTp)((p, acc) => SIRType.Fun(p.tp, acc))
         val anns = lams.head.anns
 
         val rewritten =

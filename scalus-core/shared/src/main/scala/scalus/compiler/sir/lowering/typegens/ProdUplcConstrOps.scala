@@ -81,12 +81,12 @@ object ProdUplcConstrOps {
                                 .toRepresentation(targetRepr, constr.anns.pos)
                         else arg
         }
+        val fieldsOnData = onData || UplcConstrOnData.appliesTo(constr.tp)
         val adoptedArgs =
-            if onData || UplcConstrOnData.appliesTo(constr.tp) then
-                adoptedToDataForms(constr, constrIndex, constrDecl, loweredArgs)
+            if fieldsOnData then adoptedToDataForms(constr, constrIndex, constrDecl, loweredArgs)
             else adoptedToOwnForms
         val fieldReprs = adoptedArgs.map(_.representation).toList
-        val repr = ProdUplcConstr(constrIndex, fieldReprs)
+        val repr = ProdUplcConstr(constrIndex, fieldReprs, fieldsOnData)
 
         // Build Term.Constr(tag, [t1, t2, ...])
         val loweredValue = new ComplexLoweredValue(Set.empty, adoptedArgs*) {
@@ -162,7 +162,7 @@ object ProdUplcConstrOps {
                     .getOrElse(SirTypeUplcGenerator.defaultRepresentation(paramType))
             else SirTypeUplcGenerator.defaultRepresentation(paramType)
         }
-        ProdUplcConstr(constrIndex, fieldReprs)
+        ProdUplcConstr(constrIndex, fieldReprs, fieldsOnData)
     }
 
     /** Returns true if `tp` (or any unwrapped form) carries a class-level `@UplcRepr` annotation in

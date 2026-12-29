@@ -84,6 +84,9 @@ object SumDispatch {
                 val elemType = listElementTypeOrThrow(input, representation, pos)
                 val elemRepr = typegens.SirTypeUplcGenerator.defaultDataRepresentation(elemType)
                 new SumBuiltinListEmitter(elemRepr).emitConvert(input, representation, pos)
+            // The tail of a list in the form of `UplcConstrOnData`, bound by a pattern
+            case (proxy: SumReprProxy, _) if UplcConstrOnData.isFormOf(proxy) =>
+                SumUplcConstrOps.emitConvert(input, representation, pos)
             // All SumUplcConstr source/target conversions delegate to SumUplcConstrOps
             case (_: SumUplcConstr, _) =>
                 SumUplcConstrOps.emitConvert(input, representation, pos)
@@ -355,7 +358,11 @@ object SumDispatch {
                     case _ => None
             }.toMap
             val defaultSumRepr =
-                typegens.SumUplcConstrOps.buildSumUplcConstr(resultType, pos)
+                typegens.SumUplcConstrOps.buildSumUplcConstr(
+                  resultType,
+                  pos,
+                  onData = branchPucByTag.values.exists(_.onData)
+                )
             val variants = defaultSumRepr.variants.map { case (idx, defaultPuc) =>
                 branchPucByTag.get(idx) match
                     case Some(puc) => (idx, puc)
@@ -456,7 +463,8 @@ object SumDispatch {
         (input.representation, targetSum) match
             case (puc: ProductCaseClassRepresentation.ProdUplcConstr, _) =>
                 val baseSum =
-                    typegens.SumUplcConstrOps.buildSumUplcConstr(targetType, pos)
+                    typegens.SumUplcConstrOps
+                        .buildSumUplcConstr(targetType, pos, onData = puc.onData)
                 SumUplcConstr(baseSum.variants.updated(puc.tag, puc))
             case (suc: SumUplcConstr, _: SumUplcConstr)           => suc
             case (suc: SumBuiltinList, _: SumBuiltinList)         => suc

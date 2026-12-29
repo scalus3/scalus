@@ -357,6 +357,33 @@ object IntrinsicResolver {
         best
     }
 
+    /** The source `sir` of `value` with the type of `value`: the type arguments of a provider are
+      * found from it, and a `List.Cons` has not the type `List`.
+      */
+    private def withTypeOf(value: LoweredValue, sir: SIR, pos: SIRPosition): SIR =
+        (sir, sir.tp) match
+            case (term: AnnotatedSIR, _: SIRType.CaseClass) =>
+                SIR.Cast(term, value.sirType, AnnotationsDecl(pos))
+            case _ => sir
+
+    /** The value `arg` in the form of `UplcConstrOnData`, as a native provider of `moduleName`
+      * takes it, or `None` when the ordinary function is called.
+      *
+      * The native list and option providers take elements in their types' own forms. The ordinary
+      * function takes them in the form that `arg` holds, so it is called, but not with elements
+      * that have no `Data` form, as functions.
+      */
+    private def forNativeProvider(moduleName: String, arg: LoweredValue, pos: SIRPosition)(using
+        LoweringContext
+    ): Option[LoweredValue] =
+        if moduleName != ListModule && moduleName != OptionModule then None
+        else
+            val value = typegens.UplcConstrOnData.withEnumType(arg, pos)
+            Option.when(
+              isUplcConstrListOrOption(value.sirType) &&
+                  !typegens.UplcConstrOnData.hasDataForm(value.sirType)
+            )(typegens.UplcConstrOnData.toOwnForm(value, pos))
+
     def tryResolveFull(
         head: SIR,
         argSirs0: scala.List[SIR],
@@ -368,11 +395,13 @@ object IntrinsicResolver {
         if argSirs0.isEmpty then return None
         val firstLoweredOnly = loweredArgs.head
         extractModuleAndMethod(head) match
-            case None                                                            => None
-            case Some(_) if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly) =>
-                // The native list and option providers take elements in their types' own forms. The
-                // ordinary function takes them in the form that this value holds.
-                None
+            case None => None
+            case Some((moduleName, _))
+                if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly.representation) =>
+                forNativeProvider(moduleName, firstLoweredOnly, pos).flatMap { own =>
+                    val receiver = withTypeOf(own, argSirs0.head, pos)
+                    tryResolveFull(head, receiver :: argSirs0.tail, scala.List(own), appType, pos)
+                }
             case Some((moduleName, methodName)) =>
                 // Discard the trailing implicit `Eq` argument for eq-stripping methods (e.g.
                 // `List.contains`): the V3 intrinsic compares structurally via `equalsRepr` and no
@@ -499,11 +528,12 @@ object IntrinsicResolver {
         pos: SIRPosition
     )(using lctx: LoweringContext): Option[LoweredValue] = {
         extractModuleAndMethod(f) match
-            case None                                                      => None
-            case Some(_) if typegens.UplcConstrOnData.isFormOf(loweredArg) =>
-                // The native list and option providers take elements in their types' own forms. The
-                // ordinary function takes them in the form that this value holds.
-                None
+            case None => None
+            case Some((moduleName, _))
+                if typegens.UplcConstrOnData.isFormOf(loweredArg.representation) =>
+                forNativeProvider(moduleName, loweredArg, pos).flatMap { own =>
+                    tryResolve(f, withTypeOf(own, argSir, pos), own, appType, pos)
+                }
             case Some((moduleName, methodName)) =>
                 if lctx.debug then
                     lctx.log(

@@ -66,13 +66,16 @@ object Lowering {
                 // cache-based design lowered the tail during a repr peek and then the
                 // head later inside genConstr's args.map; tail-first ordering affects
                 // lctx state evolution and must be preserved.
+                val targets = typegens.UplcConstrOnData
+                    .argumentTargets(constr, resolvedType, optTargetType)
+                val argsWithTargets = constr.args.zip(targets)
                 val loweredArgs = resolvedType match
                     case SIRType.CaseClass(cd, _, Some(_))
                         if cd.name.endsWith("List$.Cons") && constr.args.length >= 2 =>
-                        val loweredTail = lctx.lower(constr.args.last)
-                        val loweredInit = constr.args.init.map(arg => lctx.lower(arg))
+                        val loweredTail = lctx.lower(constr.args.last, targets.last)
+                        val loweredInit = argsWithTargets.init.map(lctx.lower(_, _))
                         loweredInit :+ loweredTail
-                    case _ => constr.args.map(arg => lctx.lower(arg))
+                    case _ => argsWithTargets.map(lctx.lower(_, _))
                 // Nil with target type carries special dispatch (the constr's declared
                 // tp is `List[Nothing]` — we need to honor the caller's target type for
                 // type-correct Nil emission). `SumDispatch.dispatchNil` also folds in
@@ -123,7 +126,11 @@ object Lowering {
                           anns.pos,
                           data = Map(
                             "uplcRepr" -> SIR.Const(
-                              scalus.uplc.Constant.String("UplcConstr"),
+                              scalus.uplc.Constant.String(
+                                if cases.exists(c => typegens.UplcConstrOnData.appliesTo(c.body.tp))
+                                then typegens.UplcConstrOnData.Name
+                                else "UplcConstr"
+                              ),
                               SIRType.String,
                               scalus.compiler.sir.AnnotationsDecl(anns.pos)
                             )
@@ -480,7 +487,9 @@ object Lowering {
                 val loweredF = lowerSIR(f, branchTarget)
                 lvIfThenElse(loweredCond, loweredT, loweredF, anns.pos, branchTarget)
             case SIR.Cast(expr, tp, anns) =>
-                val loweredExpr = lowerSIR(expr, Some(tp))
+                // The plugin puts a cast between an annotated field and the constructor of its value
+                val target = optTargetType.filter(typegens.UplcConstrOnData.appliesTo).getOrElse(tp)
+                val loweredExpr = lowerSIR(expr, Some(target))
                 val isTypeProxy = anns.data.contains("typeProxy")
                 try lvCast(loweredExpr, tp, anns.pos, isTypeProxy)
                 catch
@@ -624,9 +633,15 @@ object Lowering {
                             val prevScope = lctx.scope
                             lctx.scope = lctx.scope.add(newVar)
 
+                            // A value for a return type annotated with `UplcConstrOnData` is made in
+                            // that form, and not converted to it at the end of the body.
+                            val rhsTarget =
+                                Option.when(typegens.UplcConstrOnData.isResultOf(rhsRepTp))(
+                                  rhsRepTp
+                                )
                             val loweredRhs =
                                 loweringBinding(name, rhs) {
-                                    lowerSIR(rhs)
+                                    lowerSIR(rhs, rhsTarget)
                                         .maybeUpcast(tp, anns.pos)
                                         .toRepresentation(rhsRepr, anns.pos)
                                 }
