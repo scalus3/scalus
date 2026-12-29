@@ -200,7 +200,6 @@ lazy val profilingScalacOptions = Seq(
 
 )
 
-lazy val copySharedFiles = taskKey[Unit]("Copy shared files")
 lazy val prepareNpmPackage = taskKey[Unit]("Make an copy scalus bundle.js to npm directory")
 lazy val runNpmTests = taskKey[Unit]("Run npm TypeScript tests")
 lazy val generateDts = taskKey[Unit]("Generate scalus.d.ts from the Scala.js facades' TASTy")
@@ -429,6 +428,35 @@ lazy val native: Project = project
 // PROJECTS
 // =============================================================================
 
+/** The files of scalus-core that the compiler plugin compiles too, see `scalusPlugin`. */
+val pluginCoreSources = Seq(
+  "scalus/uplc/builtin/BuiltinList.scala",
+  "scalus/uplc/builtin/BuiltinValue.scala",
+  "scalus/uplc/builtin/ByteStringFlatInstance.scala",
+  "scalus/uplc/builtin/Data.scala",
+  "scalus/compiler/sir/SIR.scala",
+  "scalus/compiler/sir/SIRDefaultOptions.scala",
+  "scalus/compiler/sir/SIRMacro.scala",
+  "scalus/compiler/sir/SIRType.scala",
+  "scalus/compiler/sir/SIRToExpr.scala",
+  "scalus/compiler/sir/SIRBuiltins.scala",
+  "scalus/compiler/sir/SIRUnify.scala",
+  "scalus/compiler/sir/RemoveRecursivity.scala",
+  "scalus/compiler/sir/RenamingTypeVars.scala",
+  "scalus/serialization/flat/Flat.scala",
+  "scalus/serialization/flat/FlatCodec.scala",
+  "scalus/serialization/flat/FlatInstances.scala",
+  "scalus/serialization/flat/HashConsed.scala",
+  "scalus/serialization/flat/HashConsedFlat.scala",
+  "scalus/uplc/Constant.scala",
+  "scalus/uplc/DefaultFun.scala",
+  "scalus/uplc/DefaultUni.scala",
+  "scalus/uplc/TypeScheme.scala",
+  "scalus/utils/Hex.scala",
+  "scalus/utils/ScalusSourcePos.scala",
+  "scalus/utils/Utf8.scala",
+)
+
 // Scala 3 Compiler Plugin for Scalus
 lazy val scalusPlugin = project
     .in(file("scalus-plugin"))
@@ -440,12 +468,12 @@ lazy val scalusPlugin = project
       // version gets its own published artifact.
       crossScalaVersions := supportedScalaVersions,
       scalacOptions ++= commonScalacOptions,
-      // Explicit nulls are being adopted module by module. The copied scalus-core files below
+      // Explicit nulls are being adopted module by module. The scalus-core files below
       // must compile both with this flag (here) and without it (in scalus-core).
       scalacOptions += "-Yexplicit-nulls",
-      // The plugin compiles copies of some scalus-core files (src/main/shared), without the rest of
-      // scalus-core. Their Scaladoc links to the missing core types cannot resolve here, and the
-      // real documentation of those files is published with scalus-core.
+      // The plugin compiles some scalus-core files, without the rest of scalus-core. Their Scaladoc
+      // links to the missing core types cannot resolve here, and the real documentation of those
+      // files is published with scalus-core.
       Compile / doc / scalacOptions += "-no-link-warnings",
       // Plugin links scala3-compiler; the 3.9.x/3.10.x lines are JDK-17 bytecode, 3.3 LTS is JDK 11.
       jvmReleaseTarget,
@@ -462,62 +490,20 @@ lazy val scalusPlugin = project
       libraryDependencies += "org.scala-lang" %% "scala3-compiler" % scalaVersion.value // % "provided"
     )
     .settings(
-      /*
-       Include common sources in the plugin
-       we can't add the scalus project as a dependency because this is a Scala compiler plugin
-       and apparently it's not supported
-       Another option is to use sbt-assembly to create a fat jar with all the dependencies
-       I copy the shared files to the plugin project because when I use managedSources in the plugin
-       IntelliJ IDEA only sees these files being used in the plugin project and not in the main project
-       This breaks navigation and refactoring in the main project.
-       By copying the shared files to the plugin project, IntelliJ IDEA sees them as used in the plugin project
-       */
-      copySharedFiles := Def.uncached {
-          val sharedFiles = Seq(
-            "scalus/uplc/builtin/BuiltinList.scala",
-            "scalus/uplc/builtin/BuiltinValue.scala",
-            "scalus/uplc/builtin/ByteStringFlatInstance.scala",
-            "scalus/uplc/builtin/Data.scala",
-            "scalus/compiler/sir/SIR.scala",
-            "scalus/compiler/sir/SIRDefaultOptions.scala",
-            "scalus/compiler/sir/SIRMacro.scala",
-            "scalus/compiler/sir/SIRType.scala",
-            "scalus/compiler/sir/SIRToExpr.scala",
-            "scalus/compiler/sir/SIRBuiltins.scala",
-            "scalus/compiler/sir/SIRUnify.scala",
-            "scalus/compiler/sir/RemoveRecursivity.scala",
-            "scalus/compiler/sir/RenamingTypeVars.scala",
-            "scalus/serialization/flat/Flat.scala",
-            "scalus/serialization/flat/FlatCodec.scala",
-            "scalus/serialization/flat/FlatInstances.scala",
-            "scalus/serialization/flat/HashConsed.scala",
-            "scalus/serialization/flat/HashConsedFlat.scala",
-            "scalus/uplc/Constant.scala",
-            "scalus/uplc/DefaultFun.scala",
-            "scalus/uplc/DefaultUni.scala",
-            "scalus/uplc/TypeScheme.scala",
-            "scalus/utils/Hex.scala",
-            "scalus/utils/ScalusSourcePos.scala",
-            "scalus/utils/Utf8.scala",
-          )
-
-          val baseDir =
-              baseDirectory.value / ".." / "scalus-core" / "shared" / "src" / "main" / "scala"
-          val targetDir = (Compile / sourceDirectory).value / "shared" / "scala"
-          val log = streams.value.log
-          copyFiles(sharedFiles, baseDir, targetDir, log)
-          // Delete copies of files that left the list, so a stale copy is not compiled.
-          val expected = sharedFiles.map(targetDir / _).toSet
-          val stale = (targetDir ** "*.scala").get().filterNot(expected)
-          stale.foreach(f => log.info(s"Deleting stale shared file $f"))
-          IO.delete(stale)
-          log.info(s"Copied shared files to target $targetDir")
+      // The plugin cannot depend on scalus-core, so it compiles these files of it too. They are
+      // managed sources, in place: scalafmt then formats them in scalus-core only.
+      Compile / managedSources ++= {
+          val coreSources =
+              (LocalRootProject / baseDirectory).value / "scalus-core" / "shared" / "src" / "main" / "scala"
+          pluginCoreSources.map(coreSources / _)
       },
-//      Compile / managedSources ++= {
-//          val baseDir = baseDirectory.value / ".." / "shared" / "src" / "main" / "scala"
-//          sharedFiles.map(file => baseDir / file)
-//      },
-      Compile / unmanagedSourceDirectories += (Compile / sourceDirectory).value / "shared" / "scala",
+      // sbt puts managed sources from outside `sourceManaged` at the root of the sources jar.
+      Compile / packageSrc / mappings := {
+          val pathByName = pluginCoreSources.map(path => path.split('/').last -> path).toMap
+          (Compile / packageSrc / mappings).value.map { case (file, name) =>
+              file -> pathByName.getOrElse(name, name)
+          }
+      },
       // Version-specific sources: the StandardPlugin phase-registration hook differs between the
       // 3.3.x LTS (`init`) and 3.5+/3.8.x (`initialize(using Context)`). See PluginCompat.
       Compile / unmanagedSourceDirectories += {
@@ -527,13 +513,6 @@ lazy val scalusPlugin = project
               case _                              => srcDir / "scala-3.3"
           }
       },
-      cleanFiles += (Compile / sourceDirectory).value / "shared",
-      // Ensure shared files are copied before any source inspection
-      Compile / sourceGenerators += Def.task {
-          copySharedFiles.value
-          Seq.empty[File]
-      }.taskValue,
-      Compile / compile := (Compile / compile).dependsOn(copySharedFiles).value
     )
 
 // Scalus Core and Standard Library for JVM and JS

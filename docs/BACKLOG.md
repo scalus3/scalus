@@ -9,7 +9,8 @@ Rules for every entry:
 - Each bug fix needs a repo test that fails on the parent commit.
 - Example and compiler work: re-pin ExUnits on both compiler generations (3.3.x and 3.8+), and run
   `scalusExamplesJVM/clean` before example tests.
-- Plugin work: edit the scalus-core copies of shared files, never `scalus-plugin/src/main/shared/**`.
+- Plugin work: the plugin also compiles the scalus-core files listed in `pluginCoreSources`
+  (`build.sbt`), so a change of one of them is a change of the plugin.
 
 ## Ready
 

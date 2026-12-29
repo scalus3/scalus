@@ -507,7 +507,7 @@ Constraints:
 - `.sir` modules are versioned by `SIRVersion`. Stage 3 breaks the format.
 - The types select the generated code. Stages 1–3 must keep script hashes; a corpus test with
   byte-identical output is the guard.
-- The plugin compiles its own copy of 25 files of scalus-core (`copySharedFiles`, `build.sbt:438`),
+- The plugin also compiles 25 files of scalus-core (`pluginCoreSources` in `build.sbt`),
   with `SIR.scala`, `SIRType.scala`, `SIRUnify.scala` and `SIRBuiltins.scala` among them [read]. A
   change of one of these files is a change of the plugin. It must compile on each Scala version
   of the cross build, it cannot use a core file outside that list, and code in a constructor runs
