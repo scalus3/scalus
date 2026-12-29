@@ -162,13 +162,15 @@ export interface Constitution {
 }
 
 /**
- * The three Plutus cost models, by language rather than by position - so a caller reads
+ * The Plutus cost models, by language rather than by position - so a caller reads
  * `costModels.PlutusV3`, never `Object.values(costModels)[2]` and a comment explaining why.
+ * `PlutusV4` is absent when the parameters have no model for it, as on mainnet.
  */
 export interface CostModels {
   readonly PlutusV1: number[];
   readonly PlutusV2: number[];
   readonly PlutusV3: number[];
+  readonly PlutusV4?: number[];
 }
 
 /**
@@ -1117,7 +1119,8 @@ export class ProtocolParams {
   readonly minFeeRefScriptCostPerByte: number;
   readonly protocolMajorVersion: number;
   /**
-   * The three cost models, keyed by language rather than by position.
+   * The cost models, keyed by language rather than by position. `PlutusV4` is present only when
+   * the parameters have a model for it.
    *
    * A `def`, like every other accessor - it appears in the `.d.ts` as a readonly property, same
    * as `txFeePerByte` and the rest, because a parameterless Scala.js member always does.

@@ -21,6 +21,14 @@ class JsProtocolParamsTest extends AnyFunSuite {
         assert(back.costModels.PlutusV3.length == params.costModels.PlutusV3.length)
     }
 
+    test("the PlutusV4 cost model is there when the parameters have one") {
+        val preview = JsCardanoInfo.preview().protocolParams
+        assert(preview.costModels.PlutusV4.map(_.length).toOption.contains(369))
+        assert(js.Object.keys(preview.toObject().costModels).contains("PlutusV4"))
+        val mainnet = JsCardanoInfo.mainnet().protocolParams
+        assert(!js.Object.keys(mainnet.costModels).contains("PlutusV4"))
+    }
+
     test("custom info accepts a Yaci-style slot config") {
         val slotConfig = new JsSlotConfig(1_700_000_000_000d, 0d, 1000d, 500d, 0d)
         val info = JsCardanoInfo.custom(

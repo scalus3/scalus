@@ -8,14 +8,16 @@ import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.annotation.{JSExportStatic, JSExportTopLevel}
 
-/** The three Plutus cost models, by language rather than by position - so a caller reads
+/** The Plutus cost models, by language rather than by position - so a caller reads
   * `costModels.PlutusV3`, never `Object.values(costModels)[2]` and a comment explaining why.
+  * `PlutusV4` is absent when the parameters have no model for it, as on mainnet.
   */
 @TsName("CostModels")
 trait JsCostModels extends js.Object {
     val PlutusV1: js.Array[Double]
     val PlutusV2: js.Array[Double]
     val PlutusV3: js.Array[Double]
+    val PlutusV4: js.UndefOr[js.Array[Double]]
 }
 
 /** The structural form of [[JsProtocolParams]]. */
@@ -108,7 +110,8 @@ class JsProtocolParams() extends js.Object {
     def minFeeRefScriptCostPerByte: Double = params.minFeeRefScriptCostPerByte.toDouble
     def protocolMajorVersion: Double = params.protocolVersion.major.toDouble
 
-    /** The three cost models, keyed by language rather than by position.
+    /** The cost models, keyed by language rather than by position. `PlutusV4` is present only when
+      * the parameters have a model for it.
       *
       * A `def`, like every other accessor - it appears in the `.d.ts` as a readonly property, same
       * as `txFeePerByte` and the rest, because a parameterless Scala.js member always does.
@@ -120,9 +123,10 @@ class JsProtocolParams() extends js.Object {
                 .map(_.toDouble)
                 .toJSArray
 
-        js.Dynamic
+        val models = js.Dynamic
             .literal(PlutusV1 = modelOf(0), PlutusV2 = modelOf(1), PlutusV3 = modelOf(2))
-            .asInstanceOf[JsCostModels]
+        if params.costModels.models.contains(3) then models.PlutusV4 = modelOf(3)
+        models.asInstanceOf[JsCostModels]
     }
 
     /** Render as Blockfrost's `/epochs/{n}/parameters` JSON - what MeshJS's and the Evolution SDK's
