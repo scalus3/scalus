@@ -247,6 +247,10 @@ private[verify] object Obligations {
       */
     val ReturnsWhen: String = EraseSpecifications.ReturnsWhen
 
+    /** The functions of `Spec` whose calls are clauses, with the number of their arguments. */
+    val clauseArities: Map[String, Int] =
+        Map(Ensures -> 1, Ensuring -> 2, Expects -> 1, ReturnsWhen -> 1)
+
     val unit: AnnotatedSIR = SIR.Const(Constant.Unit, SIRType.Unit, annotations)
 
     /** `condition` about the value of `stated`, named `result`. */

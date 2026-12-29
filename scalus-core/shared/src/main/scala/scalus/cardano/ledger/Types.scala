@@ -123,7 +123,19 @@ object Mint {
     }
 
     given Encoder[Mint] = MultiAsset.given_Encoder_MultiAsset
-    given Decoder[Mint] = MultiAsset.given_Decoder_MultiAsset.map(Mint.apply)
+
+    /** Decodes a mint as the ledger does at the protocol version (see [[MultiAsset.decoder]]), but
+      * an empty one fails at every version: from Mary to Babbage a transaction body reads it as no
+      * mint.
+      */
+    given decoder(using ProtocolVersion): Decoder[Mint] =
+        Decoder(r => Mint(MultiAsset.read(r)))
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use Mint.decoder, which takes the protocol version", "1.5.0")
+    def given_Decoder_Mint: Decoder[Mint] = decoder(using ProtocolVersion.conwayPV)
 }
 
 case class MultiAsset private (assets: SortedMap[PolicyId, SortedMap[AssetName, Long]]) {
@@ -298,10 +310,58 @@ object MultiAsset {
     given Encoder[MultiAsset] =
         Encoder.forMap[PolicyId, SortedMap[AssetName, Long], SortedMap].contramap(_.assets)
 
-    given Decoder[MultiAsset] = Decoder { r =>
-        given Decoder[TreeMap[AssetName, Long]] = Decoder.forTreeMap[AssetName, Long]
-        Decoder.forTreeMap[PolicyId, TreeMap[AssetName, Long]].map(MultiAsset.apply).read(r)
+    /** Decodes assets as the ledger does at the protocol version (`decodeMultiAsset` in
+      * Mary/Value.hs):
+      *
+      *   - below 9 it drops zero amounts and policies without assets, and a repeated key keeps its
+      *     last value;
+      *   - from 9 each of these fails;
+      *   - from 12 a map without policies fails as well.
+      *
+      * At every version it fails on assets too big for the ledger's compact form.
+      */
+    given decoder(using ProtocolVersion): Decoder[MultiAsset] = Decoder(r => read(r))
+
+    /** The given decoder of Scalus 1.5, kept under its name for compiled code. It reads at protocol
+      * version 9.
+      */
+    @deprecated("use MultiAsset.decoder, which takes the protocol version", "1.5.0")
+    def given_Decoder_MultiAsset: Decoder[MultiAsset] = decoder(using ProtocolVersion.conwayPV)
+
+    /** Reads assets as the ledger does at protocol version `pv`, see [[decoder]]. */
+    private[ledger] def read(r: Reader)(using pv: ProtocolVersion): MultiAsset = {
+        val strict = pv >= ProtocolVersion.conwayPV
+
+        def readMap[K: Decoder: Ordering, V](readValue: => V): TreeMap[K, V] = {
+            var map = TreeMap.empty[K, V]
+            LedgerMap.readEntries(r) {
+                val key = r.read[K]()
+                if strict && map.contains(key) then r.validationFailure(s"Repeated map key $key")
+                map = map.updated(key, readValue)
+            }
+            map
+        }
+
+        val policies = readMap[PolicyId, TreeMap[AssetName, Long]] {
+            val assets = readMap[AssetName, Long] {
+                val amount = r.readLong()
+                if strict && amount == 0 then r.validationFailure("MultiAsset cannot contain zeros")
+                amount
+            }
+            if strict && assets.isEmpty then r.validationFailure("Empty Assets are not allowed")
+            assets
+        }
+        if pv >= ProtocolVersion.dijkstraPV && policies.isEmpty then
+            r.validationFailure("Empty Assets are not allowed")
+
+        val multiAsset = MultiAsset(policies)
+        if !isSmallEnough(multiAsset) then r.validationFailure("MultiAsset is too big to compact")
+        multiAsset
     }
+
+    /** `isMultiAssetSmallEnough` in Mary/Value.hs: the offsets of the compact form are 16 bits. */
+    private def isSmallEnough(ma: MultiAsset): Boolean =
+        44L * ma.assets.valuesIterator.map(_.size.toLong).sum + 28L * ma.assets.size <= 65535L
 
     given CommutativeGroup[MultiAsset] with
         def combine(x: MultiAsset, y: MultiAsset): MultiAsset = x + y

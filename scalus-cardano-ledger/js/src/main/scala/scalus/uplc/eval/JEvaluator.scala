@@ -174,7 +174,7 @@ object JEvaluator {
                 (utxo.input, utxo.output)
             else if js.typeOf(value) == "string" || value.isInstanceOf[Uint8Array] then
                 decodeOf(value, name)(
-                  Cbor.decode[Utxo](_)(using Utxo.decoder(using JsUtxo.utxoProtocolVersion)).toTuple
+                  Cbor.decode[Utxo](_)(using UtxosFromAnyEra.pairDecoder).toTuple
                 )
             else typeError(s"$name must be a hexadecimal string, a Uint8Array or a Utxo")
         }.toMap

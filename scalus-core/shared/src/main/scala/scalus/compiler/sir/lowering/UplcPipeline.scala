@@ -5,14 +5,21 @@ import scalus.compiler.Options
 import scalus.compiler.sir.lowering.simple.{ScottEncodingLowering, SumOfProductsLowering}
 import scalus.compiler.sir.transform.{BooleanOptimizer, EraseSpecifications, StaticArgumentTransformation}
 import scalus.compiler.sir.{MutualRecursionElimination, RemoveTraces, SIR, TargetLoweringBackend}
-import scalus.uplc.Term
+import scalus.uplc.{Constant, Term}
 import scalus.uplc.transform.{Optimizer, V1V2Optimizer, V3Optimizer}
 
 /** The single SIR -> UPLC pipeline, shared by [[scalus.uplc.CompiledPlutus]] and the `sir.toUplc`
   * extensions:
   *
-  * EraseSpecifications -> removeTraces? -> BooleanOptimizer? -> MutualRecursionElimination ->
-  * StaticArgumentTransformation? -> lower(backend) -> optimize? -> fill positions
+  * options.sirPasses -> EraseSpecifications -> removeTraces? -> BooleanOptimizer? ->
+  * MutualRecursionElimination -> StaticArgumentTransformation? -> lower(backend) -> optimize? ->
+  * fill positions
+  *
+  * The passes of `options.sirPasses` are the caller's, and run first, on the SIR that `run` is
+  * given ([[scalus.compiler.Options.withSirPasses]]). After them EraseSpecifications nests the
+  * linked definitions again, with a clause in the code or without one, so that a specification does
+  * not change the script. SIR with code still in it that a pass was to remove
+  * ([[scalus.compiler.sir.RemovedByPass]]) is refused.
   *
   * BooleanOptimizer and StaticArgumentTransformation both run when `options.optimizeUplc` is set.
   * MutualRecursionElimination is unconditional (backends reject multi-binding recursive lets);
@@ -48,8 +55,13 @@ object UplcPipeline {
         options: Options,
         optimizeBooleans: Boolean
     ): List[(String, SIR => SIR)] =
-        List(
-          Some("EraseSpecifications" -> (EraseSpecifications(_))),
+        options.sirPasses.toList.map(pass => pass.name -> (pass(_))) ++ List(
+          Some(
+            "EraseSpecifications" -> (
+              if options.sirPasses.isEmpty then EraseSpecifications(_)
+              else EraseSpecifications.afterPasses(_)
+            )
+          ),
           Option.when(options.removeTraces)("RemoveTraces" -> (RemoveTraces.transform(_))),
           Option.when(optimizeBooleans)("BooleanOptimizer" -> (BooleanOptimizer.optimize(_))),
           Some("MutualRecursionElimination" -> (MutualRecursionElimination(_))),
@@ -72,6 +84,7 @@ object UplcPipeline {
         val sirToLower = sirPasses(options, optimizeBooleans).foldLeft(sir) {
             case (term, (_, pass)) => pass(term)
         }
+        refuseUnremoved(sirToLower)
         val uplc = options.targetLoweringBackend match
             case TargetLoweringBackend.ScottEncodingLowering =>
                 ScottEncodingLowering(
@@ -116,6 +129,33 @@ object UplcPipeline {
         // ancestor. Positions never affect flat encoding, budget, or evaluation — only diagnostics.
         optimized.fillEmptyPosBottomUp._1.fillEmptyPosTopDown(scalus.utils.ScalusSourcePos.empty)
     }
+
+    /** The name in SIR of [[scalus.compiler.sir.RemovedByPass.removedBy]]. */
+    private val RemovedBy = "scalus.compiler.sir.RemovedByPass$.removedBy"
+
+    /** Refuses SIR with code in it that a pass was to remove: the caller did not give the pass in
+      * `options.sirPasses`. It is looked for after the passes, once the definitions that nothing
+      * uses are left out.
+      */
+    private def refuseUnremoved(sir: SIR): Unit =
+        SIR.accumulate[Unit](
+          sir,
+          (),
+          Set.empty,
+          (node, _, _) =>
+              node match
+                  case SIR.Apply(
+                        SIR.ExternalVar(_, RemovedBy, _, _),
+                        SIR.Const(Constant.String(pass), _, _),
+                        _,
+                        anns
+                      ) =>
+                      throw LoweringException(
+                        s"the program has code that the SIR pass $pass removes, and was compiled without the pass: add $pass to Options.sirPasses",
+                        anns.pos
+                      )
+                  case _ => ()
+        )
 
     /** The optimizer `run` should use when the caller has no version-specific one: V1/V2 ->
       * [[scalus.uplc.transform.V1V2Optimizer]] (V3Optimizer's CaseConstrApply emits Case/Constr

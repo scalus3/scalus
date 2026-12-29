@@ -112,6 +112,26 @@ class JsUtxoTest extends AnyFunSuite {
         assertThrows[IllegalArgumentException](JsUtxo.fromCbor(twoEntries.toUint8Array))
     }
 
+    test("fromCbor reads an output of an earlier era with an empty or a zero asset map") {
+        val in = Hex.bytesToHex(Cbor.encode(TransactionInput(hash, 0)).toByteArray)
+        val addr = Hex.bytesToHex(Cbor.encode(address: Address).toByteArray)
+        val policy = "581c" + "01" * 28
+        // [1000000, {}] and [1000000, {policy: {h'61': 0}}]
+        for assets <- Seq("a0", s"a1${policy}a1416100") do
+            val cbor = Hex.hexToBytes(s"82${in}82${addr}821a000f4240$assets")
+            val back = JsUtxo.fromCbor(cbor.toUint8Array)
+            assert(back.output.value == Value.lovelace(1000000))
+        // {0: address, 1: [1000000, {}], 3: a Plutus V3 script}, which only Conway accepts
+        val v3 = Hex.bytesToHex(
+          Cbor.encode(ScriptRef(Script.PlutusV3(ByteString.fromHex("450101002499")))).toByteArray
+        )
+        val conway = Hex.hexToBytes(s"82${in}a300${addr}01821a000f4240a003$v3")
+        assert(JsUtxo.fromCbor(conway.toUint8Array).output.scriptRef.isDefined)
+        // a map with the input twice
+        val twice = Hex.hexToBytes(s"a2${in}82${addr}01${in}82${addr}02")
+        assertThrows[Exception](JsUtxo.fromCbor(twice.toUint8Array))
+    }
+
     test("Utxos decoders read the ledger map, [input, output] pairs, or either") {
         val (a, b) = (TransactionInput(hash, 0), TransactionInput(hash, 1))
         val (x, y) =

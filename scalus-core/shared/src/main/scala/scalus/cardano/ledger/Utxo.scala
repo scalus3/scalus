@@ -17,11 +17,12 @@ object Utxos:
     }
 
     /** Reads a UTxO set as the ledger encodes it: a CBOR map from input to output, each output read
-      * as at `protocolVersion` (see [[TransactionOutput.decoder]]).
+      * as at `protocolVersion` (see [[TransactionOutput.decoder]]). From version 9 a repeated input
+      * fails.
       */
     def mapDecoder(protocolVersion: ProtocolVersion): Decoder[Utxos] = {
         given ProtocolVersion = protocolVersion
-        summon[Decoder[Map[TransactionInput, TransactionOutput]]]
+        Decoder(LedgerMap.read[TransactionInput, TransactionOutput](_))
     }
 
     /** Reads a UTxO set as a CBOR array of `[input, output]` pairs, each a CIP-30
@@ -58,6 +59,30 @@ object Utxos:
     @deprecated("use mapOrPairsDecoder(protocolVersion)", "1.5.0")
     @targetName("mapOrPairsDecoder")
     def mapOrPairsDecoderAtConway: Decoder[Utxos] = mapOrPairsDecoder(ProtocolVersion.conwayPV)
+
+/** Decoders of UTxOs that the chain may hold from any era, for a caller that does not know at which
+  * protocol version an output was made (see `TransactionOutput.readFromAnyEra`). A repeated input
+  * in a map fails.
+  */
+private[scalus] object UtxosFromAnyEra:
+    private given Decoder[TransactionOutput] = Decoder(TransactionOutput.readFromAnyEra(_))
+
+    /** `[input, output]` */
+    val pairDecoder: Decoder[Utxo] =
+        summon[Decoder[(TransactionInput, TransactionOutput)]].map(Utxo(_))
+
+    /** A CBOR map from input to output */
+    val mapDecoder: Decoder[Utxos] =
+        Decoder(LedgerMap.readDistinct[TransactionInput, TransactionOutput](_))
+
+    /** A CBOR map, or an array of `[input, output]` pairs, of which a later one wins */
+    val mapOrPairsDecoder: Decoder[Utxos] = {
+        given Decoder[Utxo] = pairDecoder
+        val pairs = summon[Decoder[Vector[Utxo]]].map(_.iterator.map(_.toTuple).toMap)
+        Decoder { r =>
+            if r.hasMapHeader || r.hasMapStart then mapDecoder.read(r) else pairs.read(r)
+        }
+    }
 
 /** Unspent Transaction Output
   *

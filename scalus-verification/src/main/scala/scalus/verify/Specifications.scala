@@ -1,7 +1,7 @@
 package scalus.verify
 
-import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, ConstrDecl, DataDecl, SIR, SIRPosition, SIRType, TypeBinding}
-import scalus.compiler.sir.linking.Wrappers
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, ConstrDecl, DataDecl, SIR, SIRPosition, SIRType, TypeBinding}
+import scalus.compiler.sir.linking.{SIRLinker, Wrappers}
 import scalus.compiler.sir.transform.EraseSpecifications
 import scalus.uplc.Constant
 
@@ -201,6 +201,91 @@ private[verify] object Specifications {
             if ofResult.isEmpty then Nil
             else ensuringNode(head.rest).map(Clause.at(_, Clause.Kind.Ensuring, name, 1)).toList
         leading(term) ++ (if ofResult.isEmpty then Nil else leading(inner)) ++ ofTheResult
+    }
+
+    /** The clauses that the SIR of `function` states before the passes of `Options.sirPasses`, and
+      * not after them. The verifier reads the clauses after the passes, so it would not know of
+      * these.
+      *
+      * A clause is the same one after a pass where it is of the same kind, at the same position,
+      * and in the same definition, wherever the pass has moved that: a pass can write its condition
+      * in another way, and can copy it. A clause inside the condition of another, as of an inline
+      * function that the condition calls, is a part of that condition, and can be lost with it. The
+      * clauses of a definition that is nowhere after the passes are not lost, as nothing calls that
+      * function any more. Those of `function` itself are, unless its code, which is then the
+      * program's, has them. A definition with another name is another definition: the clauses of
+      * one that a pass renames are not looked for.
+      */
+    def lost(function: FunctionDef[?, ?], before: SIR, after: SIR): List[Clause] = {
+        val was = StatedClauses.of(function.name, before)
+        val is = StatedClauses.of(function.name, after)
+        def missing(was: List[StatedClauses.Stated], is: List[StatedClauses.Stated]) = {
+            val kept = is.map(_.key).toSet
+            was.filterNot(stated => kept(stated.key)).map(_.clause)
+        }
+        val ofDefinitions = was.definitions.toList.flatMap { (name, stated) =>
+            is.definitions
+                .get(name)
+                .orElse(Option.when(name == function.name)(is.program))
+                .fold(Nil)(missing(stated, _))
+        }
+        (missing(was.program, is.program) ++ ofDefinitions).distinct
+            .sortBy(clause => (clause.file, clause.line, clause.column))
+    }
+
+    /** The clauses of each definition in a program, by its name, and those of the code outside the
+      * definitions.
+      */
+    private final case class StatedClauses(
+        definitions: Map[String, List[StatedClauses.Stated]],
+        program: List[StatedClauses.Stated]
+    )
+
+    private object StatedClauses {
+
+        /** A clause, and what it is known by after a pass: its kind and the position of its call.
+          */
+        final case class Stated(key: (Clause.Kind, SIRPosition), clause: Clause)
+
+        def of(function: String, sir: SIR): StatedClauses =
+            StatedClauses(
+              definitionsIn(sir)
+                  .groupMap(_.name)(definition => own(definition.name, definition.value))
+                  .view
+                  .mapValues(_.flatten)
+                  .toMap,
+              own(function, sir)
+            )
+
+        /** The definitions in `sir`, at its head or anywhere inside it. */
+        private def definitionsIn(sir: SIR): List[Binding] =
+            SIR.accumulate[List[Binding]](
+              sir,
+              Nil,
+              Set.empty,
+              (node, _, found) =>
+                  node match
+                      case SIR.Let(bindings, _, _, _) =>
+                          bindings.filter(SIRLinker.isDefinition) ++ found
+                      case _ => found
+            )
+
+        /** The clauses of `code`, without those of a definition in it and those in a condition. */
+        private def own(name: String, code: SIR): List[Stated] = {
+            def sites(sir: SIR) = Obligations.sites(sir, Obligations.clauseArities).map(_._1)
+            val all = sites(code)
+            // By identity: a copy of a clause is equal to it.
+            val others = java.util.IdentityHashMap[SIR, Unit]()
+            for
+                inner <- all.map(_.arguments.last) ++ definitionsIn(code).map(_.value)
+                site <- sites(inner)
+            do others.put(site.node, ())
+            for
+                site <- all
+                if !others.containsKey(site.node)
+                kind <- Clause.kindOf(site.callee)
+            yield Stated((kind, site.node.anns.pos), Clause.at(site.node, kind, name, 1))
+        }
     }
 
     /** The clause a statement of the body is, where it is one, at its call. */

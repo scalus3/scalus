@@ -30,16 +30,16 @@ val scalusCompatibleVersion = scalusStableVersion
 
 // Bloxbean Cardano Client Library versions
 val cardanoClientLibVersion = "0.7.3"
-val yaciVersion = "0.4.7"
+val yaciVersion = "0.4.8"
 val yaciCardanoTestVersion = "0.1.0"
 val scalatestVersion = "3.2.20"
 val scalatestPlusScalacheckVersion = "3.2.20.0"
-val borerVersion = "1.18.0"
+val borerVersion = "1.19.0"
 val slf4jVersion = "2.0.20"
 val magnoliaVersion = "1.3.24"
 val pprintVersion = "0.9.6"
 val monocleVersion = "3.3.0"
-val jsoniterScalaVersion = "2.41.6"
+val jsoniterScalaVersion = "2.45.0"
 
 //ThisBuild / scalaVersion := "3.8.0-RC1-bin-SNAPSHOT"
 //ThisBuild / scalaVersion := "3.3.7-RC1-bin-SNAPSHOT"
@@ -188,7 +188,7 @@ val jvmReleaseTarget = Compile / scalacOptions ++= {
 // each supported version is a distinct artifact and all of them are published.
 val publishOnlyLts = publish / skip := (scalaVersion.value != scala3LtsVersion)
 
-val fs2Version = "3.14.0"
+val fs2Version = "3.16.0"
 
 // Compilation profiling options for analyzing compilation time
 lazy val profilingScalacOptions = Seq(
@@ -357,6 +357,8 @@ lazy val root: Project = project
       scalusExamples.jvm,
       scalusUtxoCell.js,
       scalusUtxoCell.jvm,
+      scalusStateMachine.js,
+      scalusStateMachine.jvm,
       scalusDesignPatterns,
       bench,
       scalusVerification,
@@ -384,6 +386,7 @@ lazy val jvm: Project = project
       scalusStreamingFs2.jvm,
       scalusExamples.jvm,
       scalusUtxoCell.jvm,
+      scalusStateMachine.jvm,
       scalusDesignPatterns,
       bench,
       llmApiGen,
@@ -406,6 +409,7 @@ lazy val js: Project = project
       scalusStreamingFs2.js,
       scalusExamples.js,
       scalusUtxoCell.js,
+      scalusStateMachine.js,
     )
     .settings(
       publish / skip := true
@@ -570,6 +574,13 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // scalus.uplc.internal: public utilitarian tooling (UPLC source-map renderer, profile
         // report writer) whose contract is the on-disk artifact formats, not the Scala API.
         ProblemFilters.exclude[Problem]("scalus.uplc.internal.*"),
+        // Options gained `sirPasses`, the passes over SIR that the compiler is given, which
+        // changes the arity of the generated constructor, apply and copy. It is declared last, so
+        // no positional accessor (_N, copy$default$N) shifts, and it has a default: code that
+        // names its arguments or calls copy() compiles as before, and must be compiled again.
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.this"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.copy"),
+        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.apply"),
         // scalus.utils.scalajs.internal: Scala.js-only conversion helpers, all private[scalus].
         ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*"),
         // scalus.json: the mutable JSON tree over jsoniter-scala. It is meant to move to
@@ -734,7 +745,7 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
           val classpath = (Test / fullClasspath).value.map(entry => Digest(entry.data))
           Digest((scalusPlugin / Compile / packageBin).value) +: classpath
       },
-      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.86",
+      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87",
       libraryDependencies += "org.scalus" % "scalus-crypto-jni" % "0.1.0",
       // Ethereum KZG ceremony JSON is in scalus-ethereum-kzg-ceremony resources, needed for benchmark tests
       Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "scalus-ethereum-kzg-ceremony" / "src" / "main" / "resources"
@@ -1099,6 +1110,22 @@ lazy val scalusUtxoCell = crossProject(JSPlatform, JVMPlatform)
     .jvmSettings(Test / fork := true)
     .jsSettings(jsModuleSettings *)
 
+lazy val scalusStateMachine = crossProject(JSPlatform, JVMPlatform)
+    .in(file("scalus-state-machine"))
+    .dependsOn(scalus)
+    // Not published: a contract as a state machine is being built here, and is to be merged into
+    // scalus-core, scalus-cardano-ledger and scalus-verification (docs/design/verification-plan.md, M10).
+    .disablePlugins(MimaPlugin)
+    .settings(
+      name := "scalus-state-machine",
+      scalacOptions ++= commonScalacOptions,
+      PluginDependency,
+      libraryDependencies += "org.scalatest" %% "scalatest" % scalatestVersion % "test",
+      publish / skip := true
+    )
+    .jvmSettings(Test / fork := true)
+    .jsSettings(jsModuleSettings *)
+
 lazy val scalusDesignPatterns = project
     .in(file("scalus-design-patterns"))
     .dependsOn(scalus.jvm, scalusTestkit.jvm)
@@ -1199,7 +1226,7 @@ lazy val bench = project
       Jmh / run / baseDirectory := baseDirectory.value,
       libraryDependencies += "org.slf4j" % "slf4j-simple" % slf4jVersion,
       libraryDependencies += "com.bloxbean.cardano" % "cardano-client-lib" % cardanoClientLibVersion,
-      libraryDependencies += "com.fasterxml.jackson.core" % "jackson-databind" % "2.22.4",
+      libraryDependencies += "com.fasterxml.jackson.core" % "jackson-databind" % "2.23.1",
       libraryDependencies += "io.bullet" %% "borer-core" % borerVersion,
       libraryDependencies += "io.bullet" %% "borer-derivation" % borerVersion
     )
@@ -1344,7 +1371,7 @@ lazy val scalusCardanoLedger = crossProject(JSPlatform, JVMPlatform)
       ),
       // For tx builder
       libraryDependencies += "com.bloxbean.cardano" % "cardano-client-lib" % cardanoClientLibVersion,
-      libraryDependencies += "com.outr" %% "scribe" % "3.19.0", // logging
+      libraryDependencies += "com.outr" %% "scribe" % "3.19.1", // logging
       libraryDependencies ++= Seq(
         "dev.optics" %% "monocle-core" % monocleVersion,
         "dev.optics" %% "monocle-macro" % monocleVersion,
@@ -1578,7 +1605,7 @@ lazy val scalusCardanoLedgerIt = project
       libraryDependencies += "org.slf4j" % "slf4j-simple" % slf4jVersion % "test",
       libraryDependencies += "com.lihaoyi" %% "upickle" % "4.4.3" % "test",
       libraryDependencies += "com.lihaoyi" %% "requests" % "0.9.3" % "test",
-      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.86" % "test",
+      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87" % "test",
       libraryDependencies += "org.scalus" % "scalus-crypto-jni" % "0.1.0",
       libraryDependencies += "com.lihaoyi" %% "pprint" % pprintVersion % "test",
       // Testcontainers for Yaci DevKit integration tests

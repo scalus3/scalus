@@ -6,7 +6,7 @@ import scalus.cardano.onchain.{OnchainError, SpecificationError}
 import scalus.cardano.onchain.plutus.prelude.{List as PList, Spec}
 import scalus.cardano.onchain.plutus.prelude.Spec.ensuring
 import scalus.cardano.onchain.plutus.v3.ScriptContext
-import scalus.compiler.sir.{AnnotationsDecl, SIR, SIRType}
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRType, SirPass}
 import scalus.compiler.sir.transform.EraseSpecifications
 import scalus.uplc.{Constant, PlutusV3}
 import scalus.uplc.Term.asTerm
@@ -241,6 +241,92 @@ class SpecTest extends AnyFunSuite {
                   PlutusV3.compile(SpecExamples.halved).program.cborEncoded.toSeq,
               s"halved with $options"
             )
+    }
+
+    /** A pass that calls `squared` where the code calls `doubled`, and the other way round. It
+      * leaves the definitions nested as they are, so not in the order the code now uses them.
+      */
+    private val swapped = {
+        val doubled = "scalus.compiler.SpecExamples$.doubled"
+        val squared = "scalus.compiler.SpecExamples$.squared"
+        val other = Map(doubled -> squared, squared -> doubled)
+        def expr(sir: AnnotatedSIR): AnnotatedSIR = sir match
+            case v: SIR.ExternalVar          => v.copy(name = other.getOrElse(v.name, v.name))
+            case SIR.Apply(f, arg, tp, anns) => SIR.Apply(expr(f), expr(arg), tp, anns)
+            case lam: SIR.LamAbs             => lam.copy(term = term(lam.term))
+            case let: SIR.Let =>
+                let.copy(
+                  bindings = let.bindings.map(b => b.copy(value = term(b.value))),
+                  body = term(let.body)
+                )
+            case _ => sir
+        def term(sir: SIR): SIR = sir match
+            case SIR.Decl(data, inner) => SIR.Decl(data, term(inner))
+            case code: AnnotatedSIR    => expr(code)
+        SirPass("swapped")(term)
+    }
+
+    /** A pass that adds a definition to the ones around the program, and calls it by a `Var`. */
+    private val negated = {
+        val name = "my.library.Negated$.negate"
+        val anns = AnnotationsDecl.empty
+        val tp = SIRType.Fun(SIRType.Integer, SIRType.Integer)
+        def around(sir: SIR): SIR = sir match
+            case SIR.Decl(data, inner) => SIR.Decl(data, around(inner))
+            case let: SIR.Let if let.bindings.forall(_.name.contains('.')) =>
+                let.copy(body = around(let.body))
+            case program: AnnotatedSIR =>
+                val x = SIR.Var("x", SIRType.Integer, anns)
+                val call =
+                    SIR.Apply(
+                      SIR.Var(name, tp, anns),
+                      SIR.Apply(program, x, SIRType.Integer, anns),
+                      SIRType.Integer,
+                      anns
+                    )
+                SIR.Let(
+                  List(Binding(name, tp, compile((y: BigInt) => -y))),
+                  SIR.LamAbs(x, call, Nil, anns),
+                  SIR.LetFlags.None,
+                  anns
+                )
+        SirPass("negated")(around)
+    }
+
+    private val allOptions =
+        Seq(Options.release, Options.releaseUntagged, Options.default, Options.debug)
+
+    test("after a pass that changes the order of the calls, a specification changes no bytes") {
+        def order(sir: SIR): List[String] =
+            definitions(sir)
+                .map(_.split('.').last)
+                .filter(Set("doubled", "squared"))
+        val plain = swapped(compile(SpecExamples.combined))
+        val specified = swapped(compile(SpecExamples.combinedSpecified))
+        // The pass leaves the order linking gave, and the code now uses them the other way round.
+        assert(order(plain) == List("doubled", "squared"))
+        assert(order(EraseSpecifications.afterPasses(plain)) == List("squared", "doubled"))
+        assert(order(EraseSpecifications.afterPasses(specified)) == List("squared", "doubled"))
+        for options <- allOptions do
+            given Options = options.copy(sirPasses = Seq(swapped))
+            assert(
+              PlutusV3.compile(SpecExamples.combinedSpecified).program.cborEncoded.toSeq ==
+                  PlutusV3.compile(SpecExamples.combined).program.cborEncoded.toSeq,
+              s"combined with $options"
+            )
+    }
+
+    test("a definition that a pass adds and calls by a Var is kept, with and without a clause") {
+        given PlutusVM = PlutusVM.makePlutusV3VM()
+        val three = BigInt(3).asTerm
+        for options <- allOptions do
+            given Options = options.copy(sirPasses = Seq(negated))
+            val plain = PlutusV3.compile(SpecExamples.combined).program
+            val specified = PlutusV3.compile(SpecExamples.combinedSpecified).program
+            // -(doubled(3) - squared(3))
+            assert((plain.term $ three).evaluate == BigInt(3).asTerm, s"with $options")
+            assert((specified.term $ three).evaluate == BigInt(3).asTerm, s"with $options")
+            assert(specified.cborEncoded.toSeq == plain.cborEncoded.toSeq, s"with $options")
     }
 
     test("a function written for the specification is kept in the SIR, and erased with it") {

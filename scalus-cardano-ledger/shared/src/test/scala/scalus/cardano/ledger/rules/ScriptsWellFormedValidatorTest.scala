@@ -119,4 +119,27 @@ class ScriptsWellFormedValidatorTest extends AnyFunSuite, CertsTestKit {
         assert(ScriptsWellFormedValidator.validate(context(protocolMajor = 6), State(), tx).isRight)
         assert(ScriptsWellFormedValidator.validate(context(protocolMajor = 7), State(), tx).isLeft)
     }
+
+    test("a witness script with type tags left over after a constant's type is malformed") {
+        def tx(flat: String) = Transaction(
+          TransactionBody(
+            inputs = TaggedSortedSet.empty,
+            outputs = IndexedSeq.empty,
+            fee = Coin.zero
+          ),
+          TransactionWitnessSet(
+            scripts = Seq(
+              Script.PlutusV3(ByteString.fromArray(Cbor.encode(ByteString.fromHex(flat).bytes)))
+            ),
+            redeemers = None,
+            vkeyWitnesses = Set.empty,
+            plutusData = Seq.empty
+          )
+        )
+        def validate(flat: String) =
+            ScriptsWellFormedValidator.validate(context(protocolMajor = 10), State(), tx(flat))
+        // `(program 1.0.0 (con integer 0))`, with the type tags [0] and [0, 0]
+        assert(validate("010000480001").isRight)
+        assert(validate("010000484001").isLeft)
+    }
 }

@@ -37,6 +37,11 @@ object EraseSpecifications {
     /** The name in SIR of the function behind `Spec.returnsWhen`, applied to `_ => condition`. */
     val ReturnsWhen: String = "scalus.cardano.onchain.plutus.prelude.Spec$.returnsWhere"
 
+    /** What the name of a binding begins with that a pass made only to keep a guarantee of a
+      * variable or a constant: the code after it uses the value itself, and not the binding.
+      */
+    private[scalus] val GuaranteeBinding: String = "guarantee$"
+
     private val functions = Set(Expects, Ensuring, Ensures, ReturnsWhen)
 
     def apply(sir: SIR): SIR =
@@ -47,6 +52,16 @@ object EraseSpecifications {
       */
     private[scalus] def withoutClauses(sir: SIR): SIR =
         if refersTo(sir, functions) then new Pass().erased(sir) else sir
+
+    /** [[apply]] for SIR that a caller's passes have changed
+      * ([[scalus.compiler.Options.sirPasses]]): its definitions are nested again with clauses in it
+      * and without.
+      *
+      * A pass can remove the first use of a definition, or change the order of the uses. The
+      * definitions are then not nested as linking nests them, and nesting them again only where
+      * there is a clause would make the script's bytes depend on its specification.
+      */
+    private[compiler] def afterPasses(sir: SIR): SIR = reordered(withoutClauses(sir))
 
     /** The definitions around a program, nested again in the order linking gives them.
       *
@@ -61,8 +76,11 @@ object EraseSpecifications {
       * its definitions inside the application, around the function. They are nested again there.
       *
       * A program without clauses comes out as it is, which `SpecTest` checks.
+      *
+      * A pass that adds definitions to a program ends with this too, so that the order they are in
+      * does not depend on whether the program has clauses.
       */
-    private[compiler] def reordered(sir: SIR): SIR = sir match
+    private[scalus] def reordered(sir: SIR): SIR = sir match
         case SIR.Decl(data, term) => SIR.Decl(data, reordered(term))
         case SIR.Apply(f, arg, tp, anns) =>
             SIR.Apply(undeclared(reordered(f)), undeclared(reordered(arg)), tp, anns)
@@ -80,12 +98,16 @@ object EraseSpecifications {
         // refers to, on the walk the linker makes of the code.
         val started = mutable.Set.empty[String]
         val finished = mutable.ListBuffer.empty[Binding]
+        def reach(name: String): Unit =
+            for definition <- byName.get(name) if started.add(name) do
+                walk(definition.value)
+                finished += definition
+        // Linked code refers to a definition by an `ExternalVar`. The code of a caller's pass can
+        // refer to one by a `Var` too, which `SIRLinker.nest` takes for a reference as well.
         def walk(code: SIR): Unit = SIRLinker.foreachLinked(code) {
-            case SIR.ExternalVar(_, name, _, _) =>
-                for definition <- byName.get(name) if started.add(name) do
-                    walk(definition.value)
-                    finished += definition
-            case _ => ()
+            case SIR.ExternalVar(_, name, _, _) => reach(name)
+            case SIR.Var(name, _, _)            => reach(name)
+            case _                              => ()
         }
         walk(root)
         val linked = finished.toList.map(binding =>
@@ -123,6 +145,10 @@ object EraseSpecifications {
         case _: SIR.LamAbs     => true
         case SIR.Decl(_, term) => isFunction(term)
         case _                 => false
+
+    private def isVariableOrConstant(sir: SIR): Boolean = sir match
+        case _: SIR.Var | _: SIR.ExternalVar | _: SIR.Const => true
+        case _                                              => false
 
     /** One run over a program. It remembers the names the removed code used: only a definition
       * among them can have become unused.
@@ -170,7 +196,10 @@ object EraseSpecifications {
                         val definition = functions.contains(binding.name) ||
                             (specified.contains(binding.name) &&
                                 isFunction(binding.value) && unused)
-                        if statement || definition then
+                        // it evaluates a variable or a constant, which cannot fail
+                        def guarantee = binding.name.startsWith(GuaranteeBinding) && unused &&
+                            isVariableOrConstant(erased(binding.value))
+                        if statement || definition || guarantee then
                             removed(binding.value)
                             (after, rest)
                         else (binding.copy(value = erased(binding.value)) :: after, rest)
