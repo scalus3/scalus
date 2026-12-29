@@ -1190,14 +1190,18 @@ object Address {
             w
         }
 
-    /** CBOR decoder for Address, as at protocol version 9 and later */
+    /** CBOR decoder for Address, as at protocol version 9 and later. It takes both forms of a byte
+      * string: the decoder of what holds the address refuses the indefinite one below version 12,
+      * see `LedgerStrings`.
+      */
     given Decoder[Address] with
-        def read(r: Reader): Address = Address.read(r)(using ProtocolVersion.conwayPV)
+        def read(r: Reader): Address = Address.read(r)(using ProtocolVersion.dijkstraPV)
 
     /** Reads an address as the ledger's `fromCborBothAddr` does at protocol version `pv`, see
       * `fromBytes(bytes, protocolVersion)`.
       */
     private[cardano] def read(r: Reader)(using pv: ProtocolVersion): Address = {
+        LedgerStrings.requireDefinite(r)
         val addressBytes = r.read[AddressBytes]()
         try Address.fromBytes(addressBytes.bytes, pv)
         catch case NonFatal(exception) => r.validationFailure(exception.getMessage)

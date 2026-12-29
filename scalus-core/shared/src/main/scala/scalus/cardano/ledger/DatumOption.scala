@@ -3,7 +3,7 @@ package scalus.cardano.ledger
 import io.bullet.borer.Tag.EmbeddedCBOR
 import io.bullet.borer.*
 import org.typelevel.paiges.Doc
-import scalus.uplc.builtin.{ByteString, Data}
+import scalus.uplc.builtin.Data
 import scalus.utils.{Pretty, Style}
 
 /** Represents a datum option in Cardano outputs */
@@ -97,17 +97,26 @@ object DatumOption:
     /** CBOR decoder for DatumOption */
     given Decoder[DatumOption] with
         def read(r: Reader): DatumOption =
-            LedgerRecord.readSum(r, "DatumOption") {
-                case 0 => (2, DatumOption.Hash(r.read[DataHash]()))
-                case 1 =>
-                    val tag = r.readTag()
-                    if tag != EmbeddedCBOR then
-                        r.validationFailure(s"Expected tag 24 for Data, got $tag")
+            // both forms of a string, as from protocol version 12
+            DatumOption.read(r)(using ProtocolVersion.dijkstraPV)
 
-                    // Read the embedded CBOR bytes
-                    val bytes = r.read[ByteString]().bytes
+    /** Reads a datum as the ledger does at the protocol version, which decides whether its bytes
+      * may have an indefinite length, see [[LedgerStrings]].
+      */
+    private[ledger] def read(r: Reader)(using ProtocolVersion): DatumOption =
+        LedgerRecord.readSum(r, "DatumOption") {
+            case 0 =>
+                LedgerStrings.requireDefinite(r)
+                (2, DatumOption.Hash(r.read[DataHash]()))
+            case 1 =>
+                val tag = r.readTag()
+                if tag != EmbeddedCBOR then
+                    r.validationFailure(s"Expected tag 24 for Data, got $tag")
 
-                    // The tag-24 payload is exactly the datum's CBOR: keep it, spec [SC-13c]
-                    (2, DatumOption.Inline.fromCbor(bytes))
-                case other => r.validationFailure(s"Invalid DatumOption tag: $other")
-            }
+                // Read the embedded CBOR bytes
+                val bytes = LedgerStrings.readBytes(r).bytes
+
+                // The tag-24 payload is exactly the datum's CBOR: keep it, spec [SC-13c]
+                (2, DatumOption.Inline.fromCbor(bytes))
+            case other => r.validationFailure(s"Invalid DatumOption tag: $other")
+        }

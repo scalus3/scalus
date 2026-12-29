@@ -110,7 +110,7 @@ object Block:
         r =>
             val unbounded = r.readArrayOpen(5)
             val block = Block(
-              r.read[BlockHeader](),
+              LedgerStrings.definite(r)(r.read[BlockHeader]()),
               r.read[IndexedSeq[KeepRaw[TransactionBody]]](),
               r.read[IndexedSeq[KeepRaw[TransactionWitnessSet]]](),
               LedgerMap.read[Int, KeepRaw[AuxiliaryData]](r),

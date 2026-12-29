@@ -260,6 +260,7 @@ object Timelock:
 
         r.readInt() match {
             case 0 => // Signature
+                LedgerStrings.requireDefinite(r)
                 closed(r, size, Timelock.Signature(r.read[AddrKeyHash]()))
 
             case 1 => // AllOf

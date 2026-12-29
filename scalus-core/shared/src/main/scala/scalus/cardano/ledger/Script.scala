@@ -327,7 +327,7 @@ object Script {
                   s"$language is not supported until protocol version " +
                       s"${language.introducedInVersion.version}"
                 )
-            r.read[ByteString]()
+            LedgerStrings.readBytes(r)
         }
 
         val unbounded = r.readArrayOpen(2)

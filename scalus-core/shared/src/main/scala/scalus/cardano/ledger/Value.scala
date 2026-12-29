@@ -138,8 +138,8 @@ object Value:
     private[ledger] def read(r: Reader)(using pv: ProtocolVersion): Value =
         read(r, assetsVersion = pv)
 
-    /** Reads a value as at protocol version `pv`, but its assets by the rules of `assetsVersion`,
-      * see `TransactionOutput.readFromAnyEra`.
+    /** Reads a value as at protocol version `pv`, but the amounts of its assets by the rules of
+      * `assetsVersion`, see `TransactionOutput.readFromAnyEra`.
       */
     private[ledger] def read(r: Reader, assetsVersion: ProtocolVersion)(using
         pv: ProtocolVersion
@@ -147,7 +147,7 @@ object Value:
         if r.hasArrayHeader || (r.hasArrayStart && pv >= ProtocolVersion.dijkstraPV) then
             val unbounded = r.readArrayOpen(2)
             val coin = r.read[Coin]()
-            val multiAsset = MultiAsset.read(r)(using assetsVersion)
+            val multiAsset = MultiAsset.read(r, assetsVersion)
             r.readArrayClose(unbounded, new Value(coin, multiAsset))
         else
             // Single coin value

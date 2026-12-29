@@ -299,6 +299,7 @@ object TransactionOutput:
         val datumHash =
             if size == 2 || (size == -1 && r.tryReadBreak()) then None
             else
+                LedgerStrings.requireDefinite(r)
                 val hash = r.read[DataHash]()
                 if size == -1 && !r.tryReadBreak() then
                     r.validationFailure(
@@ -325,7 +326,7 @@ object TransactionOutput:
                 value = Some(Value.read(r, assetsVersion))
                 true
             case 2 =>
-                datumOption = Some(r.read[DatumOption]())
+                datumOption = Some(DatumOption.read(r))
                 true
             case 3 =>
                 scriptRef = Some(r.read[ScriptRef]())

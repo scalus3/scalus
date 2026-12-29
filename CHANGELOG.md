@@ -129,11 +129,14 @@
   or redeemers encoded as a list, as Lucid Evolution writes them. For the rules of mainnet, use
   `CardanoInfo.preprod` or `mainnet`.
 - The Plutus memory limits and `minPoolCost` of `CardanoInfo.preprod` and `preview` are those of
-  mainnet again: 16,500,000 per transaction, 72,000,000 per block, 170 ada. A test on them that
-  needs more memory fails.
+  mainnet again: 16,500,000 per transaction, 72,000,000 per block, 170 ada. For a test that needs
+  more memory, raise `maxTxExecutionUnits` in a copy of the protocol parameters.
 - `TransactionException.ledgerNames`, and so `Emulator.ledgerFailures` in JavaScript and
   `getLedgerFailureNames` in Java, give `AccountAlreadyRegistered` for `StakeKeyRegisteredDELEG`, as
-  cardano-node 11.2.4 renamed it.
+  cardano-node 11.2.4 renamed it. Update a test that compares the old name.
+- Below protocol version 12 a byte or text string of an indefinite length fails to decode in a
+  transaction, output, script, auxiliary data or block header, as in the ledger. It decodes from 12,
+  and at every version in metadata and Plutus data. Write such strings with a definite length.
 
 ### Added
 
@@ -326,6 +329,10 @@
   thresholds, rational or block with an element too many fails, and so does an output with an
   unknown or repeated key. A value with assets decodes from an array of an indefinite length from
   protocol version 12; the ledger refuses it before that (#561).
+- A byte or text string of an indefinite length holds only chunks of a definite length, as in the
+  ledger; a chunk could itself be made of chunks.
+- Text in metadata, relays, anchors and pool metadata must be valid UTF-8, in each chunk on its own,
+  as in the ledger; an invalid byte was replaced by U+FFFD.
 - `PlutusScript.isWellFormed` rejects a script with a constant whose type has more than 32 nodes
   or a `constr` with more than 1024 fields, as the ledger's deserialiser does (Plutus 1.70 from
   protocol version 11, 1.72 at every one). Scalus accepted them.

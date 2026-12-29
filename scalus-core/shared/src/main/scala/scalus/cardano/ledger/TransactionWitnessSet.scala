@@ -310,18 +310,21 @@ object TransactionWitnessSet:
 
             LedgerMap.readFields(r, "TransactionWitnessSet") {
                 case 0 =>
-                    vkeyWitnesses = if distinct then TaggedSortedSet.readDistinct(r) else r.read()
+                    vkeyWitnesses = LedgerStrings.definite(r) {
+                        if distinct then TaggedSortedSet.readDistinct(r) else r.read()
+                    }
                     true
                 case 1 =>
                     nativeScripts = if distinct then TaggedSortedMap.readDistinct(r) else r.read()
                     true
                 case 2 =>
-                    bootstrapWitnesses =
+                    bootstrapWitnesses = LedgerStrings.definite(r) {
                         if distinct then TaggedSortedSet.readDistinct(r) else r.read()
+                    }
                     true
                 case 3 =>
                     checkLanguage(Language.PlutusV1)
-                    plutusV1Scripts = r.read()
+                    plutusV1Scripts = LedgerStrings.definite(r)(r.read())
                     true
                 case 4 =>
                     plutusData = if distinct then
@@ -335,11 +338,11 @@ object TransactionWitnessSet:
                     true
                 case 6 =>
                     checkLanguage(Language.PlutusV2)
-                    plutusV2Scripts = r.read()
+                    plutusV2Scripts = LedgerStrings.definite(r)(r.read())
                     true
                 case 7 =>
                     checkLanguage(Language.PlutusV3)
-                    plutusV3Scripts = r.read()
+                    plutusV3Scripts = LedgerStrings.definite(r)(r.read())
                     true
                 case 8 if distinct =>
                     plutusV4Scripts = r.read()

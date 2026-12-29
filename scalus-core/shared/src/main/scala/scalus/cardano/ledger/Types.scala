@@ -329,12 +329,21 @@ object MultiAsset {
     def given_Decoder_MultiAsset: Decoder[MultiAsset] = decoder(using ProtocolVersion.conwayPV)
 
     /** Reads assets as the ledger does at protocol version `pv`, see [[decoder]]. */
-    private[ledger] def read(r: Reader)(using pv: ProtocolVersion): MultiAsset = {
-        val strict = pv >= ProtocolVersion.conwayPV
+    private[ledger] def read(r: Reader)(using pv: ProtocolVersion): MultiAsset =
+        read(r, amountsVersion = pv)
+
+    /** Reads assets as at protocol version `pv`, but by the rules of `amountsVersion` for zero
+      * amounts, empty maps and repeated keys, see `TransactionOutput.readFromAnyEra`.
+      */
+    private[ledger] def read(r: Reader, amountsVersion: ProtocolVersion)(using
+        pv: ProtocolVersion
+    ): MultiAsset = {
+        val strict = amountsVersion >= ProtocolVersion.conwayPV
 
         def readMap[K: Decoder: Ordering, V](readValue: => V): TreeMap[K, V] = {
             var map = TreeMap.empty[K, V]
             LedgerMap.readEntries(r) {
+                LedgerStrings.requireDefinite(r)
                 val key = r.read[K]()
                 if strict && map.contains(key) then r.validationFailure(s"Repeated map key $key")
                 map = map.updated(key, readValue)
@@ -351,7 +360,7 @@ object MultiAsset {
             if strict && assets.isEmpty then r.validationFailure("Empty Assets are not allowed")
             assets
         }
-        if pv >= ProtocolVersion.dijkstraPV && policies.isEmpty then
+        if amountsVersion >= ProtocolVersion.dijkstraPV && policies.isEmpty then
             r.validationFailure("Empty Assets are not allowed")
 
         val multiAsset = MultiAsset(policies)

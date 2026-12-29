@@ -108,14 +108,14 @@ object Relay {
                     val port = r.read[Option[Int]]()
 
                     // Read DNS name
-                    val dnsName = r.readString()
+                    val dnsName = LedgerStrings.readText(r)
                     validateDnsName(dnsName)
 
                     (3, Relay.SingleHostName(port, dnsName))
 
                 case 2 => // MultiHostName
                     // Read DNS name
-                    val dnsName = r.readString()
+                    val dnsName = LedgerStrings.readText(r)
                     validateDnsName(dnsName)
 
                     (2, Relay.MultiHostName(dnsName))

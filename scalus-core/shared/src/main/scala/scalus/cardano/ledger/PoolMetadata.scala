@@ -22,3 +22,9 @@ case class PoolMetadata(url: String, metadataHash: ByteString) derives Codec {
     // Validate URL length
     LedgerBounds.requireTextBytes("URL", url, 128)
 }
+
+object PoolMetadata {
+
+    /** Used by the derived decoder */
+    private given Decoder[String] = Decoder(LedgerStrings.readText(_))
+}

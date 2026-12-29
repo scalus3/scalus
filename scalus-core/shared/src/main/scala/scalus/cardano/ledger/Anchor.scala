@@ -22,6 +22,9 @@ case class Anchor(url: String, dataHash: DataHash) derives Codec:
     override def toString: String = s"Anchor($url, ${dataHash.toHex})"
 
 object Anchor:
+    /** Used by the derived decoder */
+    private given Decoder[String] = Decoder(LedgerStrings.readText(_))
+
     import Doc.*
     import Pretty.inParens
 

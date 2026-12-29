@@ -752,7 +752,9 @@ object TransactionBody:
       *     not be empty, and a repeated key fails.
       */
     given (using OriginalCborByteArray, ProtocolVersion): Decoder[TransactionBody] with
-        def read(r: Reader): TransactionBody =
+        def read(r: Reader): TransactionBody = LedgerStrings.definite(r)(readBody(r))
+
+        private def readBody(r: Reader): TransactionBody =
             val pv = summon[ProtocolVersion]
             // Outputs and the collateral return read their addresses at this protocol version
             given Decoder[TransactionOutput] = TransactionOutput.read(_)
