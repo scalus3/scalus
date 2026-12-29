@@ -77,7 +77,8 @@ object UplcCli:
                 case Right(left, term) =>
                     UplcEvalResult.Success(term, ExUnits(-1, -1))
                 case Left(err) => UplcEvalResult.TermParsingError(err.show)
-        else UplcEvalResult.UplcFailure(retCode, out)
+        // a failure to parse or decode the program is on stderr, with nothing on stdout
+        else UplcEvalResult.UplcFailure(retCode, if out.isBlank then err else out)
 
     /** Converts a UPLC program to `flat` encoding using the Cardano `uplc` CLI
       *
