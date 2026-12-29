@@ -41,7 +41,7 @@
     "@lucid-evolution/lucid": "^0.6.2",
     "@lucid-evolution/uplc": "^0.2.22",
     "@meshsdk/core": "^1.9.0-beta.98",
-    "@meshsdk/core-cst": "1.9.1",
+    "@meshsdk/core-cst": "1.9.2",
     "@types/node": "^22.0.0",
     "cbor-x": "^1.6.0",
     "esbuild": "^0.28.1",
