@@ -1112,7 +1112,7 @@ lazy val scalusUtxoCell = crossProject(JSPlatform, JVMPlatform)
 
 lazy val scalusStateMachine = crossProject(JSPlatform, JVMPlatform)
     .in(file("scalus-state-machine"))
-    .dependsOn(scalus % "compile->compile;compile->test")
+    .dependsOn(scalus)
     // Not published: a contract as a state machine is being built here, and is to be merged into
     // scalus-core, scalus-cardano-ledger and scalus-verification (docs/design/verification-plan.md, M10).
     .disablePlugins(MimaPlugin)

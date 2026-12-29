@@ -31,8 +31,10 @@ final class StepFormNotSupported(message: String) extends RuntimeException(messa
   *
   * Not threaded, and refused with a [[StepFormNotSupported]]: a function with an operation that
   * returns a value, a read in a function outside the step, an operation under `&&`, `||` or a lazy
-  * value, an operation in a specification clause, and a context or a function with an operation
-  * that is kept in data or returned.
+  * value, an operation in a specification clause, a context or a function with an operation that is
+  * kept in data or returned, and a local function that uses the context of the step around it and
+  * is given a function with an operation. The last is threaded where the local function is given
+  * the context too, with `(using StepContext)`.
   *
   * Nothing in a clause may change what the step gives, as the clause is no part of the script. A
   * read can: it rejects the step where there is nothing to read, which would then be off-chain
@@ -306,9 +308,26 @@ object ThreadStepContext extends SirPass {
               }
             )
 
-        /** `f` applied to `args`, with the types of the nodes read from the type of `f`. */
+        /** `f` applied to `args`, with the types of the nodes read from the type of `f`, which has
+          * no type parameters.
+          */
         private def applied(f: AnnotatedSIR, args: scala.List[AnnotatedSIR]): AnnotatedSIR =
             args.foldLeft(f)((fun, arg) => annotated(fun $ arg))
+
+        /** `f`, a function that gives the next `Out`, applied to `args`, each with the type of the
+          * node that applies it, then to `out`. The types are those of the call that this one
+          * replaces, threaded: where `f` has type parameters, they have the types it is called at.
+          */
+        private def appliedTo(
+            f: AnnotatedSIR,
+            args: scala.List[(AnnotatedSIR, SIRType)],
+            out: AnnotatedSIR
+        ): AnnotatedSIR = {
+            val called = args.foldLeft(f) { case (fun, (arg, tp)) =>
+                SIR.Apply(fun, arg, tp, f.anns)
+            }
+            SIR.Apply(called, out, outType, f.anns)
+        }
 
         def program(sir: SIR): SIR = {
             val (decls, body) = declarations(sir)
@@ -1078,9 +1097,25 @@ object ThreadStepContext extends SirPass {
                           s"the function $name, with an operation, is given ${args.length} of its ${function.arity} arguments",
                           anns
                         )
+                    args.map(threadedArg(_, scope)).find(_ != Arg.Plain).foreach { kind =>
+                        val what =
+                            if kind == Arg.Context then "the context"
+                            else "a function with an operation"
+                        unsupported(
+                          s"the function $name is given $what, and also uses the context, or a function with an operation, from around it: make all of these its parameters, the context with `(using StepContext)`",
+                          anns
+                        )
+                    }
+                    val types = applies.zipWithIndex.map((node, i) =>
+                        threadedType(node.tp, function.arity - i - 1, anns)
+                    )
                     valuesOf(args, out, scope, anns)((values, after) =>
                         next(
-                          applied(SIR.Var(name, function.tp, head.anns), values :+ after),
+                          appliedTo(
+                            SIR.Var(name, function.tp, head.anns),
+                            values.zip(types),
+                            after
+                          ),
                           rest,
                           anns
                         )
@@ -1100,15 +1135,18 @@ object ThreadStepContext extends SirPass {
                           s"the function $name is given a function with an operation, and an argument with an operation in it",
                           anns
                         )
-                    val values = args.zip(kinds).collect {
-                        case (arg, Arg.Plain)       => annotated(plain(arg, scope))
-                        case (arg, _: Arg.Function) => function(arg, scope, anns)
+                    val values = applies.zip(kinds).zipWithIndex.collect {
+                        case ((node, kind), i) if kind != Arg.Context =>
+                            val value =
+                                if kind == Arg.Plain then annotated(plain(node.arg, scope))
+                                else function(node.arg, scope, anns)
+                            value -> secondType(node.tp, kinds.drop(i + 1), anns)
                     }
                     val secondRef = head match
                         case SIR.ExternalVar(module, _, _, at) =>
                             SIR.ExternalVar(module, second, tp, at)
                         case _ => SIR.Var(second, tp, head.anns)
-                    next(applied(secondRef, values :+ out), rest, anns)
+                    next(appliedTo(secondRef, values, out), rest, anns)
                 case _ =>
                     if isContext(head, scope) || args.exists(isContext(_, scope)) then
                         unsupported(

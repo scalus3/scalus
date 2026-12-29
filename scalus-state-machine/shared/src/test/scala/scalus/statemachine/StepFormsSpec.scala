@@ -3,6 +3,8 @@ package scalus.statemachine
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.compiler.{compile, Compile, Options}
 import scalus.compiler.sir.{AnnotatedSIR, Binding, SIR, SIRType}
+import scalus.compiler.sir.lowering.LoweringException
+import scalus.compiler.sir.typing.{Finding, Report, TypeChecker, Verdict}
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.PubKeyHash
 import scalus.uplc.builtin.{ByteString, Data}
@@ -240,6 +242,98 @@ object FunctionsMachine {
     def noClauseIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           withoutClause(s.to[CounterState], env.to[Env]).toData == expected
+        )
+}
+
+/** Steps with functions that have a type parameter. */
+@Compile
+object GenericsMachine {
+
+    /** Given a function with an operation, and the context. */
+    def each[A, B](list: List[A], label: B, f: (B, A) => Unit)(using StepContext): Unit = {
+        requireThat(!list.isEmpty)
+        list.foreach(a => f(label, a))
+    }
+
+    def withModuleFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            each(List(s.count, BigInt(2)), s.owner, (who, n) => transfer(who, n))
+            continue(s)
+        }
+
+    /** Threaded at two types. */
+    def withTwoTypes(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            List(s.count).foreach(n => transfer(s.owner, n))
+            List(s.owner).foreach(who => requireAuthorizedBy(who))
+            continue(s)
+        }
+
+    /** A local function with a type parameter that uses the context around it. */
+    def withLocalFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay[A](list: List[A], amount: BigInt): Unit =
+                if !list.isEmpty then transfer(s.owner, amount)
+            pay(List(s.count), BigInt(1))
+            pay(List(s.owner), BigInt(2))
+            continue(s)
+        }
+
+    def moduleFunctionIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withModuleFunction(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def twoTypesIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withTwoTypes(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def localFunctionIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withLocalFunction(s.to[CounterState], env.to[Env]).toData == expected
+        )
+}
+
+/** Steps with a local function that is given a function with an operation, and has one itself. */
+@Compile
+object OwnOperationMachine {
+
+    /** Its operation is one of the context around it. */
+    def ofTheStep(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def signed(f: BigInt => Unit): Unit = {
+                requireAuthorizedBy(s.owner)
+                f(BigInt(1))
+            }
+            signed(x => transfer(s.owner, x))
+            continue(s)
+        }
+
+    /** It is given a context, and uses a function with an operation from around it. */
+    def ofAnotherFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt): Unit = transfer(s.owner, amount)
+            def signed(amount: BigInt)(using StepContext): Unit = {
+                requireAuthorizedBy(s.owner)
+                pay(amount)
+            }
+            signed(BigInt(1))
+            continue(s)
+        }
+
+    /** Its operation is one of the context that it is given. */
+    def ofItsOwn(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def signed(f: BigInt => Unit)(using StepContext): Unit = {
+                requireAuthorizedBy(s.owner)
+                f(BigInt(1))
+            }
+            signed(x => transfer(s.owner, x))
+            continue(s)
+        }
+
+    def ofItsOwnIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofItsOwn(s.to[CounterState], env.to[Env]).toData == expected
         )
 }
 
@@ -515,6 +609,89 @@ class StepFormsSpec extends AnyFunSuite {
           ThreadStepContext(compile(FormsMachine.underAnd))
         )
         assert(error.getMessage.contains("&&"))
+    }
+
+    test("functions with a type parameter are threaded") {
+        agrees(
+          PlutusV3.compile(GenericsMachine.moduleFunctionIs),
+          GenericsMachine.withModuleFunction
+        )
+        agrees(PlutusV3.compile(GenericsMachine.twoTypesIs), GenericsMachine.withTwoTypes)
+        agrees(PlutusV3.compile(GenericsMachine.localFunctionIs), GenericsMachine.withLocalFunction)
+    }
+
+    test("the pass adds no violation of the types of SIR") {
+        def report(sir: SIR): Report = TypeChecker.checkTerm("test.program", sir, scala.Nil)
+        // what the code of the forms that the pass puts in has, as the plugin compiles it
+        val forms: Seq[Report] = Seq[SIR](
+          compile(StepThreaded.start),
+          compile(StepThreaded.accepted),
+          compile(StepThreaded.requireAuthorizedBy),
+          compile(StepThreaded.requireBefore),
+          compile(StepThreaded.requireAfter),
+          compile(StepThreaded.transfer),
+          compile(StepThreaded.observe)
+        ).map(report)
+        val programs = Seq[(String, SIR)](
+          "counter" -> compile(CounterStateMachine.step),
+          "pool" -> compile(PoolStateMachine.step),
+          "failInBranch" -> compile(ChecksMachine.failInBranch),
+          "requireInLoop" -> compile(ChecksMachine.requireInLoop),
+          "requireInHelper" -> compile(ChecksMachine.requireInHelper),
+          "checkInLoop" -> compile(ChecksMachine.checkInLoop),
+          "withHelper" -> compile(FormsMachine.withHelper),
+          "withLocal" -> compile(FormsMachine.withLocal),
+          "withLocalInHelper" -> compile(FunctionsMachine.withLocalInHelper),
+          "withLocalHigherOrder" -> compile(FunctionsMachine.withLocalHigherOrder),
+          "withLocalContext" -> compile(FunctionsMachine.withLocalContext),
+          "withLocalRecursive" -> compile(FunctionsMachine.withLocalRecursive),
+          "withTwoSecondDefinitions" -> compile(FunctionsMachine.withTwoSecondDefinitions),
+          "withClause" -> compile(FunctionsMachine.withClause),
+          "withModuleFunction" -> compile(GenericsMachine.withModuleFunction),
+          "withTwoTypes" -> compile(GenericsMachine.withTwoTypes),
+          "withLocalFunction" -> compile(GenericsMachine.withLocalFunction),
+          "ofItsOwn" -> compile(OwnOperationMachine.ofItsOwn)
+        )
+        // an implicit step of the program can be at another place after the pass: the value of a
+        // branch, as the `None` of `finish`, is then an argument
+        def moved(finding: Finding, before: Report): Boolean =
+            finding.verdict != Verdict.Violation && before.findings.exists(known =>
+                known.category == finding.category &&
+                    known.actual.map(_.show) == finding.actual.map(_.show) &&
+                    known.expected.map(_.show) == finding.expected.map(_.show)
+            )
+        val added = for
+            (name, sir) <- programs
+            before = report(sir)
+            after = report(ThreadStepContext(sir))
+            ofThePass = forms.map(form => after.gatedNotIn(form).toSet)
+            finding <- after.gatedNotIn(before)
+            if ofThePass.forall(_.contains(finding)) && !moved(finding, before)
+        yield s"$name: ${finding.rule} in ${finding.definition}, ${finding.actual
+                .map(_.show)} for ${finding.expected.map(_.show)}"
+        assert(added.isEmpty, added.mkString("\n", "\n", ""))
+    }
+
+    test("a function given an operation is refused where it uses the context around it") {
+        for (sir, message) <- Seq(
+              compile(OwnOperationMachine.ofTheStep) -> "is given a function with an operation",
+              compile(OwnOperationMachine.ofAnotherFunction) -> "is given the context"
+            )
+        do
+            val error = intercept[StepFormNotSupported](ThreadStepContext(sir))
+            assert(error.getMessage.contains(message))
+            assert(error.getMessage.contains("(using StepContext)"))
+        // as the message says to write it
+        agrees(PlutusV3.compile(OwnOperationMachine.ofItsOwnIs), OwnOperationMachine.ofItsOwn)
+    }
+
+    test("a step compiled without the pass is refused, with the name of the pass") {
+        for options <- Seq(Options.release, Options.debug, Options.default) do
+            given Options = options
+            val error = intercept[LoweringException](
+              PlutusV3.compile(FormsMachine.helperIs).program
+            )
+            assert(error.getMessage.contains("add ThreadStepContext to Options.sirPasses"))
     }
 
     test("a program with no step is left as it is") {

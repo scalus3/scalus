@@ -11,6 +11,9 @@ package scalus.compiler.sir
   * program applied to a constant, with the same options, and `SIR.toUplc` lowers any term. So a
   * pass must give the same code for a program and for the program inside another term.
   *
+  * The functions that only the pass gives a meaning are written with [[RemovedByPass]], so that a
+  * program compiled without the pass is refused.
+  *
   * What a pass returns is checked by nothing but the lowering: it must be SIR that is well typed,
   * with every variable bound. A later version may have an option to check the types, of what each
   * pass returns or of the final SIR only. The type checker for it is in
