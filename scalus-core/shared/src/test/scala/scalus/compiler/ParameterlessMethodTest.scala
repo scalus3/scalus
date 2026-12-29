@@ -3,6 +3,7 @@ package scalus.compiler
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.cardano.onchain.plutus.prelude.{fail as reject, require, List, Option}
 import scalus.uplc.{Constant, PlutusV3, Term}
+import scalus.uplc.builtin.Builtins.{chooseData, iData}
 import scalus.uplc.eval.PlutusVM
 
 import scala.util.{Success, Try}
@@ -119,6 +120,67 @@ object ParameterlessValues {
     def moduleGenericFunction(n: BigInt): BigInt = identity[BigInt](n)
 }
 
+/** Methods with an empty parameter list beside another one. */
+@Compile
+object EmptyLists {
+    def addFirst()(n: BigInt): BigInt = n + 1
+    def addLast(n: BigInt)(): BigInt = n + 1
+    def onlyEmpty()(): BigInt = 3
+    def genericFirst[A]()(a: A): A = a
+
+    def first(n: BigInt): BigInt = {
+        def add()(m: BigInt): BigInt = m + n
+        add()(addFirst()(n))
+    }
+    def last(n: BigInt): BigInt = {
+        def add(m: BigInt)(): BigInt = m + n
+        add(addLast(n)())()
+    }
+    def between(n: BigInt): BigInt = {
+        def add(a: BigInt)()(b: BigInt): BigInt = a + b
+        add(n)()(1)
+    }
+    def only(n: BigInt): BigInt = {
+        def two()(): BigInt = 2
+        onlyEmpty()() + two()() + n
+    }
+    def contextual(n: BigInt): BigInt = {
+        def add()(using m: BigInt): BigInt = m + 1
+        add()(using n)
+    }
+    def genericLast[A](a: A)(): A = a
+    def genericFunction[A](a: A): () => A = () => a
+    def generic(n: BigInt): BigInt =
+        genericFirst[BigInt]()(n) + genericLast[BigInt](n)() + genericFunction[BigInt](n)()
+    def asValue(n: BigInt): BigInt = {
+        val add: BigInt => BigInt = addFirst()
+        add(n)
+    }
+    def ofFunction(n: BigInt): BigInt = {
+        val constant: () => BigInt => BigInt = () => m => m + n
+        constant()(n)
+    }
+    def adder(n: BigInt): () => BigInt = () => n + 1
+    def ofMethodResult(n: BigInt): BigInt = {
+        def local(m: BigInt): () => BigInt = () => m + n
+        adder(n)() + local(n)()
+    }
+    def ofBuiltinResult(n: BigInt): BigInt = {
+        val small = () => n
+        val large = () => n + 1
+        chooseData(iData(n), large, large, large, small, large)()
+    }
+    def ofFunctionWithEmptyList(n: BigInt): BigInt = {
+        def make(): () => BigInt = () => n + 1
+        make()()
+    }
+    def check(n: BigInt): BigInt = {
+        def positive()(m: BigInt): Unit = require(m > 5)
+        positive()(n)
+        n
+    }
+}
+
 /** The name of a method without parameter lists is a call of it, on chain as on the JVM: whatever
   * the method returns, in a module or local.
   */
@@ -193,6 +255,29 @@ class ParameterlessMethodTest extends AnyFunSuite {
         agrees(
           PlutusV3.compile((n, r) => require(moduleGenericFunction(n) == r)),
           moduleGenericFunction
+        )
+    }
+
+    test("an empty parameter list beside another one is no argument") {
+        import EmptyLists.*
+        agrees(PlutusV3.compile((n, r) => require(first(n) == r)), first)
+        agrees(PlutusV3.compile((n, r) => require(last(n) == r)), last)
+        agrees(PlutusV3.compile((n, r) => require(between(n) == r)), between)
+        agrees(PlutusV3.compile((n, r) => require(only(n) == r)), only)
+        agrees(PlutusV3.compile((n, r) => require(contextual(n) == r)), contextual)
+        agrees(PlutusV3.compile((n, r) => require(generic(n) == r)), generic)
+        agrees(PlutusV3.compile((n, r) => require(asValue(n) == r)), asValue)
+        agrees(PlutusV3.compile((n, r) => require(ofFunction(n) == r)), ofFunction)
+        agrees(PlutusV3.compile((n, r) => require(EmptyLists.check(n) == r)), EmptyLists.check)
+    }
+
+    test("an empty list applied to a function that a method returns is a call of it") {
+        import EmptyLists.*
+        agrees(PlutusV3.compile((n, r) => require(ofMethodResult(n) == r)), ofMethodResult)
+        agrees(PlutusV3.compile((n, r) => require(ofBuiltinResult(n) == r)), ofBuiltinResult)
+        agrees(
+          PlutusV3.compile((n, r) => require(ofFunctionWithEmptyList(n) == r)),
+          ofFunctionWithEmptyList
         )
     }
 }
