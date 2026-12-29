@@ -779,7 +779,7 @@ object ScalusRuntime {
         // Elements that are in the type variable's form already need no conversion, and no type.
         val sameElementForm = input.representation match
             case sum: SumCaseClassRepresentation.SumUplcConstr =>
-                resolvedOutElemRepr == typegens.UplcConstrOnDefault.TypeParameterRepr &&
+                resolvedOutElemRepr == typegens.UplcConstrOnData.TypeParameterRepr &&
                 sum.variants.values.forall(_.fieldReprs.headOption.forall(_ == resolvedOutElemRepr))
             case _ => false
         if elemType.isInstanceOf[SIRType.TypeVar] && !sameElementForm then

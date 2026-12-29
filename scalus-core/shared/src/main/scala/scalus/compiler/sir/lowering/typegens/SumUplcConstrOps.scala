@@ -120,17 +120,17 @@ object SumUplcConstrOps {
       * `pos` is used in error messages so we can locate the SIR site that triggered the build
       * (otherwise these errors only carry the JVM stack, no SIR file/line context).
       *
-      * With `onDefault`, or when the type is declared so, the field forms are those of
-      * [[UplcConstrOnDefault]].
+      * With `onData`, or when the type is declared so, the field forms are those of
+      * [[UplcConstrOnData]].
       */
     def buildSumUplcConstr(
         tp: SIRType,
         pos: SIRPosition = SIRPosition.empty,
-        onDefault: Boolean = false
+        onData: Boolean = false
     )(using
         lctx: LoweringContext
     ): SumUplcConstr = {
-        val fieldsOnDefault = onDefault || UplcConstrOnDefault.appliesTo(tp)
+        val fieldsOnData = onData || UplcConstrOnData.appliesTo(tp)
         val (constructors, typeArgs, typeParams) = tp match
             case SIRType.SumCaseClass(decl, tArgs) => (decl.constructors, tArgs, decl.typeParams)
             case SIRType.CaseClass(cd, tArgs, Some(parent)) =>
@@ -140,9 +140,9 @@ object SumUplcConstrOps {
                     case _ => (scala.List(cd), tArgs, cd.typeParams)
             case SIRType.CaseClass(cd, tArgs, None) => (scala.List(cd), tArgs, cd.typeParams)
             case SIRType.TypeLambda(_, body) =>
-                return buildSumUplcConstr(body, pos, fieldsOnDefault)
-            case SIRType.TypeProxy(ref)    => return buildSumUplcConstr(ref, pos, fieldsOnDefault)
-            case SIRType.Annotated(tp1, _) => return buildSumUplcConstr(tp1, pos, fieldsOnDefault)
+                return buildSumUplcConstr(body, pos, fieldsOnData)
+            case SIRType.TypeProxy(ref)    => return buildSumUplcConstr(ref, pos, fieldsOnData)
+            case SIRType.Annotated(tp1, _) => return buildSumUplcConstr(tp1, pos, fieldsOnData)
             case _ =>
                 return SumUplcConstr(scala.collection.immutable.SortedMap.empty)
 
@@ -275,9 +275,9 @@ object SumUplcConstrOps {
                                         // field reprs are the field type's stable default.
                                         SirTypeUplcGenerator.defaultRepresentation(paramType)
                         }
-                    if !fieldsOnDefault then ownForm
+                    if !fieldsOnData then ownForm
                     else if isSelfRef then selfProxy
-                    else UplcConstrOnDefault.fieldRepr(param)
+                    else UplcConstrOnData.fieldRepr(param)
                 }
                 idx -> ProductCaseClassRepresentation.ProdUplcConstr(idx, fieldReprs)
             }

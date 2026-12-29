@@ -4,24 +4,24 @@ package typegens
 import scalus.compiler.sir.*
 import scalus.uplc.Constant
 
-/** The forms of the fields of a `@UplcRepr(UplcConstrOnDefault)` type.
+/** The forms of the fields of a `@UplcRepr(UplcConstrOnData)` type.
   *
   * The value is a native `Constr(tag, fields)`, as with `UplcConstr`. They differ in what a field
   * holds when its type is a type parameter:
   *   - with `UplcConstr`, the field has the type argument's own form, a plain integer in
   *     `Cell[BigInt]`. Generic code does not know the type argument, so it can neither make nor
   *     read such a field, and a `Cell` is rebuilt where concrete code meets generic code;
-  *   - with `UplcConstrOnDefault`, the field has the form in which generic code holds a value of an
+  *   - with `UplcConstrOnData`, the field has the form in which generic code holds a value of an
   *     abstract type (`defaultTypeVarReperesentation`): `Data`, and a function that takes and
   *     returns its values so.
   *
   * So the forms come from the declaration alone, and never from the type arguments. Generic and
   * concrete code agree on them, and the constructor converts its arguments to them.
   */
-private[lowering] object UplcConstrOnDefault {
+private[lowering] object UplcConstrOnData {
 
     /** The name in the `uplcRepr` annotation. */
-    val Name = "UplcConstrOnDefault"
+    val Name = "UplcConstrOnData"
 
     /** The form of a field whose type is a type parameter. */
     val TypeParameterRepr: LoweredValueRepresentation =

@@ -103,7 +103,7 @@ Independent of which backend is chosen, the `@UplcRepr` annotation overrides how
 | `Data` | Keep as raw `Data`, no structural encoding |
 | `BuiltinArray` | Array-like structure |
 | `UplcConstr` | Native `constr` term instead of `Data`: cheap to build and match, for values that stay inside the script. Fields have their types' own forms, so a `BigInt` is a plain integer |
-| `UplcConstrOnDefault` | Native `constr` term, for a type with type parameters that generic code builds or reads. A field whose type is a type parameter is held as `Data`, whatever the type argument is |
+| `UplcConstrOnData` | Native `constr` term, for a type with type parameters that generic code builds or reads. A field whose type is a type parameter is held as `Data`, whatever the type argument is |
 
 ```scala mdoc:compile-only copy showLineNumbers
 import scalus.compiler.annotations.{UplcRepr, UplcRepresentation}
@@ -118,22 +118,22 @@ case class PubKeyHash(hash: ByteString)
 case class AssocMap[K, V](inner: scalus.cardano.onchain.plutus.prelude.List[(K, V)])
 ```
 
-Use `UplcConstrOnDefault` for a value that a generic function returns or takes:
+Use `UplcConstrOnData` for a value that a generic function returns or takes:
 
 ```scala mdoc:compile-only copy showLineNumbers
 import scalus.compiler.{UplcRepr, UplcRepresentation}
 
-@UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
 case class Counted[A](value: A, count: BigInt)
 
 def step[A](c: Counted[A]): Counted[A] = Counted(c.value, c.count + 1)
 ```
 
 Generic code does not know what `A` is, so it cannot convert a `value` between `Data` and the form of
-`A`. With `UplcConstrOnDefault` it does not have to: the form of each field follows from the
+`A`. With `UplcConstrOnData` it does not have to: the form of each field follows from the
 declaration, and is the same in `Counted[A]` and in `Counted[BigInt]`. With `UplcConstr`, the compiler
 rebuilds the value where concrete code meets generic code. A list or an option can be annotated where it
-is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnDefault)`: matching on it is direct, and
+is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData)`: matching on it is direct, and
 its methods, such as `map`, first convert it to an ordinary list.
 
 `@UplcRepr` is most useful with the template-based backends (Scott Encoding and Sum of Products), where structural decisions affect every conversion. With V3 Lowering, types already stay as `Data` internally, so `@UplcRepr(UplcRepresentation.Data)` is the de-facto default.

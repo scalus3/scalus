@@ -368,8 +368,8 @@ object IntrinsicResolver {
         if argSirs0.isEmpty then return None
         val firstLoweredOnly = loweredArgs.head
         extractModuleAndMethod(head) match
-            case None                                                               => None
-            case Some(_) if typegens.UplcConstrOnDefault.isFormOf(firstLoweredOnly) =>
+            case None                                                            => None
+            case Some(_) if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly) =>
                 // The native list and option providers take elements in their types' own forms. The
                 // ordinary function takes them in the form that this value holds.
                 None
@@ -499,8 +499,8 @@ object IntrinsicResolver {
         pos: SIRPosition
     )(using lctx: LoweringContext): Option[LoweredValue] = {
         extractModuleAndMethod(f) match
-            case None                                                         => None
-            case Some(_) if typegens.UplcConstrOnDefault.isFormOf(loweredArg) =>
+            case None                                                      => None
+            case Some(_) if typegens.UplcConstrOnData.isFormOf(loweredArg) =>
                 // The native list and option providers take elements in their types' own forms. The
                 // ordinary function takes them in the form that this value holds.
                 None
