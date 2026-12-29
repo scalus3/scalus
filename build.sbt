@@ -30,7 +30,7 @@ val scalusCompatibleVersion = scalusStableVersion
 
 // Bloxbean Cardano Client Library versions
 val cardanoClientLibVersion = "0.7.3"
-val yaciVersion = "0.4.7"
+val yaciVersion = "0.4.8"
 val yaciCardanoTestVersion = "0.1.0"
 val scalatestVersion = "3.2.20"
 val scalatestPlusScalacheckVersion = "3.2.20.0"
@@ -188,7 +188,7 @@ val jvmReleaseTarget = Compile / scalacOptions ++= {
 // each supported version is a distinct artifact and all of them are published.
 val publishOnlyLts = publish / skip := (scalaVersion.value != scala3LtsVersion)
 
-val fs2Version = "3.14.0"
+val fs2Version = "3.16.0"
 
 // Compilation profiling options for analyzing compilation time
 lazy val profilingScalacOptions = Seq(
@@ -745,7 +745,7 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
           val classpath = (Test / fullClasspath).value.map(entry => Digest(entry.data))
           Digest((scalusPlugin / Compile / packageBin).value) +: classpath
       },
-      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.86",
+      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87",
       libraryDependencies += "org.scalus" % "scalus-crypto-jni" % "0.1.0",
       // Ethereum KZG ceremony JSON is in scalus-ethereum-kzg-ceremony resources, needed for benchmark tests
       Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "scalus-ethereum-kzg-ceremony" / "src" / "main" / "resources"
@@ -1226,7 +1226,7 @@ lazy val bench = project
       Jmh / run / baseDirectory := baseDirectory.value,
       libraryDependencies += "org.slf4j" % "slf4j-simple" % slf4jVersion,
       libraryDependencies += "com.bloxbean.cardano" % "cardano-client-lib" % cardanoClientLibVersion,
-      libraryDependencies += "com.fasterxml.jackson.core" % "jackson-databind" % "2.22.4",
+      libraryDependencies += "com.fasterxml.jackson.core" % "jackson-databind" % "2.23.1",
       libraryDependencies += "io.bullet" %% "borer-core" % borerVersion,
       libraryDependencies += "io.bullet" %% "borer-derivation" % borerVersion
     )
@@ -1371,7 +1371,7 @@ lazy val scalusCardanoLedger = crossProject(JSPlatform, JVMPlatform)
       ),
       // For tx builder
       libraryDependencies += "com.bloxbean.cardano" % "cardano-client-lib" % cardanoClientLibVersion,
-      libraryDependencies += "com.outr" %% "scribe" % "3.19.0", // logging
+      libraryDependencies += "com.outr" %% "scribe" % "3.19.1", // logging
       libraryDependencies ++= Seq(
         "dev.optics" %% "monocle-core" % monocleVersion,
         "dev.optics" %% "monocle-macro" % monocleVersion,
@@ -1605,7 +1605,7 @@ lazy val scalusCardanoLedgerIt = project
       libraryDependencies += "org.slf4j" % "slf4j-simple" % slf4jVersion % "test",
       libraryDependencies += "com.lihaoyi" %% "upickle" % "4.4.3" % "test",
       libraryDependencies += "com.lihaoyi" %% "requests" % "0.9.3" % "test",
-      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.86" % "test",
+      libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87" % "test",
       libraryDependencies += "org.scalus" % "scalus-crypto-jni" % "0.1.0",
       libraryDependencies += "com.lihaoyi" %% "pprint" % pprintVersion % "test",
       // Testcontainers for Yaci DevKit integration tests
