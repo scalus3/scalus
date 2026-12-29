@@ -2,8 +2,30 @@
 
 ## Unreleased
 
+### Highlights
+
+- **Use your own Cardano node as the provider.** `KupmiosProvider` serves UTxO queries, protocol
+  parameters and submission from Ogmios and Kupo, with no hosted API key. For a hosted API,
+  `BlockfrostProvider` now also connects to Demeter, which Blockfrost names as its replacement.
+- **Test for protocol version 12 before mainnet has it.** The Emulator decodes and checks
+  transactions with Plutus V4 scripts, guards and the new certificates by the rules of version 12,
+  and scripts can use the batch 7 builtins. Sub-transactions and Plutus-script guards are not
+  supported yet.
+- **Catch before submission what the node refuses.** Scripts and transactions that passed in Scalus
+  and failed on chain, such as an integer or a bytestring over the bounds of a builtin, now fail in
+  Scalus too. The evaluator is tested on the Plutus 1.71 conformance corpus, the version of
+  cardano-node 11.2.4.
+- **See each change of a script's cost in the diff.** `scalus-testkit` pins the memory, steps, size
+  and fee of a test in a generated table. A test fails when one of them changes, and one run updates
+  the table.
+- **Prove a contract from sbt (experimental).** `sbt verify` runs the Lean proofs of a contract, and
+  a new documentation chapter takes you from the setup to the first proof.
+
 ### Upgrading
 
+- Recompile and test a contract that calls a local `def` with no parameter list, such as
+  `def check: Unit = require(...)`. Used as a statement, it was never called, so the script accepted
+  what the check refuses. It is called now, so the script gets a new hash and address.
 - The decoders of `MultiAsset`, `Mint` and `Value` need a `ProtocolVersion` in scope, for example
   `given ProtocolVersion = ProtocolVersion.conwayPV`. Compiled code keeps working and reads at
   protocol version 9.
@@ -138,8 +160,18 @@
   transaction, output, script, auxiliary data or block header, as in the ledger. It decodes from 12,
   and at every version in metadata and Plutus data. Write such strings with a definite length.
 
+- `TransactionBody` rejects a donation of zero, as it rejects a negative one. Use `None` for no
+  donation.
+- `Options` has a new field, `sirPasses`. Code compiled against 1.5.0 that builds or copies an
+  `Options` fails with `NoSuchMethodError` until it is recompiled.
+- `scalus-verification` (experimental): `==>` and `implies` are `==>:` and `implies_:`, which group
+  to the right.
+
 ### Added
 
+- Demeter as a provider: `BlockfrostProvider.demeterMainnet`, `demeterPreprod` and `demeterPreview`.
+  The sbt `deploy` task takes the base URL of a Blockfrost-compatible API from `--blockfrost-url` or
+  `BLOCKFROST_URL`, and then needs an explicit network.
 - `OgmiosProvider`: a `BlockchainProvider` over Ogmios alone. It serves protocol parameters, the tip,
   submission and UTxO queries by address and by input.
 - `KupoClient`: a client of the Kupo HTTP API with `matches`, `datum`, `script` and `health`.
@@ -147,6 +179,18 @@
   is the source of every UTxO that a query returns, and Kupo is the lookup index.
 - `ProtocolParams.fromOgmiosJson`: reads the protocol parameters from the JSON of Ogmios.
 - `Timelock.fromOgmiosJson`: reads a native script from the JSON of Ogmios.
+- `ProtocolParams.toCardanoCliJson`, and `CostModels.fromCardanoCliJson` and `toCardanoCliJson`: the
+  JSON of cardano-cli.
+- `scalus.json.Json` (experimental): a mutable JSON tree on jsoniter-scala with exact numbers, in the
+  style of `ujson.Value`.
+- Budget pins in `scalus-testkit`: mix `BudgetPinsSuite` into a suite and set `budgetTable`. Then
+  `assertSuccess(result, program)` pins an evaluation and `submitOk(tx)` a transaction. Run the suite
+  with `-Dscalus.budgets.update=true` to write the table.
+- `ScalusTest`: `assertSuccess`, `assertFailure`, `assertOutcome` and `buildFails`, and on an emulator
+  `submitOk`, `submitSetup` and `submitFails`. A failed assertion points at the line of the test.
+- `Options.sirPasses`: passes over SIR, each a `SirPass`, that the compiler runs before its own. A
+  library can remove a form that its scripts must not have.
+- Term DSL: `let`, `lets`, `caseOf`, `constr` and `constr0`, and `lam` over a list of names.
 - The batch 7 builtins of CIP-168 from protocol version 12, as plutus 1.73: `multiIndexArray`,
   `policies`, `assetCount`, `keepPolicies` and `dropPolicies`, in the CEK machine, `Builtins` and the JIT.
 - Plutus V4 scripts in transactions, from protocol version 12:
@@ -214,8 +258,17 @@
 - `costModels.PlutusV4` of the JavaScript `ProtocolParams`, present when the parameters have a V4 cost
   model, as those of preview do.
 
+- `scalus-verification` (experimental): statements over functions, `forAll[A => B]`, guarantees over
+  the parameters of `spend` with `Props.spending`, and `Spec.returnsWhen`, for when a function
+  returns.
+
 ### Changed
 
+- `ProtocolParams.fromBlockfrostJson`, `toBlockfrostJson` and `fromCardanoCliJson` keep the exact
+  value of a number, except thresholds and prices that no fraction of two `Long`s holds, which are
+  rounded to 18 places.
+- `BlockfrostProvider` sends a request again when the host answers HTTP 429, for about a minute, and
+  gives an `AuthenticationError` for HTTP 401 on submission.
 - The JavaScript `evaluator.evaluateTx`, `TxEvaluator`, `balanceTx`, `Emulator` and the deprecated
   `evalPlutusScripts`, and the bloxbean `ScalusTransactionEvaluator`, decode a transaction at the
   protocol version they are given, where they decoded it at 9, so a transaction with V4 scripts
@@ -258,16 +311,26 @@
   cases, none skipped.
 - `UplcCli.evalFlat` takes the semantics variants F and G, which need the `uplc` of Plutus 1.71 or
   later.
+- Dependency updates: Scala.js 1.23.0, Scala Native 0.5.13, jsoniter-scala 2.45.0, borer 1.19.0,
+  jackson-databind 2.23.1, Yaci 0.4.8, Bouncy Castle 1.87.
+- Snapshot versions have no javadoc jar.
 
 ### Deprecated
 
+- `scalus-testkit`: `EvalTestDsl`, `ResultAssertions`, `MultiResultAssertions` and `Expected`: use
+  `EvalTestKit.assertEvalEq`, or `assertSuccess` and `assertFailure` for a `Result`.
+  `BaseValidatorTest`: use `ScalusTest`. `assertScriptFail`: use `buildFails`.
+  `ScalaCompilerVersion`: use budget pins.
+- `ProtocolParams.blockfrostParamsReadWriter` and `cardanoCliParamsReadWriter`, and
+  `CostModels.cardanoCliReadWriter`: use the `from...Json` and `to...Json` methods.
+- `scalus.utils.DynJson`: use `scalus.json.DynJson`.
 - The constructor, `apply` and `copy` of `TransactionWitnessSet` without `plutusV4Scripts`, and
   `AuxiliaryData.given_Decoder_AuxiliaryData`, which reads at protocol version 9; kept for code
   compiled against 1.5.0.
 - The given decoders of 1.5.0 of `TransactionOutput`, `ScriptRef`, `Script`, `Script.Native`,
-  `Timelock`, `RedeemerTag` and `Utxo`, and `Utxos.mapDecoder`, `pairsDecoder` and
-  `mapOrPairsDecoder` without a protocol version, which read at protocol version 9; kept for code
-  compiled against 1.5.0.
+  `Timelock`, `RedeemerTag`, `Utxo`, `MultiAsset`, `Mint` and `Value`, and `Utxos.mapDecoder`,
+  `pairsDecoder` and `mapOrPairsDecoder` without a protocol version, which read at protocol version
+  9; kept for code compiled against 1.5.0.
 - `Script.fromCbor(cbor)`, `Script.Native.fromCbor(cbor)` and `Timelock.fromCbor(cbor)`, which read
   at protocol version 9. Use the overloads that take the protocol version.
 - `Certificate.given_Decoder_Certificate`, which reads at protocol version 9; kept for code
@@ -290,6 +353,16 @@
 
 ### Fixed
 
+- The compiler calls a method with no parameter list wherever the code names it. A local
+  `def check: Unit` used as a statement was never called, and most other uses of such a method did
+  not compile.
+- A method with an empty parameter list beside another one, such as `def f()(x: A)`, compiles.
+- `Unit` as a type argument, as in `Option[Unit]` or `List[Unit]`, has the `Data` form
+  `Constr 0 []`; it did not compile, or failed at run time (#552).
+- `ToData.derived` and `FromData.derived` work for a type with type parameters, such as `Box[A]`, and
+  agree with the on-chain representation (#551).
+- Two threads can compile copies of one script at the same time; it could throw
+  `ArrayIndexOutOfBoundsException`.
 - `==` and `hashCode` of `Data`, and so the `equalsData` builtin, overflowed the stack on data
   nested a few thousand levels deep, which a transaction can hold: they now recurse at most 128
   levels and continue below them from a list on the heap (#420).
@@ -381,8 +454,16 @@
   backend failed at run time: the lowering forced the comparison builtin.
 - A bound constant pattern, `case n @ "a" =>`, keeps its name. A match on 5 or more constants
   compares them in source order; the order followed a hash before.
-- A CBOR byte string of an indefinite length, and a metadata text of one, with a chunk that itself
-  has an indefinite length fails to decode, as in the ledger.
+- A V3 script context has no donation when the donation is zero, in the Bloxbean `Interop` too, as in
+  the ledger.
+- `UnitInterval` and `NonNegativeInterval` convert to the nearest `Double`; the last digit could be
+  wrong.
+- A Plutus V4 script file has the type `PlutusScriptV4`: it was written as `PlutusScriptV3`, and could
+  not be read.
+- `BuiltinCostModel.fromJsonString` reads what `toJsonString` writes; it threw on a constant cost.
+- The `vr` interpolator of the Term DSL keeps its arguments: `vr"o$j"` gave the variable `o`.
+- `SIRType` converts the types of all builtins from UPLC, and `SIR.Let` accepts a single binding named
+  `args`; both threw.
 
 ## 1.5.0 (2026-11-04)
 
