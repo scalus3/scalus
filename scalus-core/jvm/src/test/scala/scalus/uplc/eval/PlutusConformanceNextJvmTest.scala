@@ -5,11 +5,11 @@ package eval
 /** The conformance corpus of a later plutus than the production node's, run at protocol version 12
   * (Dijkstra): `plutus-next`, which `flake.nix` links to the sources of plutus 1.73.0.0.
   *
-  * The pinned corpus ([[PlutusConformanceJvmTest]], plutus 1.70) follows the production node at
-  * protocol version 11. This one checks what plutus changed for protocol version 12 since: builtin
-  * semantics variant G, the programs of Plutus Core 1.2.0, the batch 7 builtins (CIP-168). Every
-  * case runs on the machine of protocol version 12, as a program of the version it declares, with
-  * the reference cost models of that plutus, from which its budgets come.
+  * The pinned corpus ([[PlutusConformanceJvmTest]], plutus 1.71) follows the production node at
+  * protocol version 11. This one checks protocol version 12: builtin semantics variant G, the
+  * programs of Plutus Core 1.2.0, the batch 7 builtins (CIP-168). Every case runs on the machine of
+  * protocol version 12, as a program of the version it declares, with the reference cost models of
+  * that plutus, from which its budgets come.
   */
 class PlutusConformanceNextJvmTest extends PlutusConformanceTest {
 
@@ -32,10 +32,4 @@ class PlutusConformanceNextJvmTest extends PlutusConformanceTest {
     override protected def checksPinnedCorpus: Boolean = false
 
     override protected def vmFor(name: String): PlutusVM = dijkstraVM
-
-    override protected def evaluatedVersion(
-        name: String,
-        declared: (Int, Int, Int)
-    ): (Int, Int, Int) =
-        declared
 }

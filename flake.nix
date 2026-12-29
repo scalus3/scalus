@@ -5,13 +5,13 @@
     # Gives the `uplc` binary and the `plutus-conformance` test corpus. Keep it at the plutus-core
     # version of the latest production cardano-node. IOG caches `uplc` for Linux only, so on macOS a
     # bump compiles Plutus from source once (1-2 h).
-    plutus.url = "github:IntersectMBO/plutus/1.70.0.0";
+    plutus.url = "github:IntersectMBO/plutus/1.71.0.0";
     # The sources of a later plutus, for its conformance corpus and reference cost models only:
     # `PlutusConformanceNextJvmTest` runs them at protocol version 12, the Dijkstra changes the
     # production node does not have yet. Linked as `plutus-next`; nothing is built from it.
     plutus-next = { url = "github:IntersectMBO/plutus/1.73.0.0"; flake = false; };
-    # The C crypto libraries exactly as cardano-node 11.1.3 links them: its root iohkNix input
-    # (iohk-nix 74bae4f8). Keep in step with CONTRIBUTING.md "Keeping crypto libraries in sync".
+    # The C crypto libraries exactly as cardano-node 11.2.4 links them: its root iohkNix input
+    # (iohk-nix cea7b9b1). Keep in step with CONTRIBUTING.md "Keeping crypto libraries in sync".
     sodium = { url = "github:input-output-hk/libsodium/dbb48cce5429cb6585c9034f002568964f1ce567"; flake = false; };
     secp256k1 = { url = "github:bitcoin-core/secp256k1/acf5c55ae6a94e5ca847e07def40427547876101"; flake = false; };
     blst = { url = "github:supranational/blst/6d960cd05d6fe2b5bc9ba161edf0c1a131b87c4c"; flake = false; };
@@ -81,7 +81,7 @@
         ];
       });
 
-      # Mirrors iohk-nix overlays/crypto/*.nix at 74bae4f8. Only packaging differs: static
+      # Mirrors iohk-nix overlays/crypto/*.nix at cea7b9b1. Only packaging differs: static
       # archives with position-independent code, linked into one JNI library.
       # On macOS the archives target the same oldest release as the JNI library (Makefile
       # MACOS_MIN), or the linker warns about objects built for a newer macOS. The stdenv preHook
@@ -216,11 +216,11 @@
       # takes it instead of plutus.packages.uplc, whose evaluation fetches haskell.nix, hackage
       # and CHaP (4.3 GB of flake inputs). The release has no macOS binary, so macOS keeps the
       # build from source. Bump it with the `plutus` input.
-      uplcRelease = pkgs.runCommand "uplc-1.70.0.0"
+      uplcRelease = pkgs.runCommand "uplc-1.71.0.0"
         {
           src = pkgs.fetchurl {
-            url = "https://github.com/IntersectMBO/plutus/releases/download/1.70.0.0/uplc-x86_64-linux-ghc96";
-            hash = "sha256-+w3d9qxw9P3K89a+g8sdBgmNlFUhSaUm6DsvrJmTEjM=";
+            url = "https://github.com/IntersectMBO/plutus/releases/download/1.71.0.0/uplc-x86_64-linux-ghc96";
+            hash = "sha256-QyHJNMi9fomJnDmhs/V+b8utNCMjCK7LVdb821fOtOg=";
           };
         } ''install -Dm755 $src $out/bin/uplc'';
       ciUplc = if system == "x86_64-linux" then uplcRelease else uplc;

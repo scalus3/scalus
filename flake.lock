@@ -773,16 +773,16 @@
         "pre-commit-hooks": "pre-commit-hooks"
       },
       "locked": {
-        "lastModified": 1790097653,
-        "narHash": "sha256-aQfFc8wYXBusMWlBiJxnmWkh6kwYl5yEm2fFrkiDU/Y=",
+        "lastModified": 1790709417,
+        "narHash": "sha256-8rUWUZd6/ZoQrpfrS0JvX+zY55wGktXTMxQwFl0r6YA=",
         "owner": "IntersectMBO",
         "repo": "plutus",
-        "rev": "507cab8cf6192e5143f12be5b2d3005a2928dc6d",
+        "rev": "261766ad1d582bce8c86bad1af7a3b0e5355b21c",
         "type": "github"
       },
       "original": {
         "owner": "IntersectMBO",
-        "ref": "1.70.0.0",
+        "ref": "1.71.0.0",
         "repo": "plutus",
         "type": "github"
       }

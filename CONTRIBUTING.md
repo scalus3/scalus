@@ -101,7 +101,7 @@ Do the steps in order. Each step tells you which file or command to use.
    pre-release. Read its pins:
 
    ```bash
-   NODE=11.1.3
+   NODE=11.2.4
    gh release view $NODE -R IntersectMBO/cardano-node --json body --jq .body |
      grep -E '^\| (plutus-core|plutus-ledger-api|cardano-ledger-conway|cardano-crypto-class) '
    ```
@@ -114,8 +114,9 @@ Do the steps in order. Each step tells you which file or command to use.
      `nix flake update plutus`, enter the devshell again so it relinks `plutus-conformance`, then
      run the conformance tests on JVM, JS and Native. IOG caches `uplc` for Linux only, so on macOS
      the first shell after a bump compiles Plutus from source for 1-2 hours. Read the Plutus CHANGELOG
-     for new builtins and cost model changes
-     (`scalus-core/shared/src/main/resources/builtinCostModel*.json`).
+     for new builtins and cost model changes. The conformance tests take the reference cost models
+     from the Plutus sources. Change `scalus-core/shared/src/main/resources/builtinCostModel*.json`
+     only when mainnet enacts new numbers.
    - **The next Plutus**: the `plutus-next` input (sources only, linked as `plutus-next`) gives the
      corpus and reference cost models of a later Plutus, which `PlutusConformanceNextJvmTest` runs
      at the next protocol version. Keep it at the latest Plutus release; once the node reaches it,
@@ -356,14 +357,14 @@ cardano-node release**. Check this on every cardano-node release and every Plutu
 
 ### Current state
 
-Last checked against cardano-node 11.1.3 (plutus-core 1.70.0.0) on 2026-11-04.
+Last checked against cardano-node 11.2.4 (plutus-core 1.71.0.0) on 2026-12-29.
 
-| Library | cardano-node 11.1.3 | Scalus JVM | Scalus Native |
+| Library | cardano-node 11.2.4 | Scalus JVM | Scalus Native |
 |---|---|---|---|
 | libsodium (Ed25519) | `input-output-hk/libsodium` `dbb48cce5429cb6585c9034f002568964f1ce567` (1.0.18 code) | same, via `scalus-crypto-jni` | system libsodium (nixpkgs) |
 | libsecp256k1 | v0.3.2 `acf5c55ae6a94e5ca847e07def40427547876101` | same, via `scalus-crypto-jni` | system libsecp256k1 (nixpkgs) |
 | blst | v0.3.15 `6d960cd05d6fe2b5bc9ba161edf0c1a131b87c4c` | same, via `scalus-crypto-jni` | system blst (nixpkgs) |
-| Plutus conformance corpus | plutus-core 1.70.0.0 | 1.70.0.0 (`plutus` input in `flake.nix`) | same |
+| Plutus conformance corpus | plutus-core 1.71.0.0 | 1.71.0.0 (`plutus` input in `flake.nix`) | same |
 
 The JVM needs `scalus-crypto-jni`'s native library: Linux with glibc 2.34+, macOS 11+ (arm64) or
 10.15+ (x64), or Windows x64. JavaScript uses `@noble/curves` and cannot link these libraries.
@@ -377,7 +378,7 @@ the parity, conformance and property tests guard it.
    other `iohkNix` nodes (for example from `cardano-dev`) with other pins.
 
    ```bash
-   NODE=11.1.3
+   NODE=11.2.4
    curl -sL https://raw.githubusercontent.com/IntersectMBO/cardano-node/$NODE/flake.lock |
      jq -r '.nodes as $n | $n[$n.root.inputs.iohkNix].inputs | to_entries[]
        | select(.key | test("sodium|secp256k1|blst"))

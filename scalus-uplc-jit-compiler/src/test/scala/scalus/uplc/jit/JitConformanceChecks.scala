@@ -34,13 +34,13 @@ trait JitConformanceChecks extends PlutusConformanceTest {
     /** Runs each case on the machine the shared suite runs it on ([[vmFor]]): the cases that case
       * on `Data` (`term/constant-case/data`) compiled for and run at Dijkstra (PV12), all others at
       * van Rossem (PV11). The JIT generates code for one protocol version and one Plutus Core
-      * version ([[evaluatedVersion]]), so both are chosen when the case is compiled.
+      * version (the one the program declares), so both are chosen when the case is compiled.
       */
     override protected def check(name: String): Unit = test(name) {
         val outcome = parseScoped(readFile(s"$path/$name.uplc")) match
             case None => Outcome.ParseError
             case Some(program) =>
-                run(program.term, evaluatedVersion(name, program.version), vmFor(name))
+                run(program.term, program.version, vmFor(name))
         assert(matches(name, outcome), s"$name: $outcome")
     }
 

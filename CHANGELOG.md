@@ -237,6 +237,10 @@
 - A decoded transaction body keeps the order of its required signers (key 14), where it sorted
   them, so a body whose signers are not sorted re-encodes with other bytes than before. A printed
   body lists its `guards` in place of `requiredSigners`.
+- The conformance tests run on the Plutus 1.71.0.0 corpus, the version of cardano-node 11.2.4: 1009
+  cases, none skipped.
+- `UplcCli.evalFlat` takes the semantics variants F and G, which need the `uplc` of Plutus 1.71 or
+  later.
 
 ### Deprecated
 

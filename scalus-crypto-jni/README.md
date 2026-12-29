@@ -6,7 +6,7 @@ BLS12-381, so its verdicts match the node's.
 
 ## Pinned libraries
 
-Pinned to cardano-node 11.1.3, through its root `iohkNix` input (iohk-nix `74bae4f8`):
+Pinned to cardano-node 11.2.4, through its root `iohkNix` input (iohk-nix `cea7b9b1`):
 
 | Library | Commit | Version |
 |---|---|---|

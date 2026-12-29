@@ -41,13 +41,18 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
     }
 
     /** The directory of the reference cost models `builtinCostModelE.json` and
-      * `cekMachineCostsE.json` of the corpus's plutus: the copies in Scalus's resources, of the
-      * pinned plutus.
+      * `cekMachineCostsE.json` of the corpus's plutus.
+      *
+      * `plutus-conformance` is a link into the sources of the pinned plutus, so `..` is the root of
+      * those sources. The copies in Scalus's resources do not fit: they hold the numbers mainnet
+      * enacted, and plutus 1.71 recalibrated `insertCoin`, `unionValue`, `scaleValue` and
+      * `unValueData`.
       */
-    protected def referenceCostModels: String = "scalus-core/shared/src/main/resources"
+    protected def referenceCostModels: String =
+        "plutus-conformance/../plutus-core/cost-model/data"
 
-    /** Whether the checks that hold of the pinned corpus only run: of its cases that case on
-      * `Data`, which declare 1.1.0 there (see [[evaluatedVersion]]).
+    /** Whether the checks that hold of the pinned corpus only run: it mixes the cases of van Rossem
+      * (PV11) and of Dijkstra (PV12), and [[needsDijkstra]] tells them apart.
       */
     protected def checksPinnedCorpus: Boolean = true
 
@@ -65,37 +70,20 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
         PlutusVM.makePlutusV3VM(referenceParams, MajorProtocolVersion.dijkstraPV)
 
     /** Since 1.69 the corpus cases on `Data.Constr` (term/constant-case/data), which Plutus enables
-      * only from Dijkstra (PV12). Only those cases run on [[dijkstraVM]], so the rest of the corpus
-      * checks the protocol version mainnet runs.
+      * only from Dijkstra (PV12), and since 1.71 only in programs of Plutus Core 1.2.0, which those
+      * cases declare. Only they run on [[dijkstraVM]], so the rest of the corpus checks the
+      * protocol version mainnet runs.
       */
     protected def needsDijkstra(name: String): Boolean =
         name.startsWith("term/constant-case/data/")
 
-    /** The Plutus Core version a case is evaluated as: the version its program declares, as the
-      * Plutus runner evaluates it (`defaultCaserBuiltinFor newestPV v` in plutus-conformance
-      * `CekEvaluator.hs`), except for the cases that case on `Data`.
-      *
-      * Plutus 1.71 made `case` on `Data` need Plutus Core 1.2.0 and changed those cases only by
-      * declaring 1.2.0: their programs, results and budgets stayed the same. The pinned corpus
-      * (plutus 1.70.0.0, the version of the production node) still declares 1.1.0, so its cases run
-      * as programs of 1.2.0, as the newer corpus has them. A 1.1.0 program fails there, which "the
-      * cases that case on Data fail at Dijkstra as programs of 1.1.0" checks.
+    /** Evaluates `term` as a program of the version its case declares, as the Plutus runner does
+      * (`defaultCaserBuiltinFor newestPV v` in plutus-conformance `CekEvaluator.hs`)
       */
-    protected def evaluatedVersion(name: String, declared: (Int, Int, Int)): (Int, Int, Int) =
-        if needsDijkstra(name) then PlutusCoreVersion.v120 else declared
-
-    /** Evaluates `term`, of the program of the case `name` that declares `declared`, as the Plutus
-      * runner does
-      */
-    protected def evaluate(
-        name: String,
-        term: Term,
-        declared: (Int, Int, Int),
-        vm: PlutusVM
-    ): Result =
+    protected def evaluate(term: Term, declared: (Int, Int, Int), vm: PlutusVM): Result =
         vm.runWithBudgetTracking(
           DeBruijn.deBruijnTerm(term),
-          evaluatedVersion(name, declared),
+          declared,
           CountingBudgetSpender(),
           profiling = false,
           tracing = true,
@@ -160,7 +148,7 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             val dijkstraCases = discoveredCases.filter(needsDijkstra)
             assert(dijkstraCases.nonEmpty, "no corpus case needs Dijkstra; remove needsDijkstra")
             for name <- dijkstraCases do
-                eval(name, readFile(s"$path/$name.uplc"), plutusVM) match
+                eval(readFile(s"$path/$name.uplc"), plutusVM) match
                     case Right(_: Result.Failure) =>
                     case other => fail(s"$name does not need Dijkstra: at PV11 it gives $other")
         }
@@ -174,19 +162,8 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             assert(succeeding.nonEmpty)
             for name <- succeeding do
                 val program = parseScoped(readFile(s"$path/$name.uplc")).getOrElse(fail(name))
-                assert(
-                  program.version == PlutusCoreVersion.v110,
-                  s"$name declares ${program.version}: the corpus has the cases of plutus 1.71 or " +
-                      "later, so remove evaluatedVersion"
-                )
-                val result = dijkstraVM.runWithBudgetTracking(
-                  DeBruijn.deBruijnTerm(program.term),
-                  program.version,
-                  CountingBudgetSpender(),
-                  profiling = false,
-                  tracing = false,
-                  validateResult = false
-                )
+                assert(program.version == PlutusCoreVersion.v120, name)
+                val result = evaluate(program.term, PlutusCoreVersion.v110, dijkstraVM)
                 assert(result.isFailure, s"$name succeeds as a program of 1.1.0")
         }
 
@@ -222,9 +199,9 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             Try(DeBruijn.deBruijnTerm(program.term, throwOnFreeVariable = true)).isSuccess
         }
 
-    private def eval(name: String, code: String, vm: PlutusVM): Either[Error, Result] = {
+    private def eval(code: String, vm: PlutusVM): Either[Error, Result] = {
         parseScoped(code) match
-            case Some(program) => Right(evaluate(name, program.term, program.version, vm))
+            case Some(program) => Right(evaluate(program.term, program.version, vm))
             case None          => Left("parse/decode error")
     }
 
@@ -245,7 +222,7 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             val code = readFile(s"$path/$name.uplc")
             val expected = readFile(s"$path/$name.uplc.expected")
             assertOutcome(
-              eval(name, code, vmFor(name)),
+              eval(code, vmFor(name)),
               parseExpected(expected),
               expectedBudget(name)
             )
@@ -315,7 +292,7 @@ abstract class PlutusConformanceTest extends AnyFunSuite:
             val actual: Either[Error, Result] = decoded match
                 case Some(program) =>
                     val named = program.toProgram
-                    Right(evaluate(name, named.term, named.version, vmFor(name)))
+                    Right(evaluate(named.term, named.version, vmFor(name)))
                 case None => Left("parse/decode error")
             assertOutcome(actual, flatExpected(name), expectedBudget(name))
         }
