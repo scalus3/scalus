@@ -58,16 +58,39 @@ class IndefiniteLengthTest
     test("Certificate")(decodesIndefinite[Certificate])
     test("Block")(decodesIndefinite[Block])
 
-    test("a value with assets fails in the indefinite form") {
-        // The ledger decodes the pair with `RecD` up to protocol version 11 (Mary/Value.hs), which
-        // looks for the break before the elements (`decodeCount`, Decoding/Coders.hs)
+    test("a value with assets decodes in the indefinite form from protocol version 12") {
+        // Up to protocol version 11 the ledger decodes the pair with `RecD` (Mary/Value.hs), which
+        // looks for the break before the elements (`decodeCount`, Decoding/Coders.hs). From 12 it
+        // uses `decodeRecordNamed`, which takes both forms.
         val assets = value(MultiAsset.asset(ScriptHash.fromHex("01" * 28), AssetName.empty, 1))
-        def decode(item: Item) = {
+        def decode(item: Item, pv: ProtocolVersion) = {
+            given ProtocolVersion = pv
             given OriginalCborByteArray = OriginalCborByteArray(cbor(item))
-            Cbor.decode(cbor(item)).to[Value].valueTry
+            // so that a failure is the decoder's own, not that of bytes it left unread
+            Cbor.decode(cbor(item)).withPrefixOnly.to[Value].valueTry
         }
-        assert(decode(cborArray(value(1), assets)).isSuccess)
-        assert(decode(indefiniteArray(value(1), assets)).isFailure)
+        val definite = cborArray(value(1), assets)
+        val indefinite = indefiniteArray(value(1), assets)
+        for pv <- Seq(ProtocolVersion.conwayPV, ProtocolVersion.vanRossemPV) do
+            assert(decode(definite, pv).isSuccess, pv)
+            assert(decode(indefinite, pv).isFailure, pv)
+        val pv12 = ProtocolVersion.dijkstraPV
+        assert(decode(indefinite, pv12).get == decode(definite, pv12).get)
+        for array <- Seq[Seq[Item] => Item](cborArray(_*), indefiniteArray(_*)) do
+            assert(decode(array(Seq(value(1))), pv12).isFailure)
+            assert(decode(array(Seq(value(1), assets, value(1))), pv12).isFailure)
+    }
+
+    test("an output of any era decodes with a value in the indefinite form") {
+        // the chain state may hold an output made at protocol version 12
+        val address = value(ByteString.fromHex("61" + "01" * 28))
+        val assets = value(MultiAsset.asset(ScriptHash.fromHex("01" * 28), AssetName.empty, 1))
+        def decode(output: Item) = {
+            given OriginalCborByteArray = OriginalCborByteArray(cbor(output))
+            Cbor.decode(cbor(output)).to(using Decoder(TransactionOutput.readFromAnyEra(_))).value
+        }
+        val indefinite = decode(cborArray(address, indefiniteArray(value(1), assets)))
+        assert(indefinite == decode(cborArray(address, cborArray(value(1), assets))))
     }
 
     test("a record with an element too many or too few fails in both forms") {

@@ -294,7 +294,7 @@ object TransactionOutput:
             r.validationFailure(s"Expected 2 or 3 elements for ShelleyTransactionOutput, got $size")
 
         val address = Address.read(r)
-        val value = Value.read(r)(using assetsVersion)
+        val value = Value.read(r, assetsVersion)
 
         val datumHash =
             if size == 2 || (size == -1 && r.tryReadBreak()) then None
@@ -322,7 +322,7 @@ object TransactionOutput:
                 address = Some(Address.read(r))
                 true
             case 1 =>
-                value = Some(Value.read(r)(using assetsVersion))
+                value = Some(Value.read(r, assetsVersion))
                 true
             case 2 =>
                 datumOption = Some(r.read[DatumOption]())

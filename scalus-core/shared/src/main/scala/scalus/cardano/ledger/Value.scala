@@ -130,16 +130,25 @@ object Value:
     object given_Decoder_Value extends Decoder[Value]:
         def read(r: Reader): Value = Value.read(r)(using ProtocolVersion.conwayPV)
 
-    /** Reads a value as the ledger does at protocol version `pv`, see [[decoder]]. */
-    private[ledger] def read(r: Reader)(using ProtocolVersion): Value =
-        if r.hasArrayHeader then
-            val size = r.readArrayHeader()
-            if size != 2 then
-                r.validationFailure(s"Expected 2 elements for MultiAssetValue, got $size")
+    /** Reads a value as the ledger does at protocol version `pv`, see [[decoder]].
+      *
+      * The pair of coin and assets may have an indefinite length from protocol version 12: up to 11
+      * the ledger refuses that form (`decodeMaryValueInternalPair` in Mary/Value.hs).
+      */
+    private[ledger] def read(r: Reader)(using pv: ProtocolVersion): Value =
+        read(r, assetsVersion = pv)
 
+    /** Reads a value as at protocol version `pv`, but its assets by the rules of `assetsVersion`,
+      * see `TransactionOutput.readFromAnyEra`.
+      */
+    private[ledger] def read(r: Reader, assetsVersion: ProtocolVersion)(using
+        pv: ProtocolVersion
+    ): Value =
+        if r.hasArrayHeader || (r.hasArrayStart && pv >= ProtocolVersion.dijkstraPV) then
+            val unbounded = r.readArrayOpen(2)
             val coin = r.read[Coin]()
-            val multiAsset = MultiAsset.read(r)
-            new Value(coin, multiAsset)
+            val multiAsset = MultiAsset.read(r)(using assetsVersion)
+            r.readArrayClose(unbounded, new Value(coin, multiAsset))
         else
             // Single coin value
             val coin = r.read[Coin]()
