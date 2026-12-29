@@ -3,7 +3,7 @@ package scalus.cardano.ledger
 import io.bullet.borer.Tag.EmbeddedCBOR
 import io.bullet.borer.*
 import org.typelevel.paiges.Doc
-import scalus.uplc.builtin.Data
+import scalus.uplc.builtin.{ByteString, Data}
 import scalus.utils.{Pretty, Style}
 
 /** Represents a datum option in Cardano outputs */
@@ -105,7 +105,7 @@ object DatumOption:
                         r.validationFailure(s"Expected tag 24 for Data, got $tag")
 
                     // Read the embedded CBOR bytes
-                    val bytes: Array[Byte] = r.readBytes()
+                    val bytes = r.read[ByteString]().bytes
 
                     // The tag-24 payload is exactly the datum's CBOR: keep it, spec [SC-13c]
                     (2, DatumOption.Inline.fromCbor(bytes))

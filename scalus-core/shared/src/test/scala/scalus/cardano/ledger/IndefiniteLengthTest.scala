@@ -133,4 +133,19 @@ class IndefiniteLengthTest
             assertRejected(decode(address, amount, 4 -> value(1))(indefinite), "Unknown key 4")
             assertRejected(decode(address, amount, amount)(indefinite), "Repeated key 1")
     }
+
+    test("a string of an indefinite length holds only chunks of a definite length") {
+        // decodeBytesIndefLen and decodeStringIndefLen in cardano-ledger-binary, Decoding/Decoder.hs
+        def decode[A: Decoder](hex: String) =
+            Cbor.decode(ByteString.fromHex(hex).bytes).to[A].valueTry
+        val bytes = ByteString.fromHex("0102")
+        assert(decode[ByteString]("5f41014102ff").get == bytes)
+        assert(decode[Metadatum]("5f41014102ff").get == Metadatum.Bytes(bytes))
+        assert(decode[Metadatum]("7f61616162ff").get == Metadatum.Text("ab"))
+        for nested <- Seq("5f5f4101ff4102ff", "5f41015f4102ffff", "5f5fffff") do
+            assert(decode[ByteString](nested).isFailure, nested)
+            assert(decode[Metadatum](nested).isFailure, nested)
+        for nested <- Seq("7f7f6161ff6162ff", "7f61617f6162ffff", "7f7fffff") do
+            assert(decode[Metadatum](nested).isFailure, nested)
+    }
 }

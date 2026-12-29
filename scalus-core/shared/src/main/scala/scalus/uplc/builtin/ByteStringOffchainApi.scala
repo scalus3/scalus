@@ -3,6 +3,8 @@ package scalus.uplc.builtin
 import io.bullet.borer.{Decoder, Encoder, Reader, Writer}
 import scalus.utils.Hex.hexToBytes
 
+import scala.collection.mutable.ArrayBuilder
+
 private trait ByteStringOffchainApi {
     self: ByteString.type =>
 
@@ -110,8 +112,16 @@ private trait ByteStringOffchainApi {
             w.writeBytes(value.bytes)
 
     given Decoder[ByteString] with
+        /** Reads a byte string of a definite length, or of an indefinite one, whose chunks must all
+          * have a definite length (`decodeBytesIndefLen` in cardano-ledger-binary): borer's
+          * `readBytes` also takes a chunk of an indefinite length.
+          */
         def read(r: Reader): ByteString =
-            ByteString.unsafeFromArray(r.readBytes())
+            if r.tryReadBytesStart() then
+                val bytes = new ArrayBuilder.ofByte
+                while !r.tryReadBreak() do bytes.addAll(r.readSizedBytes[Array[Byte]]())
+                ByteString.unsafeFromArray(bytes.result())
+            else ByteString.unsafeFromArray(r.readBytes())
 
     /** Platform-agnostic unsigned byte array comparison. Compares two byte arrays
       * lexicographically, treating bytes as unsigned values.

@@ -5,6 +5,7 @@ import io.bullet.borer.Tag.EmbeddedCBOR
 import org.typelevel.paiges.Doc.text
 import scalus.utils.Pretty
 import scalus.utils.Pretty.{ctr, inParens}
+import scalus.uplc.builtin.ByteString
 
 /** Represents a reference to a script in Cardano */
 case class ScriptRef(script: Script)
@@ -33,7 +34,7 @@ object ScriptRef:
         if tag != EmbeddedCBOR then r.validationFailure(s"Expected tag 24 for ScriptRef, got $tag")
 
         // Read the embedded CBOR bytes
-        val bytes: Array[Byte] = r.readBytes()
+        val bytes = r.read[ByteString]().bytes
 
         // Parse the bytes as a Script, keeping the bytes of a native script
         ScriptRef(Script.fromCbor(bytes, pv))

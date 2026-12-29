@@ -369,6 +369,8 @@
   backend failed at run time: the lowering forced the comparison builtin.
 - A bound constant pattern, `case n @ "a" =>`, keeps its name. A match on 5 or more constants
   compares them in source order; the order followed a hash before.
+- A CBOR byte string of an indefinite length, and a metadata text of one, with a chunk that itself
+  has an indefinite length fails to decode, as in the ledger.
 
 ## 1.5.0 (2026-11-04)
 

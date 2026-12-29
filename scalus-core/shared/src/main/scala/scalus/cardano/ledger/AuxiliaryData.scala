@@ -153,11 +153,24 @@ object Metadatum:
                     Metadatum.Bytes(r.read[ByteString]())
 
                 case DI.Text | DI.TextStart =>
-                    Metadatum.Text(r.readString())
+                    Metadatum.Text(readText(r))
 
                 case other =>
                     r.validationFailure(s"Unexpected data item for TransactionMetadatum: $other")
             }
+        }
+
+        /** Reads a text of a definite length, or of an indefinite one, whose chunks must all have a
+          * definite length (`decodeStringIndefLen` in cardano-ledger-binary).
+          */
+        private def readText(r: Reader): String = {
+            if r.tryReadTextStart() then
+                val text = new StringBuilder
+                while !r.tryReadBreak() do
+                    if !r.hasSizedTextBytes then r.unexpectedDataItem(expected = "Bounded Text")
+                    text ++= r.readString()
+                text.result()
+            else r.readString()
         }
 
 /** Represents auxiliary data in a Cardano transaction */
