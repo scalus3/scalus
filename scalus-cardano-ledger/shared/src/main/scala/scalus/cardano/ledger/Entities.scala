@@ -752,9 +752,9 @@ object TransactionException {
       * [[scalus.cardano.node.SubmitError.rule]], these are the names a Haskell ledger test asserts
       * on, for example `FeeTooSmallUTxO` or `CollectErrors`.
       *
-      * The names are those of protocol version 11. Below it the ledger raises
-      * `IncorrectDepositDELEG` for `DepositIncorrectDELEG` and `RefundIncorrectDELEG`, and
-      * `PPViewHashesDontMatch` for `ScriptIntegrityHashMismatch`.
+      * The names are those of cardano-node 11.2.4 (cardano-ledger-conway 1.24) at protocol version
+      *   11. Below it the ledger raises `IncorrectDepositDELEG` for `DepositIncorrectDELEG` and
+      *       `RefundIncorrectDELEG`, and `PPViewHashesDontMatch` for `ScriptIntegrityHashMismatch`.
       */
     def ledgerNames(ex: TransactionException): Seq[String] = {
         def when(pairs: (Boolean, String)*): Seq[String] = pairs.collect { case (true, n) => n }
@@ -800,7 +800,7 @@ object TransactionException {
             case e: StakeCertificatesException =>
                 when(
                   e.invalidDeposits.nonEmpty -> "DepositIncorrectDELEG",
-                  e.alreadyRegistered.nonEmpty -> "StakeKeyRegisteredDELEG",
+                  e.alreadyRegistered.nonEmpty -> "AccountAlreadyRegistered",
                   e.invalidRefunds.nonEmpty -> "RefundIncorrectDELEG",
                   e.nonZeroRewardAccounts.nonEmpty -> "StakeKeyHasNonZeroAccountBalanceDELEG",
                   e.delegateeStakePoolsNotRegistered.nonEmpty -> "DelegateeStakePoolNotRegisteredDELEG",
@@ -961,7 +961,7 @@ object TransactionException {
       // certificate kind keeps), POOL (eras/shelley/impl/src/Cardano/Ledger/Shelley/Rules/
       // Pool.hs:235-326), GOVCERT (C/Rules/GovCert.hs:193-275)
       "DepositIncorrectDELEG",
-      "StakeKeyRegisteredDELEG",
+      "AccountAlreadyRegistered",
       "RefundIncorrectDELEG",
       "StakeKeyHasNonZeroAccountBalanceDELEG",
       "DelegateeStakePoolNotRegisteredDELEG",

@@ -119,7 +119,7 @@ class LedgerNamesTest extends AnyFunSuite, ArbitraryInstances {
         Set(cred)
       ) -> Seq(
         "DepositIncorrectDELEG",
-        "StakeKeyRegisteredDELEG",
+        "AccountAlreadyRegistered",
         "RefundIncorrectDELEG",
         "StakeKeyHasNonZeroAccountBalanceDELEG",
         "DelegateeStakePoolNotRegisteredDELEG",

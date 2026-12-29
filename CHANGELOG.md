@@ -131,6 +131,9 @@
 - The Plutus memory limits and `minPoolCost` of `CardanoInfo.preprod` and `preview` are those of
   mainnet again: 16,500,000 per transaction, 72,000,000 per block, 170 ada. A test on them that
   needs more memory fails.
+- `TransactionException.ledgerNames`, and so `Emulator.ledgerFailures` in JavaScript and
+  `getLedgerFailureNames` in Java, give `AccountAlreadyRegistered` for `StakeKeyRegisteredDELEG`, as
+  cardano-node 11.2.4 renamed it.
 
 ### Added
 
