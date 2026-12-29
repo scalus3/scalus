@@ -85,6 +85,10 @@ trait SIRModuleAnnotation extends StaticAnnotation
   *       @UplcRepr(UplcRepresentation.UplcConstr)
   *       visited: List[Tile]
   *   )
+  *
+  *   // generic code makes and reads it, whatever `A` is
+  *   @UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+  *   case class Counted[A](value: A, count: BigInt)
   *   }}}
   */
 final class UplcRepr(repr: UplcRepresentation) extends StaticAnnotation

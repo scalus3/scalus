@@ -776,7 +776,13 @@ object ScalusRuntime {
                 typegens.SirTypeUplcGenerator.defaultRepresentation(elemType)
             case other => other
         val resolvedOutListRepr = SumCaseClassRepresentation.SumBuiltinList(resolvedOutElemRepr)
-        if elemType.isInstanceOf[SIRType.TypeVar] then
+        // Elements that are in the type variable's form already need no conversion, and no type.
+        val sameElementForm = input.representation match
+            case sum: SumCaseClassRepresentation.SumUplcConstr =>
+                resolvedOutElemRepr == typegens.UplcConstrOnDefault.TypeParameterRepr &&
+                sum.variants.values.forall(_.fieldReprs.headOption.forall(_ == resolvedOutElemRepr))
+            case _ => false
+        if elemType.isInstanceOf[SIRType.TypeVar] && !sameElementForm then
             val tv = elemType.asInstanceOf[SIRType.TypeVar]
             // Diagnostic dump for the unresolved-element-type failure.
             //

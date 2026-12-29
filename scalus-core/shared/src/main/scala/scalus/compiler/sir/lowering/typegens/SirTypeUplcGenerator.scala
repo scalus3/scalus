@@ -239,7 +239,7 @@ object SirTypeUplcGenerator {
                     // support ops for UplcConstr values are written against them and are lowered
                     // eagerly for every compile. If such a term reaches the output of a target
                     // without UPLC 1.1.0, ProgramFlatCodec refuses to encode it.
-                    case "UplcConstr" =>
+                    case "UplcConstr" | UplcConstrOnDefault.Name =>
                         if SIRType.isSum(tp) then SumCaseUplcConstrEmitter
                         else ProductCaseUplcConstrEmitter
                     case "Data" => DataSirTypeGenerator
@@ -260,6 +260,15 @@ object SirTypeUplcGenerator {
                 if SIRType.isSum(fieldType) then
                     SumCaseUplcConstrEmitter.defaultRepresentation(fieldType)
                 else ProductCaseUplcConstrEmitter.defaultRepresentation(fieldType)
+            case UplcConstrOnDefault.Name =>
+                if SIRType.isSum(fieldType) then
+                    SumUplcConstrOps.buildSumUplcConstr(fieldType, onDefault = true)
+                else
+                    ProdUplcConstrOps.buildProdUplcConstrRepr(
+                      fieldType,
+                      honorFieldAnnotations = true,
+                      onDefault = true
+                    )
             case "Data" =>
                 SirTypeUplcGenerator.defaultDataRepresentation(fieldType)
             case "DataData" =>
@@ -309,16 +318,17 @@ object SirTypeUplcGenerator {
                 )
                 val innerGenerator = SirTypeUplcGenerator(paramType, debug)
                 OneElementWrapperEmitter(innerGenerator)
-            case "UplcConstr" =>
+            case "UplcConstr" | UplcConstrOnDefault.Name =>
                 if lctx.uplc110Available then
                     if isSum then SumCaseUplcConstrEmitter
                     else ProductCaseUplcConstrEmitter
-                else uplcConstrFallback(tp, constrDecl, isSum)
+                else uplcConstrFallback(encoded, tp, constrDecl, isSum)
             case other =>
                 throw IllegalArgumentException(s"Unknown UplcRepresentation: $other")
         }
 
-    /** The generator for a `@UplcRepr(UplcConstr)` type on a target without UPLC 1.1.0.
+    /** The generator for a `@UplcRepr(UplcConstr)` or `@UplcRepr(UplcConstrOnDefault)` type on a
+      * target without UPLC 1.1.0.
       *
       * The annotation is an optimisation hint, so a type that can also be Data-encoded falls back
       * to the structural default (the representation it had before the annotation) with a warning.
@@ -327,6 +337,7 @@ object SirTypeUplcGenerator {
       * emitting a program the ledger will reject.
       */
     private def uplcConstrFallback(
+        encoded: String,
         tp: SIRType,
         constrDecl: ConstrDecl,
         isSum: Boolean
@@ -337,7 +348,7 @@ object SirTypeUplcGenerator {
             case SIRType.SumCaseClass(decl, _) => decl.name
             case _                             => constrDecl.name
         lctx.warn(
-          s"@UplcRepr(UplcConstr) on $typeName ignored: ${lctx.targetLanguage} at protocol " +
+          s"@UplcRepr($encoded) on $typeName ignored: ${lctx.targetLanguage} at protocol " +
               s"version ${lctx.targetProtocolVersion} has no UPLC 1.1.0; using the Data " +
               "representation",
           SIRPosition.empty

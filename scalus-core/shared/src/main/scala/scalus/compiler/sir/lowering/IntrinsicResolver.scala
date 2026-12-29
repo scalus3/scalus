@@ -368,7 +368,11 @@ object IntrinsicResolver {
         if argSirs0.isEmpty then return None
         val firstLoweredOnly = loweredArgs.head
         extractModuleAndMethod(head) match
-            case None                           => None
+            case None                                                               => None
+            case Some(_) if typegens.UplcConstrOnDefault.isFormOf(firstLoweredOnly) =>
+                // The native list and option providers take elements in their types' own forms. The
+                // ordinary function takes them in the form that this value holds.
+                None
             case Some((moduleName, methodName)) =>
                 // Discard the trailing implicit `Eq` argument for eq-stripping methods (e.g.
                 // `List.contains`): the V3 intrinsic compares structurally via `equalsRepr` and no
@@ -495,7 +499,11 @@ object IntrinsicResolver {
         pos: SIRPosition
     )(using lctx: LoweringContext): Option[LoweredValue] = {
         extractModuleAndMethod(f) match
-            case None => None
+            case None                                                         => None
+            case Some(_) if typegens.UplcConstrOnDefault.isFormOf(loweredArg) =>
+                // The native list and option providers take elements in their types' own forms. The
+                // ordinary function takes them in the form that this value holds.
+                None
             case Some((moduleName, methodName)) =>
                 if lctx.debug then
                     lctx.log(

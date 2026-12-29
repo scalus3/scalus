@@ -22,7 +22,24 @@ enum UplcRepresentation {
     // Type-level representations (used in @UplcRepr annotations on types/fields)
     case ProductCase, SumCase, PackedDataMap, Data, BuiltinArray, ProductCaseOneElement
     case SumPairDataList
+
+    /** A native `constr`, whose fields have their types' own forms: an integer is a plain integer.
+      *
+      * For a field whose type is a type parameter, that form depends on the type argument, which
+      * generic code does not know. Use [[UplcConstrOnDefault]] for a type with type parameters that
+      * generic code makes or reads.
+      */
     case UplcConstr
+
+    /** A native `constr`, whose fields have forms that do not depend on the type arguments.
+      *
+      * A field whose type is a type parameter has the form in which generic code holds a value of
+      * an abstract type: `Data`, and a function that takes and returns its values so. Any other
+      * field has the form of its declared type, as with [[UplcConstr]]. So a value made by concrete
+      * code goes to generic code, and back, with no conversion. The cost is that a `BigInt` in such
+      * a field is wrapped as `Data`.
+      */
+    case UplcConstrOnDefault
 
     /** TypeVar representation marker for `@UplcRepr(TypeVar(kind))` on type parameters.
       *
