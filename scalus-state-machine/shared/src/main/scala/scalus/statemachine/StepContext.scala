@@ -1,6 +1,7 @@
 package scalus.statemachine
 
 import scalus.compiler.{Compile, Ignore, OnChainSubstitute}
+import scalus.compiler.sir.RemovedByPass
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.{PosixTime, PubKeyHash}
 import scalus.uplc.builtin.Data
@@ -10,6 +11,10 @@ import scalus.uplc.builtin.Data
   * On the JVM a context collects what the step asks for ([[CollectingContext]]). In SIR a call of
   * an operation is a call of a function of [[StepContextOps]] with the context as its first
   * argument, which the pass [[ThreadStepContext]] removes.
+  *
+  * An operation that rejects the step, `requireThat` or `observe`, gives `None` on the JVM. Any
+  * other code that fails, as `require` or `fail` of the prelude does, throws there: the step has no
+  * result. On chain both fail the script.
   */
 @Compile
 @OnChainSubstitute(StepContextOps)
@@ -27,7 +32,9 @@ trait StepContext {
 @OnChainSubstitute(StepContextOps)
 trait StepRunner { self: Env =>
 
-    /** The result of a step whose lines are `body`, or `None` where a line rejects it. */
+    /** The result of a step whose lines are `body`, or `None` where an operation rejects it. What
+      * other code of the lines throws is thrown.
+      */
     @Ignore def runStep[S](body: StepContext => Option[S]): Option[Step[S]] = {
         val context = new CollectingContext(self)
         try
@@ -37,12 +44,13 @@ trait StepRunner { self: Env =>
     }
 }
 
-/** The operations as SIR has them before the pass. None is run: the pass replaces each call. */
+/** The operations as SIR has them before the pass. None is run: the pass replaces each call, and a
+  * program compiled without [[ThreadStepContext]] is refused.
+  */
 @Compile
 object StepContextOps {
 
-    private inline def beforeThePass[A]: A =
-        fail("a step's operation is run only after the pass ThreadStepContext")
+    private inline def beforeThePass[A]: A = RemovedByPass.removedBy[A]("ThreadStepContext")
 
     def requireThat(self: Data, condition: Boolean): Unit = beforeThePass
     def requireAuthorizedBy(self: Data, who: PubKeyHash): Unit = beforeThePass
@@ -81,11 +89,16 @@ final class CollectingContext(env: Env) extends StepContext {
 
 object CollectingContext {
 
-    /** A line of the step rejected it. */
+    /** An operation of the step rejected it. */
     final class Rejected extends RuntimeException(null, null, false, false)
 }
 
-/** A step whose lines are `body`: its result, or `None` where a line rejects it. */
+/** A step whose lines are `body`: its result, or `None` where an operation, `requireThat` or
+  * `observe`, rejects it.
+  *
+  * A line that fails in another way, as `require` or `fail` of the prelude does, throws on the JVM.
+  * So a check of the step is written with `requireThat`.
+  */
 inline def machine[S](env: Env)(inline body: StepContext ?=> Option[S]): Option[Step[S]] =
     env.runStep(context => body(using context))
 

@@ -330,8 +330,10 @@ continue(s)                                    Step(continue(s), out2.requires, 
   `UplcPipeline` runs them at the head of its own. A machine is then compiled as any script
   is, with the options the module gives, and a script with no such pass pays nothing. This is
   a change of `scalus-core`, small and of use beyond machines. Built: `Options.sirPasses` and
-  `SirPass`. `Options` is a case class of a package under MiMa, and the new field has its three
-  filters. The verifier reads the SIR after the passes (`Options.withSirPasses`).
+  `SirPass`. A program compiled without its pass is refused where it is lowered, with the name
+  of the pass (`RemovedByPass`), and gives no script. `Options` is a case class of a package
+  under MiMa, and the new field has its three filters. The verifier reads the SIR after the
+  passes (`Options.withSirPasses`).
 - **[SM-11a]** What has an effect is told by the context. An expression has an effect where a
   context, or a function with an effect, is free in it. A function has one where it is given
   the context: so a step may call a function of the developer's with operations in it, written
@@ -385,11 +387,13 @@ continue(s)                                    Step(continue(s), out2.requires, 
   the functions the pass calls, and the context's methods on the JVM. They are a line each, and
   are tested against each other: the compiled script is given the JVM's result and must accept
   it and no other, as the spike's tests do.
-- **[SM-13]** `requireThat` is the operation that rejects. On the JVM `step` still returns on
-  every input, with `None`.
+- **[SM-13]** `requireThat` is the operation that rejects. On the JVM a step that it rejects
+  still returns, with `None`, and so does one whose read finds nothing.
 - **[SM-13a]** It is not named `require`. `scala.Predef` and the prelude each have a `require`
   that throws, and a step that called one of them by mistake would compile. On the JVM the
-  builder would then throw where it should return `None`.
+  builder would then throw where it should return `None`. The collecting context catches only
+  what an operation throws, so this is also what any other code that fails does, as `head` of an
+  empty list.
 
 **Why not a monad.** Two forms with a monad were built first (2026-12-17 to 2026-12-19), in
 `scalus-state-machine`, both with dotty-cps-async's transform of the body to `flatMap`, `map`

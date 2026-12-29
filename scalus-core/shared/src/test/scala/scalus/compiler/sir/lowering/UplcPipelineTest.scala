@@ -6,12 +6,18 @@ import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.cardano.onchain.plutus.prelude.{log, require, Spec}
 import scalus.compiler.sir.SirDSL.*
 import scalus.compiler.sir.transform.EraseSpecifications
-import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRBuiltins, SIRType, SirPass, TargetLoweringBackend}
-import scalus.compiler.{compile, Options}
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, RemovedByPass, SIR, SIRBuiltins, SIRType, SirPass, TargetLoweringBackend}
+import scalus.compiler.{compile, Compile, Options}
 import scalus.uplc.eval.{PlutusVM, Result}
 import scalus.uplc.transform.V3Optimizer
 import scalus.uplc.{Constant, PlutusV3, Term}
 import scalus.uplc.builtin.Data
+
+/** A library with a function that a pass gives a meaning, `doubled`. */
+@Compile
+object LibraryWithPass {
+    def doubled(x: BigInt): BigInt = RemovedByPass.removedBy("Doubled")
+}
 
 class UplcPipelineTest extends AnyFunSuite {
 
@@ -215,6 +221,44 @@ class UplcPipelineTest extends AnyFunSuite {
           new V3Optimizer(releaseNoTag.cseIterations, releaseNoTag.cceEnabled)
         )
         assert(compiled.program.term == expected)
+    }
+
+    test("code that a pass removes is refused where the pass is not given") {
+        val program = compile { (x: BigInt) => LibraryWithPass.doubled(x) + BigInt(1) }
+        for
+            backend <- Seq(
+              TargetLoweringBackend.SirToUplcV3Lowering,
+              TargetLoweringBackend.SumOfProductsLowering,
+              TargetLoweringBackend.ScottEncodingLowering
+            )
+            options <- Seq(Options.release, Options.debug)
+        do
+            val error = intercept[LoweringException](
+              program.toUplc(using options.copy(targetLoweringBackend = backend))()
+            )
+            assert(error.getMessage.contains("add Doubled to Options.sirPasses"))
+    }
+
+    test("a program with the code that a pass removes is lowered after the pass") {
+        // the meaning of the function in the place of its definition
+        def withMeaning(sir: SIR): SIR = sir match
+            case SIR.Let(bindings, body, flags, anns) =>
+                val meaning = bindings.map { b =>
+                    if b.name.endsWith("LibraryWithPass$.doubled") then
+                        val compiled = compile { (x: BigInt) => x + x }
+                        Binding(b.name, b.tp, compiled)
+                    else b
+                }
+                SIR.Let(meaning, withMeaning(body), flags, anns)
+            case other => other
+        given Options = releaseNoTag.copy(sirPasses = Seq(SirPass("Doubled")(withMeaning)))
+        val compiled = PlutusV3.compile { (x: BigInt) =>
+            require(LibraryWithPass.doubled(x) == BigInt(6))
+        }
+        def run(x: BigInt) =
+            (compiled.program $ Term.Const(Constant.Integer(x))).evaluateDebug.isSuccess
+        assert(run(3))
+        assert(!run(4))
     }
 
     test("a pass is given a program with the parameter that was applied to it") {
