@@ -15,7 +15,7 @@ import scalus.uplc.{Constant, Term}
 import scalus.uplc.eval.{PlutusVM, Result}
 
 /** What a function returns beside its value. */
-@UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
 case class Counted[A](value: A, count: BigInt)
 
 /** The same with the type argument's own form, for comparison. */
@@ -23,22 +23,22 @@ case class Counted[A](value: A, count: BigInt)
 case class CountedOwn[A](value: A, count: BigInt)
 
 /** Fields that mention the type parameter, and fields with annotations of their own. */
-@UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
 case class Collected[A](
     all: List[A],
     last: Option[A],
-    @UplcRepr(UplcRepresentation.UplcConstrOnDefault) native: List[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnData) native: List[A],
     f: BigInt => BigInt
 )
 
-@UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
 enum Progress[+A]:
     case Start
     case Running(value: A, steps: BigInt)
     case Finished(value: A)
 
 /** A recursive type. */
-@UplcRepr(UplcRepresentation.UplcConstrOnDefault)
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
 enum Stack[+A]:
     case Empty
     case Push(top: A, rest: Stack[A])
@@ -49,7 +49,7 @@ case class NativePoint(x: BigInt, y: BigInt)
 case class DataPoint(x: BigInt, y: BigInt)
 
 @Compile
-object UplcConstrOnDefaultDefs {
+object UplcConstrOnDataDefs {
     given Eq[NativePoint] = Eq.derived
     given FromData[NativePoint] = FromData.derived
     given ToData[NativePoint] = ToData.derived
@@ -246,7 +246,7 @@ object UplcConstrOnDefaultDefs {
             case Option.None    => BigInt(0)
         c.f(c.all.foldLeft(last)((a, b) => a * 10 + b) + sum(c.native))
     }
-    def sum(@UplcRepr(UplcRepresentation.UplcConstrOnDefault) l: List[BigInt]): BigInt = l match
+    def sum(@UplcRepr(UplcRepresentation.UplcConstrOnData) l: List[BigInt]): BigInt = l match
         case List.Nil        => 0
         case List.Cons(h, t) => h + sum(t)
     def collectInputs(l: List[TxInInfo]): BigInt = {
@@ -313,11 +313,11 @@ object UplcConstrOnDefaultDefs {
         case _                               => 0
 }
 
-/** `@UplcRepr(UplcConstrOnDefault)`: generic and concrete code agree on the form of a field whose
-  * type is a type parameter, so each program gives on chain what it gives on the JVM.
+/** `@UplcRepr(UplcConstrOnData)`: generic and concrete code agree on the form of a field whose type
+  * is a type parameter, so each program gives on chain what it gives on the JVM.
   */
-class UplcConstrOnDefaultTest extends AnyFunSuite {
-    import UplcConstrOnDefaultDefs.{*, given}
+class UplcConstrOnDataTest extends AnyFunSuite {
+    import UplcConstrOnDataDefs.{*, given}
 
     private given PlutusVM = PlutusVM.makePlutusV3VM()
     private given Options = Options.release
@@ -510,11 +510,11 @@ class UplcConstrOnDefaultTest extends AnyFunSuite {
 
     test("a lambda given to generic code does not rebuild its result") {
         val arg = data(integers.toData)
-        val onDefault = run(compile((d: Data) => mapIntegers(d.to[List[BigInt]])), arg)
+        val onData = run(compile((d: Data) => mapIntegers(d.to[List[BigInt]])), arg)
         val own = run(compile((d: Data) => mapIntegersOwn(d.to[List[BigInt]])), arg)
-        info(s"on default ${onDefault.budget}, own form ${own.budget}")
+        info(s"on data ${onData.budget}, own form ${own.budget}")
         assert(own.isSuccess)
-        assert(onDefault.budget.memory < own.budget.memory)
-        assert(onDefault.budget.steps < own.budget.steps)
+        assert(onData.budget.memory < own.budget.memory)
+        assert(onData.budget.steps < own.budget.steps)
     }
 }

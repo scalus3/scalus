@@ -275,7 +275,7 @@
 - Integer literal patterns on a `BigInt`: `case 0 => ...`, also nested, bound, with a guard and in
   an alternative. A match on `0` to `n - 1` with no other case compiles to one `case` on the
   integer (protocol version 11, error traces off).
-- `UplcRepresentation.UplcConstrOnDefault`: a native `constr` whose fields have forms that do not
+- `UplcRepresentation.UplcConstrOnData`: a native `constr` whose fields have forms that do not
   depend on the type arguments, for a generic type that both generic and concrete code build and
   read. With `UplcConstr` such a value is rebuilt where the two meet.
 - `costModels.PlutusV4` of the JavaScript `ProtocolParams`, present when the parameters have a V4 cost

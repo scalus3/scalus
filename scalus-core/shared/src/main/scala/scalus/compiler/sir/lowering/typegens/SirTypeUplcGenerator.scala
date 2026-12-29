@@ -239,7 +239,7 @@ object SirTypeUplcGenerator {
                     // support ops for UplcConstr values are written against them and are lowered
                     // eagerly for every compile. If such a term reaches the output of a target
                     // without UPLC 1.1.0, ProgramFlatCodec refuses to encode it.
-                    case "UplcConstr" | UplcConstrOnDefault.Name =>
+                    case "UplcConstr" | UplcConstrOnData.Name =>
                         if SIRType.isSum(tp) then SumCaseUplcConstrEmitter
                         else ProductCaseUplcConstrEmitter
                     case "Data" => DataSirTypeGenerator
@@ -260,14 +260,14 @@ object SirTypeUplcGenerator {
                 if SIRType.isSum(fieldType) then
                     SumCaseUplcConstrEmitter.defaultRepresentation(fieldType)
                 else ProductCaseUplcConstrEmitter.defaultRepresentation(fieldType)
-            case UplcConstrOnDefault.Name =>
+            case UplcConstrOnData.Name =>
                 if SIRType.isSum(fieldType) then
-                    SumUplcConstrOps.buildSumUplcConstr(fieldType, onDefault = true)
+                    SumUplcConstrOps.buildSumUplcConstr(fieldType, onData = true)
                 else
                     ProdUplcConstrOps.buildProdUplcConstrRepr(
                       fieldType,
                       honorFieldAnnotations = true,
-                      onDefault = true
+                      onData = true
                     )
             case "Data" =>
                 SirTypeUplcGenerator.defaultDataRepresentation(fieldType)
@@ -318,7 +318,7 @@ object SirTypeUplcGenerator {
                 )
                 val innerGenerator = SirTypeUplcGenerator(paramType, debug)
                 OneElementWrapperEmitter(innerGenerator)
-            case "UplcConstr" | UplcConstrOnDefault.Name =>
+            case "UplcConstr" | UplcConstrOnData.Name =>
                 if lctx.uplc110Available then
                     if isSum then SumCaseUplcConstrEmitter
                     else ProductCaseUplcConstrEmitter
@@ -327,7 +327,7 @@ object SirTypeUplcGenerator {
                 throw IllegalArgumentException(s"Unknown UplcRepresentation: $other")
         }
 
-    /** The generator for a `@UplcRepr(UplcConstr)` or `@UplcRepr(UplcConstrOnDefault)` type on a
+    /** The generator for a `@UplcRepr(UplcConstr)` or `@UplcRepr(UplcConstrOnData)` type on a
       * target without UPLC 1.1.0.
       *
       * The annotation is an optimisation hint, so a type that can also be Data-encoded falls back

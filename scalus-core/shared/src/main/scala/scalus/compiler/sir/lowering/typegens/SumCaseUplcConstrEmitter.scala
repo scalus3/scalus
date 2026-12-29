@@ -71,13 +71,13 @@ object SumCaseUplcConstrEmitter extends SumCaseUplcConstrCommon {
             else constr.data.constrType(constr.name)
         // A list annotated where it is used: the annotation is on the expected type, or on the tail
         // that the element is added to.
-        val onDefault = optTargetType.exists(UplcConstrOnDefault.appliesTo) ||
+        val onData = optTargetType.exists(UplcConstrOnData.appliesTo) ||
             (isListType(effectiveTp) &&
-                loweredArgs.lastOption.exists(tail => UplcConstrOnDefault.appliesTo(tail.sirType)))
+                loweredArgs.lastOption.exists(tail => UplcConstrOnData.appliesTo(tail.sirType)))
         ProdUplcConstrOps.genConstr(
           constr.copy(tp = effectiveTp),
           loweredArgs,
-          onDefault
+          onData
         )
     }
 
