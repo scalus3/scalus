@@ -145,6 +145,8 @@ object IntrinsicResolver {
           "scalus.compiler.intrinsics.NativeListOperations",
           "scalus.compiler.intrinsics.UplcConstrListOperations",
           "scalus.compiler.intrinsics.UplcConstrOptionOperations",
+          "scalus.compiler.intrinsics.UplcConstrOnDataListOperations",
+          "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations",
           // Data-repr list support (recursion for the BuiltinList path; compares via equalsData).
           "scalus.compiler.intrinsics.BuiltinListSupport"
         )
@@ -357,32 +359,60 @@ object IntrinsicResolver {
         best
     }
 
-    /** The source `sir` of `value` with the type of `value`: the type arguments of a provider are
-      * found from it, and a `List.Cons` has not the type `List`.
-      */
-    private def withTypeOf(value: LoweredValue, sir: SIR, pos: SIRPosition): SIR =
-        (sir, sir.tp) match
-            case (term: AnnotatedSIR, _: SIRType.CaseClass) =>
-                SIR.Cast(term, value.sirType, AnnotationsDecl(pos))
-            case _ => sir
+    /** The modules with the methods for a value in the form of `UplcConstrOnData`. */
+    private val onDataModules: Map[String, String] = Map(
+      ListModule -> "scalus.compiler.intrinsics.UplcConstrOnDataListOperations$",
+      OptionModule -> "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$"
+    )
 
-    /** The value `arg` in the form of `UplcConstrOnData`, as a native provider of `moduleName`
-      * takes it, or `None` when the ordinary function is called.
+    /** The type argument of a list or of an option. */
+    @scala.annotation.tailrec
+    private def elementType(tp: SIRType): Option[SIRType] = tp match
+        case SIRType.Annotated(inner, _)                  => elementType(inner)
+        case SIRType.TypeProxy(ref) if ref != null        => elementType(ref)
+        case SIRType.SumCaseClass(_, scala.List(element)) => Some(element)
+        case _                                            => None
+
+    /** The methods that take an element, as `getOrElse[B >: A](default: B)`. */
+    private val elementMethods: Set[String] =
+        Set(ListModule + ".appended", OptionModule + ".getOrElse")
+
+    /** Applies the method to `arg`, a value in the form of `UplcConstrOnData`, or gives `None` when
+      * the ordinary method is called, which takes the converted value.
       *
-      * The native list and option providers take elements in their types' own forms. The ordinary
-      * function takes them in the form that `arg` holds, so it is called, but not with elements
-      * that have no `Data` form, as functions.
+      * The method for this form is a function like any other generic one: it is called, and no body
+      * is substituted, because it does not depend on the type arguments.
       */
-    private def forNativeProvider(moduleName: String, arg: LoweredValue, pos: SIRPosition)(using
-        LoweringContext
-    ): Option[LoweredValue] =
-        if moduleName != ListModule && moduleName != OptionModule then None
-        else
-            val value = typegens.UplcConstrOnData.withEnumType(arg, pos)
-            Option.when(
-              isUplcConstrListOrOption(value.sirType) &&
-                  !typegens.UplcConstrOnData.hasDataForm(value.sirType)
-            )(typegens.UplcConstrOnData.toOwnForm(value, pos))
+    private def applyOnData(
+        moduleName: String,
+        methodName: String,
+        arg: LoweredValue,
+        appType: SIRType,
+        pos: SIRPosition
+    )(using LoweringContext): Option[LoweredValue] =
+        onDataModules.get(moduleName).flatMap { onDataModule =>
+            val receiver = typegens.UplcConstrOnData.withEnumType(arg, pos)
+            ScalusRuntime.onDemandBinding(onDataModule, s"$onDataModule.$methodName") match
+                case Some(method) =>
+                    // A function can't be given for a type parameter that is not known yet. The
+                    // parameter `B >: A` of these methods is the type of the elements then.
+                    val resultType = (appType, elementType(receiver.sirType)) match
+                        case (SIRType.TypeLambda(typeParams, body), Some(element))
+                            if elementMethods.contains(s"$moduleName.$methodName") &&
+                                SIRType.isPolyFunOrFun(element) =>
+                            SIRType.substitute(body, typeParams.map(_ -> element).toMap, Map.empty)
+                        case _ => appType
+                    Some(LoweredValue.Builder.lvApply(method, receiver, pos, Some(resultType)))
+                case None if typegens.UplcConstrOnData.hasDataForm(receiver.sirType) => None
+                case None                                                            =>
+                    // The ordinary method can't take the value, so there is nothing to call.
+                    throw LoweringException(
+                      s"The method '$methodName' can't be called on a ${typegens.UplcConstrOnData.shown(receiver.sirType)}: " +
+                          "its elements have no Data form, and the method has no version for " +
+                          s"${typegens.UplcConstrOnData.Name}. Match on the value instead.",
+                      pos
+                    )
+        }
 
     def tryResolveFull(
         head: SIR,
@@ -396,12 +426,9 @@ object IntrinsicResolver {
         val firstLoweredOnly = loweredArgs.head
         extractModuleAndMethod(head) match
             case None => None
-            case Some((moduleName, _))
-                if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly.representation) =>
-                forNativeProvider(moduleName, firstLoweredOnly, pos).flatMap { own =>
-                    val receiver = withTypeOf(own, argSirs0.head, pos)
-                    tryResolveFull(head, receiver :: argSirs0.tail, scala.List(own), appType, pos)
-                }
+            // The method is applied to its arguments one by one, see `applyOnData`.
+            case Some(_) if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly.representation) =>
+                None
             case Some((moduleName, methodName)) =>
                 // Discard the trailing implicit `Eq` argument for eq-stripping methods (e.g.
                 // `List.contains`): the V3 intrinsic compares structurally via `equalsRepr` and no
@@ -531,17 +558,7 @@ object IntrinsicResolver {
             case None => None
             case Some((moduleName, methodName))
                 if typegens.UplcConstrOnData.isFormOf(loweredArg.representation) =>
-                forNativeProvider(moduleName, loweredArg, pos).map { own =>
-                    // The ordinary function can't take the value, so there is nothing to call.
-                    tryResolve(f, withTypeOf(own, argSir, pos), own, appType, pos).getOrElse(
-                      throw LoweringException(
-                        s"The method '$methodName' can't be called on a ${own.sirType.show}: its " +
-                            "elements have no Data form, and the method has no version for a " +
-                            "native value. Match on the value instead.",
-                        pos
-                      )
-                    )
-                }
+                applyOnData(moduleName, methodName, loweredArg, appType, pos)
             case Some((moduleName, methodName)) =>
                 if lctx.debug then
                     lctx.log(
@@ -785,6 +802,31 @@ object IntrinsicResolver {
             List("DataConstr")
         case _ =>
             List(repr.getClass.getSimpleName.stripSuffix("$"))
+
+    /** The application `app` with the innermost argument, the receiver of a method, replaced by a
+      * reference to its lowered value, or `None` if it is one already.
+      */
+    def withLoweredReceiver(app: SIR.Apply, receiver: LoweredValue)(using
+        lctx: LoweringContext
+    ): Option[SIR.Apply] = app.f match
+        case f: SIR.Apply => withLoweredReceiver(f, receiver).map(nf => app.copy(f = nf))
+        case _ =>
+            app.arg match
+                case SIR.Var(_, _, anns) if anns.data.contains(ArgCacheAnnotKey) => None
+                case arg =>
+                    val key = lctx.newArgCacheKey()
+                    lctx.argCache.put(key, receiver)
+                    val keyConst = SIR.Const(
+                      scalus.uplc.Constant.Integer(BigInt(key)),
+                      SIRType.Integer,
+                      AnnotationsDecl.empty
+                    )
+                    val reference = SIR.Var(
+                      "receiver",
+                      arg.tp,
+                      AnnotationsDecl(receiver.pos) + (ArgCacheAnnotKey -> keyConst)
+                    )
+                    Some(app.copy(arg = reference))
 
     /** Substitute the lambda parameter in a provider binding body.
       *

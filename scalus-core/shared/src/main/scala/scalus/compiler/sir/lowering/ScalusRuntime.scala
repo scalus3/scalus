@@ -21,6 +21,7 @@ object ScalusRuntime {
         initArrayToList(using lctx)
         // mapList is initialized on demand when first used
         initSupportBindings(lctx)
+        lctx.topLevelScope = lctx.scope
     }
 
     /** Eagerly materialize every support-module binding into `lctx.scope` as a lazy named var.
@@ -38,7 +39,9 @@ object ScalusRuntime {
           "scalus.compiler.intrinsics.UplcConstrListOperations$",
           "scalus.compiler.intrinsics.UplcConstrOptionOperations$",
         )
-        lctx.supportModules.foreach { case (moduleName, module) =>
+        val eagerModules =
+            lctx.supportModules.filterNot((name, _) => onDemandModules.contains(name))
+        eagerModules.foreach { case (moduleName, module) =>
             val isNativeConstr = nativeConstrModules.contains(moduleName)
             module.defs.foreach { d =>
                 given LoweringContext = lctx
@@ -60,6 +63,50 @@ object ScalusRuntime {
             }
         }
     }
+
+    /** The support modules that [[initSupportBindings]] leaves out: only a program with a list or
+      * an option in the form of `UplcConstrOnData` needs them, and lowers the bindings that it
+      * uses.
+      */
+    private val onDemandModules: Set[String] = Set(
+      "scalus.compiler.intrinsics.UplcConstrOnDataListOperations$",
+      "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$"
+    )
+
+    /** The binding `name` of a module that is lowered on demand, or `None` if there is none. All
+      * uses share one variable, which is defined at the top as those of [[initSupportBindings]].
+      *
+      * The first use can be anywhere, and the binding must not depend on it. So it is lowered in
+      * the state that the context has at the start.
+      */
+    def onDemandBinding(moduleName: String, name: String)(using
+        lctx: LoweringContext
+    ): Option[IdentifiableLoweredValue] =
+        if !onDemandModules.contains(moduleName) then None
+        else
+            lctx.onDemandBindings.get(name).orElse {
+                lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
+                    val binding = lctx.atTopLevel {
+                        lctx.withFunction(name.substring(name.lastIndexOf('.') + 1)) {
+                            val lowered =
+                                Lowering.loweringBinding(d.name, d.value) {
+                                    Lowering
+                                        .lowerSIR(d.value, Some(d.tp))
+                                        .maybeUpcast(d.tp, SIRPosition.empty)
+                                }
+                            LoweredValue.Builder.lvNewLazyNamedVar(
+                              d.name,
+                              d.tp,
+                              lowered.representation,
+                              lowered,
+                              SIRPosition.empty
+                            )
+                        }
+                    }
+                    lctx.onDemandBindings.put(name, binding)
+                    binding
+                }
+            }
 
     def arrayToList(using lctx: LoweringContext): LoweredValue =
         retrieveRuntimeFunction(ARRAY_TO_LIST_NAME)

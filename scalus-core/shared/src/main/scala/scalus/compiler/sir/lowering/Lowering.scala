@@ -273,6 +273,9 @@ object Lowering {
                                   s"This usually indicates the function is being used incorrectly in the code.",
                               ev.anns.pos
                             )
+                        ScalusRuntime.onDemandBinding(moduleName, name) match
+                            case Some(binding) => return binding
+                            case None          => // not a binding that is lowered at its first use
                         // Support bindings are eagerly materialized in `ScalusRuntime.initContext`
                         // (`initSupportBindings`) — every support-module def is registered in
                         // `lctx.scope` before user lowering starts. If `getByName` missed here,
@@ -1025,10 +1028,18 @@ object Lowering {
                       app.anns.pos
                     )(using lctx) match
                         case Some(result) => return result
-                        case None         => // fall through
+                        case None
+                            if typegens.UplcConstrOnData.isFormOf(firstLowered.representation) =>
+                            // Each application of the chain is lowered from here, and would lower
+                            // the receiver, itself such a chain in `l.map(f).filter(g)`, once more.
+                            IntrinsicResolver.withLoweredReceiver(app, firstLowered) match
+                                case Some(prepared) =>
+                                    return lowerNormalApp(prepared, optTargetType)
+                                case None => // fall through
+                        case None => // fall through
                 case _ => // fall through
         val fun = lowerSIR(app.f)
-        val arg = lowerSIR(app.arg)
+        val arg = lowerSIR(app.arg, typegens.UplcConstrOnData.parameterTarget(fun))
 
         // Try intrinsic resolution
         if lctx.intrinsicModules.nonEmpty then
