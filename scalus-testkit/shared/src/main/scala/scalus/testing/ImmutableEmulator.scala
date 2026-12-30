@@ -179,6 +179,10 @@ final case class ImmutableEmulator private (
     /** A copy with an empty applied-transaction log. The ledger state, the datums and the blocks
       * stay, so [[txStatus]] still finds the transactions of the blocks.
       */
+    @deprecated(
+      "the selected chain is the applied-tx log; start a new ImmutableEmulator for an empty log",
+      "1.5.0"
+    )
     def clearAppliedTxs: ImmutableEmulator = withState(emulatorState.withClearedAppliedTxs)
 
     /** Advance the slot by the given number of slots. See [[setSlot]] for an epoch boundary. */

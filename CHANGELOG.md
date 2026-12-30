@@ -325,6 +325,8 @@
 - `ProtocolParams.blockfrostParamsReadWriter` and `cardanoCliParamsReadWriter`, and
   `CostModels.cardanoCliReadWriter`: use the `from...Json` and `to...Json` methods.
 - `scalus.utils.DynJson`: use `scalus.json.DynJson`.
+- `scalus-testkit`: `ImmutableEmulator.clearAppliedTxs`: start a new `ImmutableEmulator` for an
+  empty log.
 - The constructor, `apply` and `copy` of `TransactionWitnessSet` without `plutusV4Scripts`, and
   `AuxiliaryData.given_Decoder_AuxiliaryData`, which reads at protocol version 9; kept for code
   compiled against 1.5.0.

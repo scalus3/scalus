@@ -12,6 +12,8 @@ import scalus.uplc.PlutusV3
 import scalus.uplc.builtin.{Builtins, ByteString, Data}
 import scalus.utils.await
 
+import scala.annotation.nowarn
+
 class ImmutableEmulatorTest extends AnyFunSuite {
 
     given CardanoInfo = CardanoInfo.mainnet
@@ -146,6 +148,7 @@ class ImmutableEmulatorTest extends AnyFunSuite {
             case Left(e)       => fail(s"submit failed: $e")
         assert(next.appliedTxLog.nonEmpty && next.appliedTxIndex.nonEmpty)
 
+        @nowarn("msg=deprecated") // the deprecated method is what this test covers
         val cleared = next.clearAppliedTxs
         assert(cleared.appliedTxLog.isEmpty)
         assert(cleared.appliedTxIndex.isEmpty)
@@ -182,6 +185,7 @@ class ImmutableEmulatorTest extends AnyFunSuite {
         )
 
         // clearAppliedTxs wipes history but keeps the datum resolution cache
+        @nowarn("msg=deprecated") // the deprecated method is what this test covers
         val cleared = next.clearAppliedTxs
         assert(cleared.appliedTxLog.isEmpty)
         assert(cleared.getDatum(dh).contains(d), "datums survive clearAppliedTxs")

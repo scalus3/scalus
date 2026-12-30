@@ -157,7 +157,7 @@ The direct edits are `addUtxo`, `removeUtxo`, `addDatum` and `addRewards`. They 
 
 *Implementation status (M1):* `[DE-4]` `clearAppliedTxs` empties the imported log and moves a log-start cursor to the tip. `appliedTxLog`, `appliedTxIndex`, `appliedTxs`, `hasTx` and `getAppliedTx` see the imported log (now empty), then the txs of the selected-chain blocks above the cursor. No block is removed. This keeps `[CP-1]`: two existing tests assert an empty log and `!hasTx` after `clearAppliedTxs`.
 
-*Implementation status (1.6.0):* `Emulator.clearAppliedTxs` is removed. The testkit's `ImmutableEmulator.clearAppliedTxs` was never deprecated and keeps `[DE-4]`, so the log-start cursor stays.
+*Implementation status (1.6.0):* `Emulator.clearAppliedTxs` is removed. The testkit's `ImmutableEmulator.clearAppliedTxs` is deprecated since 1.5.0 `[DE-5]` and keeps `[DE-4]`, so the log-start cursor stays until its removal.
 
 *Consequence:* a rollback past the tip block also removes the direct edits made on it. `[TE-1]` holds only for a chain without direct edits.
 
