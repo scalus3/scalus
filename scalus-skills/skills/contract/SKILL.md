@@ -127,6 +127,24 @@ newer; on 1.1.1 or older, write the expansion the cheatsheet lists in its "Repla
   - generic positions that would infer `Int` (unsupported on-chain): `Option.Some(BigInt(1))`,
     `foldLeft(BigInt(0))(...)`, `List(BigInt(1), BigInt(2))`
 
+**Integer patterns (Scalus 1.6.0 or newer):** match a `BigInt` on plain literals, `case 0 => ...`.
+`case BigInt(0) =>` is not supported. With a wildcard case, scalac warns "Unreachable case" for each
+literal; the cases are reachable, so add `@nowarn("msg=Unreachable case")`. On 1.5.0 or older, use
+`if x === BigInt(0) then ... else ...`.
+
+**Compiler errors fixed in 1.6.0:** on Scalus 1.5.0 or older, two forms compile without an error
+and give a wrong script. If you can, upgrade.
+- A local `def check: Unit = require(...)`, used as a statement, is never called: the script accepts
+  what the check refuses. Write `def check(): Unit` and `check()`, or put the `require` in place.
+- The literal `Data.Map(List.Nil)`, compiled without the UPLC optimizer (`Options.default`,
+  `Options.debug`), fails on chain, but passes in the Scalus VM. `Options.release` is not affected.
+
+After the upgrade, recompile a contract that has one of them: its script hash and address change.
+
+**Protocol version:** mainnet is at 11, and `Options.release` compiles for it. The builtins
+`multiIndexArray`, `policies`, `assetCount`, `keepPolicies` and `dropPolicies` need protocol
+version 12: do not use them in a script for mainnet.
+
 **Intrinsics (prefer them):** the compiler replaces these prelude calls with builtins or a direct
 recursion. A hand-written `Data` walk or a non-intrinsic method that does the same job costs more.
 - `Value`, at PV11 with `Options.valueBuiltins` (both defaults): `quantityOf` and `getLovelace`

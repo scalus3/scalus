@@ -79,7 +79,7 @@ case class MyTransactions(
 
 ```scala
 // ScalusTest provides: PlutusVM, Alice/Bob/Eve/Charles/Dave parties (via Party.*),
-//                       cardanoEnv, genesisHash, assertScriptFail, and ArbitraryInstances
+//                       cardanoEnv, genesisHash, buildFails, and ArbitraryInstances
 class MyValidatorTest extends AnyFunSuite, ScalusTest {
     import MyValidatorTest.{*, given}
 
@@ -199,3 +199,18 @@ From Scalus 1.5.0:
   proposal expiry, ratification and enactment. A test that crosses two or more boundaries and
   asserts an absolute treasury, reserves or reward balance must account for them.
 - A PlutusV3 transaction that spends a UTxO and also references it fails, as on the ledger.
+
+From Scalus 1.6.0:
+
+- `CardanoInfo.preview` is at protocol version 12, as the live network is. Test a contract for
+  mainnet with `CardanoInfo.mainnet` or `preprod`, which are at 11.
+- At protocol version 12 a stake registration or deregistration must state its deposit, and a
+  transaction with `isValid = false` is rejected on submission.
+- A donation of zero fails when you build the `TransactionBody`: use `None`.
+
+## Real networks
+
+`Emulator`, `BlockfrostProvider` and, from Scalus 1.6.0, `KupmiosProvider` (your own node through
+Ogmios and Kupo) and `BlockfrostProvider.demeterPreprod(key)` are all `BlockchainProvider`s, so code
+that takes a `BlockchainProvider` runs on each of them. Read
+`https://scalus.org/docs/dapp-development/blockchain-providers.md` for the setup.

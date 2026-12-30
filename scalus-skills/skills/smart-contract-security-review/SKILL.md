@@ -101,7 +101,7 @@ closes the class; "design" means no operation can, review the design.
 | V011 | MI-1 | Other Token Name Attack | Unauthorized token minting | `quantityOf` on one name, rest of the policy unchecked | `tx.mint.hasOnly(policy, name, qty)`; `mint.tokens(policy) === expected.tokens(policy)` |
 | V012 | AU-1 / AU-5 | Missing UTxO Authentication | Fake UTxO or planted reference-input datum | No auth token on own input or reference input | `ownInput.resolved.value.hasNft(authPolicy, name)`; one-shot policy (V028) |
 | V025 | DE-2 | Oracle Data Validation | Price manipulation, stale data | Oracle data without signature/freshness | design: `verifyEd25519Signature` + domain separation (V031), freshness vs `validToOrFail` |
-| V030 | EV-1 | Evaluation-Order Trap | Security check never evaluated | Check on the right of `\|\|` or in an untaken branch; pattern callback ending in a `Boolean` | one obligation per `require`; callbacks return `Unit` |
+| V030 | EV-1 | Evaluation-Order Trap | Security check never evaluated | Check on the right of `\|\|` or in an untaken branch; pattern callback ending in a `Boolean`; local `def check: Unit` on Scalus 1.5.0 or older | one obligation per `require`; callbacks return `Unit` |
 | V031 | AU-7 | Signature Domain Separation | Off-chain signature replayed across instances | `verifyEd25519Signature` over a payload without script hash and nonce | design: payload commits to domain tag, own script hash, spent `TxOutRef` |
 | V032 | PU-3 | Certificate Purposes Unguarded | Deregistration griefing, deposit theft | `certify` body `()` or permissive `case _ => ()` | plugin default `fail`; explicit `TxCert` match with failing default |
 | V039 | VP-7 | Over-Strict Continuing Value | Honest transition rejected; UTxO stuck when the new datum needs more min-ADA | `out.value === ownInput.resolved.value` or `out.value.getLovelace === amount` on a continuing output whose datum changes | `out.value.hasSameTokensAndAtLeastAda(expected)`; if a datum field records the lovelace, require it to equal the new `getLovelace` |
@@ -146,6 +146,9 @@ Checklist rules:
    or gain tokens (V026), and it may gain lovelace (V039). `hasSameTokensAndAtLeastAda` is both.
 6. V038 and V002: a token check on the continuing output proves nothing if the mint never put the
    token in a valid UTxO. Check the lifecycle table first.
+7. V030: read the project's Scalus version. On 1.5.0 or older, a local `def check: Unit = require(...)`
+   used as a statement is never called on chain, although it runs on the JVM. Each such check is
+   missing. On 1.6.0 or newer it runs.
 
 ## False Positive Verification
 

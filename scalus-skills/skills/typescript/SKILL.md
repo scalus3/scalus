@@ -84,6 +84,11 @@ Backend" and `https://scalus.org/docs/testing/js-emulator` show complete adapter
 - **PV11 snapshot.** `EvaluationOptions.mainnet(...)` uses a bundled mainnet snapshot at protocol
   version 11. It makes no network request and does not follow later parameter changes. To match
   an Emulator or a live network, use `EvaluationOptions.fromProtocolParams(version, params)`.
+- **Protocol version 12 (Scalus 1.6.0 or newer).** `CardanoInfo.preview()` is at version 12, and
+  `mainnet()` and `preprod()` are at 11. Test for mainnet on `preprod()`: at 12 the Emulator refuses
+  what the node refuses there, for example redeemers written as a list, as Lucid Evolution writes
+  them. A script compiled for version 12 fails with `SCRIPT_FAILURE` and a zero budget at 11; pass
+  `{ ...options, protocolMajorVersion: 12 }`.
 - **The V3 return rule.** A Plutus V3 script that does not return unit fails with
   `error.code === "INVALID_RETURN_VALUE"`. The budget is still reported, so you can cost a pure
   function. Under V1 and V2 any result is accepted.

@@ -1788,6 +1788,10 @@ Migration hazard: the validator callbacks of `UtxoIndexer`, `StakeValidator` and
 `TransactionLevelMinterValidator` take `=> Unit`. A lambda that still ends in a `Boolean`
 expression compiles (the value is discarded) and validates nothing.
 
+Compiler error in Scalus 1.5.0 or older: a local `def` with no parameter list, used as a statement,
+is never called on chain. It runs on the JVM, so only a test of the compiled script finds it.
+Scalus 1.6.0 calls it; recompile the contract, and its script hash changes.
+
 ### Attack Scenario
 A transaction that satisfies the cheap left-hand disjunct, so the expensive right-hand check (the
 one that protects the funds) never evaluates.
@@ -1800,6 +1804,9 @@ require(isEmergency || (tx.isSignedBy(owner) && valuePreserved(out)), "...")
 UtxoIndexer.oneToOne(ownRef, inIdx, outIdx, tx, (input, output) =>
   output.address === input.resolved.address   // Boolean, discarded: a silent no-op
 )
+
+def checkOwner: Unit = require(tx.isSignedBy(owner), "owner")   // local def, no parameter list
+checkOwner                                    // Scalus 1.5.0 or older: never called on chain
 ```
 
 ### Secure Pattern
@@ -1818,6 +1825,7 @@ Search for:
 - A `&&` chain inside one `require` where a later conjunct is the security check
 - A pattern callback (`validator = ...`, `perOutputValidator = ...`) whose last expression is a `Boolean`
 - Checks placed only in one arm of an `if` / `match` that the redeemer selects
+- On Scalus 1.5.0 or older, a local `def name: Unit` (no parentheses) whose body has a `require`
 
 ---
 

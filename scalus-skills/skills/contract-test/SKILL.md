@@ -29,6 +29,10 @@ Study existing tests before writing new ones:
 
 ## Testing Patterns
 
+The assertions and budget pins below need Scalus 1.6.0 or newer. On 1.5.0 or older, use
+`assertScriptFail(expectedError) { buildTx }` in place of `buildFails`, check `result.isSuccess` and
+`result.budget` of a run yourself, and match on the result of `provider.submit(tx).await()`.
+
 **Emulator test with ScalusTest** (the standard pattern; see HtlcTest):
 
 ```scala
@@ -59,9 +63,17 @@ class MyValidatorTest extends AnyFunSuite, ScalusTest {
 - The values live in a generated table next to the suite, `MyValidatorTestBudgets.scala`, not in the
   test. Mix `BudgetPinsSuite` into the suite and set `override protected def budgetTable = MyValidatorTestBudgets`.
 - Start with an empty table object, then run
-  `sbtn "<project>/testOnly *MyValidatorTest -- -Dscalus.budgets.update=true"` to fill it.
+  `sbt "testOnly *MyValidatorTest -- -Dscalus.budgets.update=true"` to fill it. In the Scalus repo,
   `sbtn updateBudgets` updates every table on both compiler generations. Commit the table diff:
   it records each improvement or regression.
+
+  ```scala
+  import scalus.testing.budget.{BudgetTable, Generation}
+
+  object MyValidatorTestBudgets extends BudgetTable {
+      override val generation: Generation = Generation.current
+  }
+  ```
 - A changed pin fails with the old and new value and the change in percent:
   `memory 1_101 -> 1_085 (-1.5 %)`.
 - In `EvalTestKit`, a closed expression checks correctness only: `assertEvalEq[BigInt](1)(min(1, 2))`.
