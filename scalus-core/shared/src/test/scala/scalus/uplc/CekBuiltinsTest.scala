@@ -810,3 +810,50 @@ open class CekBuiltinsTest extends AnyFunSuite with EvalTestKit:
         assertTermEvalEq(FindFirstSetBit $ hex"FFF2", 1)
         assertTermEvalEq(FindFirstSetBit $ hex"8000", 15)
     }
+
+    test("a builtin that takes a list fails for a list of another type, also when it is empty") {
+        import DefaultUni.{BLS12_381_G1_Element, BLS12_381_G2_Element, Data as DataType, Integer}
+        // The verdicts are the ones of plutus-ledger-api 1.70.0.0 for each builtin and type, at
+        // PlutusV3 and protocol version 11.
+        def empty(elemType: DefaultUni): Term = Const(Constant.List(elemType, Nil))
+        val pairs = DefaultUni.Pair(DataType, DataType)
+        val types = List(
+          DataType,
+          Integer,
+          DefaultUni.Bool,
+          DefaultUni.ByteString,
+          pairs,
+          DefaultUni.Pair(Integer, DataType),
+          BLS12_381_G1_Element,
+          BLS12_381_G2_Element
+        )
+        val zero: Term = Const(Constant.Integer(0))
+        val calls = List[(String, DefaultUni, Term => Term)](
+          ("listData", DataType, ListData $ _),
+          ("mapData", pairs, MapData $ _),
+          ("constrData", DataType, ConstrData $ zero $ _),
+          (
+            "writeBits",
+            Integer,
+            WriteBits $ Const(Constant.ByteString(hex"00")) $ _ $ Const(Constant.Bool(true))
+          ),
+          ("G1 scalars", Integer, Bls12_381_G1_multiScalarMul $ _ $ empty(BLS12_381_G1_Element)),
+          ("G1 points", BLS12_381_G1_Element, Bls12_381_G1_multiScalarMul $ empty(Integer) $ _),
+          ("G2 scalars", Integer, Bls12_381_G2_multiScalarMul $ _ $ empty(BLS12_381_G2_Element)),
+          ("G2 points", BLS12_381_G2_Element, Bls12_381_G2_multiScalarMul $ empty(Integer) $ _)
+        )
+        val vm = PlutusVM.makePlutusV3VM(MajorProtocolVersion.vanRossemPV)
+        for
+            (name, right, call) <- calls
+            elemType <- types
+        do
+            val result = scala.util.Try(call(empty(elemType)).evaluate(using vm))
+            withClue(s"$name of an empty list of $elemType: ") {
+                result match
+                    case scala.util.Success(_) => assert(elemType == right)
+                    case scala.util.Failure(e: BuiltinError) =>
+                        assert(elemType != right)
+                        assert(e.cause.isInstanceOf[KnownTypeUnliftingError])
+                    case scala.util.Failure(e) => fail(e)
+            }
+    }

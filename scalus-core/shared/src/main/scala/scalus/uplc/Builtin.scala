@@ -627,7 +627,7 @@ class CardanoBuiltins(
           Integer ->: DefaultUni.List(DefaultUni.Data) ->: DefaultUni.Data,
           (_: Logger, args: Seq[CekValue]) =>
               val i = requireWord64ConstrIndex(args(0).asInteger)
-              val argsList = args(1).asList.map {
+              val argsList = args(1).asListOf(DefaultUni.Data).map {
                   case Constant.Data(d) => d
                   case _ => throw new DeserializationError(DefaultFun.ConstrData, args(1))
               }
@@ -640,7 +640,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.List(DefaultUni.Pair(DefaultUni.Data, DefaultUni.Data)) ->: DefaultUni.Data,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asList
+              val aa = args(0).asListOf(DefaultUni.Pair(DefaultUni.Data, DefaultUni.Data))
               VCon(
                 Constant.Data(Data.Map(PList.from(aa.map {
                     case Constant.Pair(Constant.Data(a), Constant.Data(b)) => (a, b)
@@ -659,7 +659,7 @@ class CardanoBuiltins(
         mkMeaning(
           DefaultUni.List(DefaultUni.Data) ->: DefaultUni.Data,
           (_: Logger, args: Seq[CekValue]) =>
-              val aa = args(0).asList
+              val aa = args(0).asListOf(DefaultUni.Data)
               VCon(Constant.Data(Data.List(PList.from(aa.map {
                   case Constant.Data(value) => value
                   case _ => throw new KnownTypeUnliftingError(DefaultUni.Data, args(0))
@@ -1065,11 +1065,11 @@ class CardanoBuiltins(
         DefaultUni.BLS12_381_G1_Element
       ) ->: DefaultUni.BLS12_381_G1_Element,
       (_: Logger, args: Seq[CekValue]) =>
-          val scalars = args(0).asList.map {
+          val scalars = args(0).asListOf(DefaultUni.Integer).map {
               case Constant.Integer(i) => i
               case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(0))
           }
-          val points = args(1).asList.map {
+          val points = args(1).asListOf(DefaultUni.BLS12_381_G1_Element).map {
               case Constant.BLS12_381_G1_Element(p) => p
               case _ => throw new KnownTypeUnliftingError(DefaultUni.BLS12_381_G1_Element, args(1))
           }
@@ -1088,11 +1088,11 @@ class CardanoBuiltins(
         DefaultUni.BLS12_381_G2_Element
       ) ->: DefaultUni.BLS12_381_G2_Element,
       (_: Logger, args: Seq[CekValue]) =>
-          val scalars = args(0).asList.map {
+          val scalars = args(0).asListOf(DefaultUni.Integer).map {
               case Constant.Integer(i) => i
               case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(0))
           }
-          val points = args(1).asList.map {
+          val points = args(1).asListOf(DefaultUni.BLS12_381_G2_Element).map {
               case Constant.BLS12_381_G2_Element(p) => p
               case _ => throw new KnownTypeUnliftingError(DefaultUni.BLS12_381_G2_Element, args(1))
           }
@@ -1193,7 +1193,7 @@ class CardanoBuiltins(
           ) ->: DefaultUni.Bool ->: DefaultUni.ByteString,
           (_: Logger, args: Seq[CekValue]) =>
               val byteString = args(0).asByteString
-              val indexes = args(1).asList.map {
+              val indexes = args(1).asListOf(DefaultUni.Integer).map {
                   case Constant.Integer(i) => i
                   case _ => throw new KnownTypeUnliftingError(DefaultUni.Integer, args(1))
               }
