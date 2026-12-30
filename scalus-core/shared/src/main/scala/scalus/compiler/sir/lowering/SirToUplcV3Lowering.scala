@@ -57,9 +57,9 @@ class SirToUplcV3Lowering(
         // (where helper A's rhs references helper B AND B's rhs references A) would require a
         // multi-binding `letrec` — not currently generated. Callers that would produce mutual
         // recursion should be detected at helper-construction time.
-        // Only wrap with letrec entries actually reachable from `retV`. Eager support-binding
-        // init (ScalusRuntime.initSupportBindings) materializes every support def, and those
-        // lowerings may push conversion-helper entries (e.g. `$builtinListToUplcConstr`) into
+        // Only wrap with letrec entries actually reachable from `retV`. A lowered value, such as a
+        // support binding (ScalusRuntime.supportBinding), can be left out of the result, but its
+        // lowering may push conversion-helper entries (e.g. `$builtinListToUplcConstr`) into
         // `pendingTopLevelLetRecs`. Unconditionally wrapping the root with them would emit
         // `(λ helper root) rhs` even when neither `root` nor any kept letrec references
         // `helper`. Reachability: start from `retV.usedUplevelVars`, then expand through any

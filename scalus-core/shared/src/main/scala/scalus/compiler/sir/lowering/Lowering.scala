@@ -275,18 +275,16 @@ object Lowering {
                                   s"This usually indicates the function is being used incorrectly in the code.",
                               ev.anns.pos
                             )
-                        ScalusRuntime.onDemandBinding(moduleName, name) match
-                            case Some(binding) => return binding
-                            case None          => // not a binding that is lowered at its first use
-                        // Support bindings are eagerly materialized in `ScalusRuntime.initContext`
-                        // (`initSupportBindings`) — every support-module def is registered in
-                        // `lctx.scope` before user lowering starts. If `getByName` missed here,
-                        // the name either targets a not-yet-registered intrinsic/support module
-                        // or is genuinely unknown. Treat as a hard error rather than lazy-resolve.
-                        throw LoweringException(
-                          s"External variable $name not found in the scope at ${ev.anns.pos.file}:${ev.anns.pos.startLine}",
-                          ev.anns.pos
-                        )
+                        // A binding of a support module is lowered here, at its first use. Any
+                        // other name is unknown: it is an error.
+                        ScalusRuntime
+                            .supportBinding(moduleName, name)
+                            .getOrElse(
+                              throw LoweringException(
+                                s"External variable $name not found in the scope at ${ev.anns.pos.file}:${ev.anns.pos.startLine}",
+                                ev.anns.pos
+                              )
+                            )
                 myVar
             case sirLet @ SIR.Let(bindings, body, flags, anns) =>
                 // don;t generate FromData/ToData (now handled by Data Representation)

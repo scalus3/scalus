@@ -392,7 +392,7 @@ object IntrinsicResolver {
     )(using LoweringContext): Option[LoweredValue] =
         onTypeVarReprModules.get(moduleName).flatMap { onTypeVarReprModule =>
             val receiver = typegens.UplcConstrOnTypeVarRepr.withEnumType(arg, pos)
-            ScalusRuntime.onDemandBinding(
+            ScalusRuntime.supportBinding(
               onTypeVarReprModule,
               s"$onTypeVarReprModule.$methodName"
             ) match
@@ -634,7 +634,7 @@ object IntrinsicResolver {
                                     // constructors in user lambdas produce native Constr terms.
                                     // The support ops' type-level `@UplcRepr(UplcConstr)`
                                     // annotations close the rhsRepr mismatch at
-                                    // `resolveSupportBinding` (that path no longer needs the
+                                    // `ScalusRuntime.supportBinding` (that path no longer needs the
                                     // scope) but the dispatcher path still requires it — user
                                     // lambdas lowered here carry Option.Some/List.Cons
                                     // constructions that must produce native-Constr terms.

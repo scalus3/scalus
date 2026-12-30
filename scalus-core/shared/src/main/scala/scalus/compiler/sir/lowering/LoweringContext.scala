@@ -84,6 +84,18 @@ class LoweringContext(
         id
     }
 
+    /** Is a support binding being lowered, see [[ScalusRuntime.supportBinding]]? Its variables have
+      * numbers of their own. The order of the definitions in a script goes by the names of the
+      * variables, so the program's part of the script does not depend on the support bindings that
+      * it uses. Saved and restored as `inUplcConstrListScope`.
+      */
+    private[lowering] var inSupportBinding: Boolean = false
+
+    /** The last number of a variable in a support binding. The names are compared as text, so all
+      * numbers have four digits: the variables are in the order in which they are made.
+      */
+    private var supportVarIdSeq: Int = 1000
+
     /** Cache for top-level recursive helpers (e.g. per-type `sumEq` functions emitted by
       * [[LoweringEq.generateSumUplcConstrEquals]]). Keyed by a stable type-fingerprint string. Each
       * entry is the recursive `IdentifiableLoweredValue` that subsequent uses can reference; the
@@ -186,12 +198,18 @@ class LoweringContext(
     }
 
     def uniqueVarName(prefix: String = "_v"): String = {
-        varIdSeq += 1
+        val number = if inSupportBinding then {
+            supportVarIdSeq += 1
+            s"s$supportVarIdSeq"
+        } else {
+            varIdSeq += 1
+            varIdSeq.toString
+        }
         // The apostrophe separator keeps (prefix, seq) -> name injective (audit L5: "t1" + 2 and
         // "t" + 12 both concatenated to "t12", conflating ids) and cannot appear in a Scala
         // identifier, so generated names can never capture user variables. `'` is legal in
         // UPLC/Plutus textual names.
-        s"$prefix'$varIdSeq"
+        s"$prefix'$number"
     }
 
     def lower(sir: SIR, optTargetType: Option[SIRType] = None): LoweredValue = {
