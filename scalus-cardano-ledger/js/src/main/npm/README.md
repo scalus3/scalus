@@ -31,6 +31,26 @@ success but disagrees on cost still produces transactions a node rejects.
 npm install scalus
 ```
 
+## Upgrading from 1.5.x
+
+- **`CardanoInfo.preview()` is at protocol version 12 (Dijkstra)**, as the live network is; it was at
+  11. The Emulator refuses there what the node refuses, for example redeemers written as a list or a
+  stake registration without its deposit. For the rules of mainnet, use `CardanoInfo.preprod()`.
+- **`CardanoInfo.preprod()` has the Plutus memory limits and `minPoolCost` of mainnet again**:
+  16,500,000 units per transaction instead of 17,500,000, and 170 ada instead of 75. For a test
+  that needs more memory, raise `maxTxExecutionMemory` in the `protocolParams` option.
+- **A script runs only if its language may declare its Plutus Core version at the protocol
+  version.** Otherwise the result is a `SCRIPT_FAILURE` that spent nothing. See
+  [Evaluation options](#evaluation-options).
+- **Transactions decode at the protocol version you give**, and as strictly as the ledger decodes
+  them, so bytes that decoded before can fail: for example a repeated or unknown key. A
+  `protocolMajorVersion` below 1 is a `TypeError`.
+- **Scripts that passed here and failed on chain now fail here too**, for example `mapData` on an
+  empty list of another type, or integer arithmetic outside -2^262143 to 2^262143 - 1.
+- **`ledgerFailures` gives `AccountAlreadyRegistered`** for `StakeKeyRegisteredDELEG`, as
+  cardano-node 11.2.4 renamed it.
+- `costModels.PlutusV4` is present when the parameters have a V4 cost model, as those of preview do.
+
 ## Upgrading from 1.4.x
 
 - **Crossing two or more epoch boundaries now pays rewards and moves `deltaT` from the reserves
@@ -190,6 +210,8 @@ params.costModels.PlutusV3;  // number[], keyed by language rather than by posit
 // For an adapter that already parses Blockfrost's shape:
 ProtocolParams.fromBlockfrostJson(params.toBlockfrostJson());
 ```
+
+`costModels.PlutusV4` is `undefined` when the parameters have no V4 cost model, as on mainnet.
 
 Quantities that can exceed `Number.MAX_SAFE_INTEGER` are `bigint`; fee rates, sizes,
 percentages, counts and slots are `number`.
@@ -652,6 +674,9 @@ of a two-element array:
 ```typescript
 const pair = new Uint8Array([0x82, ...TransactionInput.toCBORBytes(input), ...TxOut.toCBORBytes(output)]);
 ```
+
+The bytes decode at the protocol version you pass: a transaction with a Plutus V4 script, for
+example, decodes only from 12. `CostModelsLike` takes the models of Plutus V1 to V3.
 
 The slot configuration is a `SlotConfigLike` and the cost models a `CostModelsLike`: a
 `SlotConfig` or a `CostModels` fits, and so does any plain object with those fields. Extra fields
