@@ -529,10 +529,18 @@ object IntrinsicResolver {
     )(using lctx: LoweringContext): Option[LoweredValue] = {
         extractModuleAndMethod(f) match
             case None => None
-            case Some((moduleName, _))
+            case Some((moduleName, methodName))
                 if typegens.UplcConstrOnData.isFormOf(loweredArg.representation) =>
-                forNativeProvider(moduleName, loweredArg, pos).flatMap { own =>
-                    tryResolve(f, withTypeOf(own, argSir, pos), own, appType, pos)
+                forNativeProvider(moduleName, loweredArg, pos).map { own =>
+                    // The ordinary function can't take the value, so there is nothing to call.
+                    tryResolve(f, withTypeOf(own, argSir, pos), own, appType, pos).getOrElse(
+                      throw LoweringException(
+                        s"The method '$methodName' can't be called on a ${own.sirType.show}: its " +
+                            "elements have no Data form, and the method has no version for a " +
+                            "native value. Match on the value instead.",
+                        pos
+                      )
+                    )
                 }
             case Some((moduleName, methodName)) =>
                 if lctx.debug then

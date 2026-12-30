@@ -488,13 +488,19 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                               id = name,
                               name = name,
                               sir = SIR.Var(name, tp, AnnotationsDecl(pos)),
-                              representation = repr
+                              representation =
+                                  if inPuc.onData then UplcConstrOnData.readRepr(tp, repr, pos)
+                                  else repr
                             )
                         }
                     val convertedFields =
                         fieldVars.zip(outPuc.fieldReprs).zip(types).map {
                             case ((fv, targetRepr), fieldType) =>
-                                fv.maybeUpcast(fieldType, pos).toRepresentation(targetRepr, pos)
+                                if outPuc.onData then
+                                    UplcConstrOnData.adoptArgument(fv, fieldType, targetRepr, pos)
+                                else
+                                    fv.maybeUpcast(fieldType, pos)
+                                        .toRepresentation(targetRepr, pos)
                         }
                     val inPos = pos
                     new ComplexLoweredValue(

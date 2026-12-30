@@ -103,6 +103,14 @@ object ProdDataListOps {
     def genSelect(sel: SIR.Select, loweredScrutinee: LoweredValue)(using
         lctx: LoweringContext
     ): LoweredValue = {
+        if SIRType.isPolyFunOrFun(sel.tp) then
+            throw LoweringException(
+              s"The field '${sel.field}' of ${loweredScrutinee.sirType.show} is a function, and the " +
+                  "value was made as Data, which can't hold one. If generic code makes the value, " +
+                  s"annotate the types that it puts the function into with " +
+                  s"@UplcRepr(${UplcConstrOnData.Name}).",
+              sel.anns.pos
+            )
         val dataListScrutinee = loweredScrutinee.toRepresentation(ProdDataList, sel.anns.pos)
         val (list0, addList0ToScope) =
             if dataListScrutinee.isInstanceOf[IdentifiableLoweredValue] then

@@ -135,7 +135,9 @@ declaration, and is the same in `Counted[A]` and in `Counted[BigInt]`. With `Upl
 rebuilds the value where concrete code meets generic code. A list or an option can be annotated where it
 is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData)`: matching on it is direct, and
 its methods, such as `map`, first convert it to an ordinary list. A list of functions can't be an
-ordinary list, so its methods are the native ones.
+ordinary list, so only the methods with a native version, such as `map` and `length`, can be called on
+it. Generic code does not know whether its elements are functions, and always converts the list: there,
+match on a list that can hold functions instead of calling its methods, or the script fails.
 
 `@UplcRepr` is most useful with the template-based backends (Scott Encoding and Sum of Products), where structural decisions affect every conversion. With V3 Lowering, types already stay as `Data` internally, so `@UplcRepr(UplcRepresentation.Data)` is the de-facto default.
 

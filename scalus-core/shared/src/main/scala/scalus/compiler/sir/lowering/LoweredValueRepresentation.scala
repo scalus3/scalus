@@ -1231,9 +1231,11 @@ case class LambdaRepresentation(
         SIRType.collectPolyOrFun(funTp) match
             case Some((typeVars, input, output)) =>
                 val builtinTypeVars = typeVars.filter(_.isBuiltin)
-                if typeVars.isEmpty then {
-                    canonicalRepresentationPair
-                } else
+                if typeVars.isEmpty then
+                    // The type parameters are not listed when the function has got an argument.
+                    typegens.UplcConstrOnData
+                        .withFunctionsOf(tp, funTp, input, output, canonicalRepresentationPair)
+                else
                     // Substitute types and derive representations for all TypeVars.
                     // Builtin TypeVars take repr from the actual argument (via extractTypeVarReprs).
                     // Non-builtin TypeVars use defaultTypeVarRepresentation of the resolved type.
@@ -1339,6 +1341,11 @@ case class LambdaRepresentation(
         allSubstitutes: Map[SIRType.TypeVar, SIRType],
         pos: SIRPosition
     )(using lctx: LoweringContext): LoweredValueRepresentation = {
+        // The type parameters that stand for functions which a value of `UplcConstrOnData` holds
+        lazy val heldFunctions = allSubstitutes.filter { (tv, tp) =>
+            !tv.isBuiltin && SIRType.isPolyFunOrFun(tp) &&
+            typegens.UplcConstrOnData.isHeldIn(funTp, tv)
+        }
         def resolve(
             declaredParamType: SIRType,
             argumentType: SIRType,
@@ -1389,7 +1396,7 @@ case class LambdaRepresentation(
                             resolve(defBody, argBody, declaredRepr)
                         case _ => resolve(defBody, argumentType, declaredRepr)
                 case _ =>
-                    declaredRepr match
+                    val repr = declaredRepr match
                         case tvr: TypeVarRepresentation if tvr.isBuiltin =>
                             typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
                         case tvr: TypeVarRepresentation if !tvr.isBuiltin =>
@@ -1411,6 +1418,10 @@ case class LambdaRepresentation(
                             )
                         case other =>
                             typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
+                    if heldFunctions.isEmpty then repr
+                    else
+                        typegens.UplcConstrOnData
+                            .withHeldFunctions(repr, declaredParamType, heldFunctions)
 
         resolve(declaredParamType, argumentType, declaredRepr)
     }

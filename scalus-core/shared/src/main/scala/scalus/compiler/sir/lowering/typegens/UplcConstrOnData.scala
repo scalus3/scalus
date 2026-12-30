@@ -59,18 +59,27 @@ private[sir] object UplcConstrOnData {
         constr: SIR.Constr,
         loweredArgs: scala.List[LoweredValue],
         target: Option[SIRType]
-    ): Boolean =
-        target.exists(appliesTo) ||
+    )(using lctx: LoweringContext): Boolean =
+        lctx.uplc110Available && target.exists(appliesTo) ||
             (constr.name == SIRType.List.Cons.name &&
                 loweredArgs.lastOption.exists(tail => isFormOf(tail.representation)))
 
-    /** Whether a function of the type `tp` returns a list or an option annotated with this form. */
-    def isResultOf(tp: SIRType): Boolean = SIRType.collectPolyOrFun(tp) match
-        case Some((_, _, out)) => isResultOf(out)
-        case None =>
-            tp match
-                case SIRType.Annotated(_, anns) => isIn(anns)
-                case _                          => false
+    /** The type `tp`, for which an expression is lowered, if it is annotated with this form, or is
+      * that of a function whose result is. The value is then made in this form at once, and not
+      * converted to it at the end.
+      *
+      * A target without UPLC 1.1.0 has no `Constr`. The annotation is ignored there, as it is on
+      * the declaration of a type, and the value is made in the form of its type.
+      */
+    def annotatedTarget(tp: SIRType)(using lctx: LoweringContext): Option[SIRType] = {
+        def isAnnotated(tp: SIRType): Boolean = SIRType.collectPolyOrFun(tp) match
+            case Some((_, _, out)) => isAnnotated(out)
+            case None =>
+                tp match
+                    case SIRType.Annotated(_, anns) => isIn(anns)
+                    case _                          => false
+        Option.when(lctx.uplc110Available && isAnnotated(tp))(tp)
+    }
 
     /** For each argument of a constructor, the annotated type that it is made for, if this form is
       * asked for there: by the annotation of the field, or for the tail of a list by `target`, the
@@ -84,7 +93,7 @@ private[sir] object UplcConstrOnData {
         constr: SIR.Constr,
         tp: SIRType,
         target: Option[SIRType]
-    ): scala.List[Option[SIRType]] = {
+    )(using lctx: LoweringContext): scala.List[Option[SIRType]] = {
         def fieldTarget(param: TypeBinding, typeArgs: Map[SIRType.TypeVar, SIRType]) = {
             val (inner, typeAnns) = param.tp match
                 case SIRType.Annotated(inner, anns) => (inner, Some(anns))
@@ -94,7 +103,8 @@ private[sir] object UplcConstrOnData {
                 .map(SIRType.Annotated(SIRType.substitute(inner, typeArgs, Map.empty), _))
         }
         SIRType.collectProd(tp) match
-            case Some((_, decl, typeArgs)) if decl.params.length == constr.args.length =>
+            case Some((_, decl, typeArgs))
+                if lctx.uplc110Available && decl.params.length == constr.args.length =>
                 val subst = decl.typeParams.zip(typeArgs).toMap
                 val targets = decl.params.map(fieldTarget(_, subst))
                 if constr.name == SIRType.List.Cons.name && targets.nonEmpty then
@@ -119,6 +129,120 @@ private[sir] object UplcConstrOnData {
             case SIRType.CaseClass(_, args, _) =>
                 if appliesTo(tp) then args.exists(mentions) else args.exists(isHeldIn(_, tv))
             case _ => false
+    }
+
+    /** The form `repr` of a value of the type `tp`, with the functions that stand for type
+      * parameters held as [[functionRepr]] says.
+      *
+      * Generic code can take a function from a value in another native form, as `UplcConstr`, and
+      * put it into a value of this form. It does not know that it is a function, so it can't change
+      * it, and the function has to come in the form that it is held in.
+      *
+      * @param tp
+      *   the type in the declaration of the generic function
+      * @param functions
+      *   the type parameters that stand for functions
+      */
+    def withHeldFunctions(
+        repr: LoweredValueRepresentation,
+        tp: SIRType,
+        functions: Map[SIRType.TypeVar, SIRType]
+    ): LoweredValueRepresentation = {
+        import ProductCaseClassRepresentation.ProdUplcConstr
+        import SumCaseClassRepresentation.{SumReprProxy, SumUplcConstr}
+        type Functions = SIRType.TypeVar => Option[SIRType]
+
+        def fields(
+            prod: ProdUplcConstr,
+            constr: ConstrDecl,
+            typeArgs: scala.List[SIRType],
+            functions: Functions
+        ): ProdUplcConstr = {
+            // The type parameters of a constructor have the names of those of its enum.
+            val byName = constr.typeParams.map(_.name).zip(typeArgs).toMap
+            def ofField(tv: SIRType.TypeVar) = byName.get(tv.name).flatMap(function(_, functions))
+            val converted = prod.fieldReprs.zip(constr.params).map { (repr, param) =>
+                convert(repr, param.tp, ofField)
+            }
+            if converted.corresponds(prod.fieldReprs)(_ eq _) then prod
+            else prod.copy(fieldReprs = converted)
+        }
+        @scala.annotation.tailrec
+        def function(tp: SIRType, functions: Functions): Option[SIRType] = tp match
+            case tv: SIRType.TypeVar                   => functions(tv)
+            case SIRType.Annotated(inner, _)           => function(inner, functions)
+            case SIRType.TypeProxy(ref) if ref != null => function(ref, functions)
+            case _                                     => None
+        def convert(
+            repr: LoweredValueRepresentation,
+            tp: SIRType,
+            functions: Functions
+        ): LoweredValueRepresentation = (repr, tp) match
+            case (TypeParameterRepr, _) => function(tp, functions).fold(repr)(functionRepr)
+            case (_, SIRType.Annotated(inner, _))           => convert(repr, inner, functions)
+            case (_, SIRType.TypeLambda(_, body))           => convert(repr, body, functions)
+            case (_, SIRType.TypeProxy(ref)) if ref != null => convert(repr, ref, functions)
+            case (LambdaRepresentation(funTp, pair), SIRType.Fun(in, out)) =>
+                val inRepr = convert(pair.inRepr, in, functions)
+                val outRepr = convert(pair.outRepr, out, functions)
+                if (inRepr eq pair.inRepr) && (outRepr eq pair.outRepr) then repr
+                else LambdaRepresentation(funTp, InOutRepresentationPair(inRepr, outRepr))
+            case (prod: ProdUplcConstr, SIRType.CaseClass(decl, typeArgs, None)) if !prod.onData =>
+                fields(prod, decl, typeArgs, functions)
+            case (sum: SumUplcConstr, SIRType.SumCaseClass(decl, typeArgs)) if !sum.onData =>
+                val variants = sum.variants.map { (tag, prod) =>
+                    tag -> fields(prod, decl.constructors(tag), typeArgs, functions)
+                }
+                if variants.forall((tag, prod) => prod eq sum.variants(tag)) then sum
+                else
+                    // The recursive fields have the new form too.
+                    val self = SumReprProxy(null)
+                    val result = SumUplcConstr(variants.map { (tag, prod) =>
+                        tag -> prod.copy(fieldReprs = prod.fieldReprs.map {
+                            case proxy: SumReprProxy if proxy.ref eq sum => self
+                            case other                                   => other
+                        })
+                    })
+                    self.ref = result
+                    result
+            case _ => repr
+        convert(repr, tp, functions.get)
+    }
+
+    /** The forms `pair` of the argument and of the result of a function, changed as
+      * [[withHeldFunctions]] says for the type parameters that stand for functions in `argType`,
+      * the type of the argument that it is applied to.
+      *
+      * @param funTp
+      *   the type of the function, with its type parameters
+      */
+    def withFunctionsOf(
+        argType: SIRType,
+        funTp: SIRType,
+        in: SIRType,
+        out: SIRType,
+        pair: InOutRepresentationPair
+    ): InOutRepresentationPair = {
+        def hasOtherNative(repr: LoweredValueRepresentation): Boolean = repr match
+            case prod: ProductCaseClassRepresentation.ProdUplcConstr => !prod.onData
+            case sum: SumCaseClassRepresentation.SumUplcConstr       => !sum.onData
+            case LambdaRepresentation(_, pair) =>
+                hasOtherNative(pair.inRepr) || hasOtherNative(pair.outRepr)
+            case _ => false
+        if !hasOtherNative(pair.inRepr) && !hasOtherNative(pair.outRepr) then pair
+        else
+            SIRUnify.topLevelUnifyType(argType, in, SIRUnify.Env.empty.withUpcasting) match
+                case SIRUnify.UnificationSuccess(env, _) =>
+                    val functions = env.filledTypes.filter { (tv, tp) =>
+                        !tv.isBuiltin && SIRType.isPolyFunOrFun(tp) && isHeldIn(funTp, tv)
+                    }
+                    if functions.isEmpty then pair
+                    else
+                        InOutRepresentationPair(
+                          withHeldFunctions(pair.inRepr, in, functions),
+                          withHeldFunctions(pair.outRepr, out, functions)
+                        )
+                case SIRUnify.UnificationFailure(_, _, _) => pair
     }
 
     /** Whether a value with the representation `repr` was made in this form. */

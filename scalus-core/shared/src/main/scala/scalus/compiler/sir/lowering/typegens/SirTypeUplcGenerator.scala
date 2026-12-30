@@ -239,6 +239,9 @@ object SirTypeUplcGenerator {
                     // support ops for UplcConstr values are written against them and are lowered
                     // eagerly for every compile. If such a term reaches the output of a target
                     // without UPLC 1.1.0, ProgramFlatCodec refuses to encode it.
+                    // No support op is written against `UplcConstrOnData`, so it is ignored there.
+                    case UplcConstrOnData.Name if !lctx.uplc110Available =>
+                        SirTypeUplcGenerator(tp, debug)
                     case "UplcConstr" | UplcConstrOnData.Name =>
                         if SIRType.isSum(tp) then SumCaseUplcConstrEmitter
                         else ProductCaseUplcConstrEmitter
@@ -260,6 +263,8 @@ object SirTypeUplcGenerator {
                 if SIRType.isSum(fieldType) then
                     SumCaseUplcConstrEmitter.defaultRepresentation(fieldType)
                 else ProductCaseUplcConstrEmitter.defaultRepresentation(fieldType)
+            case UplcConstrOnData.Name if !lctx.uplc110Available =>
+                SirTypeUplcGenerator.defaultRepresentation(fieldType)
             case UplcConstrOnData.Name =>
                 if SIRType.isSum(fieldType) then
                     SumUplcConstrOps.buildSumUplcConstr(fieldType, onData = true)
