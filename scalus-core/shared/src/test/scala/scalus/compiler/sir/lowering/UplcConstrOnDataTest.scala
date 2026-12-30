@@ -702,13 +702,6 @@ object UplcConstrOnDataDefs {
     def functionBothWays(n: BigInt): BigInt =
         fromOwn(1, toOwn(1, Counted((x: BigInt) => x + n, n))).value(BigInt(3))
 
-    // Methods with no native version.
-
-    def functionsTake(n: BigInt): BigInt = functions(n).list.take(1).length
-    def functionsForall(n: BigInt): Boolean = functions(n).list.forall(f => f(n) > BigInt(0))
-    def optionOfFunctionOrElse(n: BigInt): Boolean =
-        perhaps(1, (x: BigInt) => x + n).option.orElse(Option.None).isEmpty
-
     def stackOfInputs(l: List[TxInInfo]): BigInt = pushAll(l, Stack.Empty) match
         case Stack.Push(i, Stack.Push(j, _)) => use(i) * 10 + use(j)
         case _                               => 0
@@ -1230,17 +1223,6 @@ class UplcConstrOnDataTest extends AnyFunSuite {
             val more = run(compile((n: BigInt) => someAfter(10, n).get), int(7))
             assert(result.isSuccess && more.isSuccess)
             assert(more.budget.steps < result.budget.steps * 3)
-    }
-
-    test("a method with no native version is refused on functions") {
-        for options <- scala.List(Options.release, Options.debug) do
-            given Options = options
-            def refused(method: String, sir: SIR): Unit =
-                val error = intercept[LoweringException](sir.toUplc())
-                assert(error.getMessage.contains(s"The method '$method' can't be called"))
-            refused("take", compile((n: BigInt) => functionsTake(n)))
-            refused("forall", compile((n: BigInt) => functionsForall(n)))
-            refused("orElse", compile((n: BigInt) => optionOfFunctionOrElse(n)))
     }
 
     test("the annotation is ignored where there is no constr") {

@@ -134,6 +134,35 @@ scalus.compiler.intrinsics.UplcConstrListOperations$.filterMap | sir-types.term.
 scalus.compiler.intrinsics.UplcConstrListOperations$.find | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.intrinsics.UplcConstrListOperations$.map | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.intrinsics.UplcConstrListOperations$.reverse | sir-types.term.apply.result/partial | 1 | partial flow, unexamined, pinned 2026-12-09
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.appended | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.drop | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.dropWhile | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.filter | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.filterMap | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.filterNot | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.find | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.findMap | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.flatMap | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.get | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.get | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.headOption | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.lastOption | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.map | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.reverse | sir-types.term.apply.result/partial | 1 | partial flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.sortWith | sir-types.term.apply.result/partial | 2 | partial flow: the arguments List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.sortWith | sir-types.term.constr.argument/depth | 3 | depth flow: the arguments List.Nil and SortedRuns.End, with Nothing for A, pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.sortWith | sir-types.term.match.branch/depth | 2 | depth flow: the branches List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.take | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.take | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.takeRight | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.takeWhile | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.takeWhile | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.filter | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.filter | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.filterNot | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.filterNot | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.flatMap | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.map | sir-types.term.match.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.intrinsics.UplcConstrOptionOperations$.filter | sir-types.term.if.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.intrinsics.UplcConstrOptionOperations$.filter | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.compiler.intrinsics.UplcConstrOptionOperations$.flatMap | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
@@ -157,7 +186,6 @@ scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.map | sir-types.term.constr.a
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.mapOwn | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-29
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.none | sir-types.term.cast.depth/depth | 2 | depth flow: the casts of List.empty, pinned 2026-12-29
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.none | sir-types.term.constr.argument/depth | 1 | depth flow: the argument Option.None, an Option[Nothing], pinned 2026-12-29
-scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.optionOfFunctionOrElse | sir-types.term.apply.argument/depth | 1 | depth flow: the argument Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.progress | sir-types.term.apply.result/partial | 1 | partial flow: the argument Progress.Start, a Progress[Nothing], pinned 2026-12-29
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.repeatedAfter | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.someInBranch | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
@@ -167,6 +195,13 @@ scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.stackInCounted | sir-types.te
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.stackOfInputs | sir-types.term.apply.result/partial | 1 | partial flow: the argument Stack.Empty, a Stack[Nothing], pinned 2026-12-29
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.stackOfStacks | sir-types.term.apply.result/partial | 1 | partial flow: the argument Stack.Empty, a Stack[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnDataDefs$.stackOfStacks | sir-types.term.constr.argument/depth | 2 | depth flow: the arguments Stack.Empty, a Stack[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.filterMapOf | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.findMapOf | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.flatMapOf | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.four | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.functionsFilterMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.optionFlatMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnDataMethodDefs$.someFrom | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.importstest.ExportsUse$.datumHash | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.importstest.ExportsUse$.owner | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.importstest.ExportsUse$.sameBound | sir-types.term.apply.argument/depth | 2 | depth flow, unexamined, pinned 2026-12-09

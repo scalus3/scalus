@@ -81,6 +81,36 @@ private[sir] object UplcConstrOnData {
         Option.when(lctx.uplc110Available && isAnnotated(tp))(tp)
     }
 
+    /** The type of the parameter of `fun`, for which its argument is lowered, if the parameter, or
+      * the result of a function that it takes, is annotated with this form.
+      *
+      * The type of `fun` has the type arguments of the call, and no annotations. Those are in the
+      * declared type, which its representation has.
+      */
+    def parameterTarget(fun: LoweredValue)(using LoweringContext): Option[SIRType] = {
+        def annotations(tp: SIRType): Option[AnnotationsDecl] =
+            SIRType.collectPolyOrFun(tp) match
+                case Some((_, _, out)) => annotations(out)
+                case None =>
+                    tp match
+                        case SIRType.Annotated(_, anns) if isIn(anns) => Some(anns)
+                        case _                                        => None
+        def annotate(tp: SIRType, anns: AnnotationsDecl): SIRType = tp match
+            case SIRType.Fun(in, out)          => SIRType.Fun(in, annotate(out, anns))
+            case SIRType.TypeLambda(tps, body) => SIRType.TypeLambda(tps, annotate(body, anns))
+            case SIRType.Annotated(_, _)       => tp
+            case _                             => SIRType.Annotated(tp, anns)
+        fun.representation match
+            case LambdaRepresentation(declared, _) =>
+                for
+                    (_, declaredIn, _) <- SIRType.collectPolyOrFun(declared)
+                    target <- annotatedTarget(declaredIn)
+                    anns <- annotations(target)
+                    (_, in, _) <- SIRType.collectPolyOrFun(fun.sirType)
+                yield annotate(in, anns)
+            case _ => None
+    }
+
     /** For each argument of a constructor, the annotated type that it is made for, if this form is
       * asked for there: by the annotation of the field, or for the tail of a list by `target`, the
       * type that the list itself is made for. The argument is then made in this form at once, and
@@ -328,14 +358,95 @@ private[sir] object UplcConstrOnData {
                     case Left(_) => value
             case _ => value
 
-    /** A list or an option in the form of its type, as `UplcConstr` has it. */
-    def toOwnForm(value: LoweredValue, pos: SIRPosition)(using LoweringContext): LoweredValue = {
-        val tp = value.sirType match
-            case SIRType.Annotated(inner, anns) if isIn(anns) => inner
-            case tp                                           => tp
-        TypeRepresentationProxyLoweredValue(value, tp, value.representation, pos)
-            .toRepresentation(SumUplcConstrOps.buildSumUplcConstr(tp, pos), pos)
+    /** The type as an error message has it: without the annotation, which `show` prints as a mark.
+      */
+    def shown(tp: SIRType): String = tp match
+        case SIRType.Annotated(inner, _) => shown(inner)
+        case _                           => tp.show
+
+    /** A place where a value in this form, of the type `tp`, is converted to `Data`. */
+    final case class DataConversion(tp: SIRType, pos: SIRPosition)
+
+    /** Refuses to convert a value in this form to `Data` if it can hold a function: the script
+      * would fail. A list of functions is such a value where a function takes a `List[A]` that is
+      * not annotated.
+      *
+      * In generic code, whether it holds one depends on the type arguments. Its type parameters are
+      * noted, and [[checkTypeArguments]] looks at what they stand for in each call.
+      */
+    def checkConversion(
+        value: LoweredValue,
+        target: LoweredValueRepresentation,
+        pos: SIRPosition
+    )(using LoweringContext): Unit = {
+        val isData = target match
+            case _: ProductCaseClassRepresentation.ProdUplcConstr |
+                _: SumCaseClassRepresentation.SumUplcConstr |
+                _: SumCaseClassRepresentation.SumReprProxy =>
+                false
+            case tvr: TypeVarRepresentation => !tvr.isBuiltin
+            case _                          => true
+        if isData && isFormOf(value.representation) then
+            val tp = value.sirType
+            if !hasDataForm(tp) then
+                throw LoweringException(
+                  s"A ${shown(tp)} can't be converted to Data: it holds a function, or another value " +
+                      "that has no Data form. If it is passed to a function, annotate the type of " +
+                      s"the parameter with @UplcRepr($Name).",
+                  pos
+                )
+            noteTypeParameters(tp, DataConversion(tp, pos))
     }
+
+    /** Refuses the call of a generic function with an argument of the type `argType` if a type
+      * parameter that [[checkConversion]] has noted stands for a type with no `Data` form.
+      */
+    def checkTypeArguments(fun: LambdaRepresentation, argType: SIRType, pos: SIRPosition)(using
+        lctx: LoweringContext
+    ): Unit = {
+        def check(tv: SIRType.TypeVar, tp: SIRType): Unit =
+            tv.optId.flatMap(id => lctx.dataTypeParameters.get((tv.name, id))).foreach {
+                conversion =>
+                    if !hasDataForm(tp) then
+                        throw LoweringException(
+                          s"The type parameter ${tv.name} can't be ${shown(tp)} in this call: the " +
+                              s"function converts a ${shown(conversion.tp)} to Data at " +
+                              s"${conversion.pos.show}, and ${shown(tp)} has no Data form. Annotate the " +
+                              s"type that the value is converted for with @UplcRepr($Name).",
+                          pos
+                        )
+                    // The caller is generic too, and its type parameters have to meet the same.
+                    noteTypeParameters(tp, conversion)
+            }
+        if lctx.dataTypeParameters.nonEmpty then
+            for
+                (_, in, _) <- SIRType.collectPolyOrFun(fun.funTp)
+                env <- SIRUnify.topLevelUnifyType(
+                  argType,
+                  in,
+                  SIRUnify.Env.empty.withUpcasting
+                ) match
+                    case SIRUnify.UnificationSuccess(env, _)  => Some(env)
+                    case SIRUnify.UnificationFailure(_, _, _) => None
+            do
+                env.filledTypes.foreach(check)
+                for (tv, others) <- env.eqTypes; other <- others if other != tv do check(tv, other)
+    }
+
+    private def noteTypeParameters(tp: SIRType, conversion: DataConversion)(using
+        lctx: LoweringContext
+    ): Unit = tp match
+        case tv: SIRType.TypeVar =>
+            lctx.resolveTypeVarIfNeeded(tv) match
+                case SIRType.TypeVar(name, Some(id), _) =>
+                    lctx.dataTypeParameters.getOrElseUpdate((name, id), conversion)
+                case _: SIRType.TypeVar => // of a builtin: another one can have the same name
+                case known              => noteTypeParameters(known, conversion)
+        case SIRType.Annotated(inner, _)           => noteTypeParameters(inner, conversion)
+        case SIRType.TypeProxy(ref) if ref != null => noteTypeParameters(ref, conversion)
+        case SIRType.SumCaseClass(_, args) => args.foreach(noteTypeParameters(_, conversion))
+        case SIRType.CaseClass(_, args, _) => args.foreach(noteTypeParameters(_, conversion))
+        case _                             => ()
 
     /** Whether generic code can hold a value of the type as `Data`. */
     def hasDataForm(tp: SIRType)(using LoweringContext): Boolean = {

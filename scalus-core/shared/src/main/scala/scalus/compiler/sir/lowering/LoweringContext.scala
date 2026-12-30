@@ -84,6 +84,38 @@ class LoweringContext(
         id
     }
 
+    /** The support bindings lowered at their first use, see [[ScalusRuntime.onDemandBinding]]. */
+    private[lowering] val onDemandBindings: MutableMap[String, IdentifiableLoweredValue] =
+        MutableMap.empty
+
+    /** The type parameters of generic functions that can't be a type with no `Data` form, by name
+      * and id: the function converts a value that depends on it to `Data`. See
+      * [[typegens.UplcConstrOnData.checkConversion]].
+      */
+    private[lowering] val dataTypeParameters
+        : MutableMap[(String, Long), typegens.UplcConstrOnData.DataConversion] =
+        MutableMap.empty
+
+    /** The scope with the runtime functions only, as [[ScalusRuntime.initContext]] leaves it. */
+    private[lowering] var topLevelScope: LocalScope = scope
+
+    /** Runs `body` in the state that the context has at the start of the program, for a value that
+      * is shared by all of it.
+      */
+    private[lowering] def atTopLevel[A](body: => A): A = {
+        val saved = (scope, typeUnifyEnv, typeVarReprEnv, inUplcConstrListScope)
+        scope = topLevelScope
+        typeUnifyEnv = SIRUnify.Env.empty
+        typeVarReprEnv = Map.empty
+        inUplcConstrListScope = false
+        try body
+        finally
+            scope = saved._1
+            typeUnifyEnv = saved._2
+            typeVarReprEnv = saved._3
+            inUplcConstrListScope = saved._4
+    }
+
     /** Cache for top-level recursive helpers (e.g. per-type `sumEq` functions emitted by
       * [[LoweringEq.generateSumUplcConstrEquals]]). Keyed by a stable type-fingerprint string. Each
       * entry is the recursive `IdentifiableLoweredValue` that subsequent uses can reference; the
