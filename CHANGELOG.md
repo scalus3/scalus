@@ -26,6 +26,9 @@
 - Recompile and test a contract that calls a local `def` with no parameter list, such as
   `def check: Unit = require(...)`. Used as a statement, it was never called, so the script accepted
   what the check refuses. It is called now, so the script gets a new hash and address.
+- Recompile and test a contract that builds an empty map from a literal, `Data.Map(List.Nil)`. Its
+  script failed on chain where it built the map, and passed in Scalus. It gets a new hash and
+  address.
 - The decoders of `MultiAsset`, `Mint` and `Value` need a `ProtocolVersion` in scope, for example
   `given ProtocolVersion = ProtocolVersion.conwayPV`. Compiled code keeps working and reads at
   protocol version 9.
@@ -385,7 +388,9 @@ stays deprecated.
   Conway block whose header says 12 failed on the rules of 12.
 - `listData`, `mapData`, `constrData`, `writeBits` and the multi-scalar multiplications fail for a list
   of another type, as Plutus does. They looked at the elements only, so an empty list of any type
-  passed, and a script that the ledger fails succeeded.
+  passed, and a script that the ledger fails succeeded (#589).
+- `Data.Map(List.Nil)` in a contract compiles to an empty list of pairs. It compiled to an empty list
+  of data, which `mapData` refuses on chain (#589).
 - The flat decoder rejects a constant with type tags left over after its type, as Plutus does; it
   dropped them, so a malformed script passed as well formed (#558).
 - `MissingRequiredDatumsValidator` lets a Plutus V4 script spend an output without a datum, as
