@@ -11,8 +11,6 @@ import scalus.cardano.txbuilder.TxBuilder
 import scalus.testing.kit.Party.{Alice, Bob}
 import scalus.uplc.builtin.ByteString
 
-import scala.annotation.nowarn
-
 /** Forks, milestone M3 of the spec: branch forging, chain selection, orphan txs, rollback and
   * branch pruning.
   */
@@ -365,16 +363,16 @@ class EmulatorForkTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         val e = emulator(manual)
         e.produceBlock()
         e.produceBlock()
-        clearAppliedTxs(e)
-        val p1 = ok(e.rollback(1))
+        val cleared = clearAppliedTxs(e)
+        val p1 = ok(cleared.rollback(1))
         val tx = pay(0, 2_000_000)
-        ok(e.produceBlock(p1, Seq(tx)))
-        assert(e.appliedTxLog.map(_.txHash) == Vector(tx.id))
+        ok(cleared.produceBlock(p1, Seq(tx)))
+        assert(cleared.appliedTxLog.map(_.txHash) == Vector(tx.id))
     }
 
-    // the deprecated clearAppliedTxs is the only way to move the log cursor
-    @nowarn("msg=clearAppliedTxs")
-    private def clearAppliedTxs(e: Emulator): Unit = e.clearAppliedTxs()
+    // the testkit's ImmutableEmulator.clearAppliedTxs makes this transition
+    private def clearAppliedTxs(e: Emulator): Emulator =
+        EmulatorBase.fromState(stateOf(e).withClearedAppliedTxs, e.validators, e.mutators)
 
     test("a branch keeps its snapshots, and is removed when its fork point is deeper than k") {
         // spec [ST-3], [ST-6], [CS-7]

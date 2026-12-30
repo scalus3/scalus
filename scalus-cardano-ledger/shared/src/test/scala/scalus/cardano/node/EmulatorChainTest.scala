@@ -12,7 +12,6 @@ import scalus.testing.kit.Party.{Alice, Bob}
 import scalus.uplc.builtin.{ByteString, Data}
 
 import java.time.Instant
-import scala.annotation.nowarn
 
 /** The Emulator as a chain of real blocks with a mempool, milestone M1 of the spec: the `Instant`
   * preset forges one block per submit, and `Manual` keeps a tx in the mempool.
@@ -269,13 +268,13 @@ class EmulatorChainTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         val e = emulator(ChainConfig.instant)
         val before = payment(e.utxos, 2_000_000)
         assert(e.submitSync(before).isRight)
-        clear(e)
-        val after = payment(e.utxos, 3_000_000)
-        assert(e.submitSync(after).isRight)
-        assert(e.appliedTxLog.map(_.txHash) == Vector(after.id))
-        assert(e.appliedTxs == Set(after.id))
-        assert(!e.hasTx(before.id))
-        assert(stateOf(e).selectedChain.size == 2)
+        val cleared = clear(e)
+        val after = payment(cleared.utxos, 3_000_000)
+        assert(cleared.submitSync(after).isRight)
+        assert(cleared.appliedTxLog.map(_.txHash) == Vector(after.id))
+        assert(cleared.appliedTxs == Set(after.id))
+        assert(!cleared.hasTx(before.id))
+        assert(stateOf(cleared).selectedChain.size == 2)
     }
 
     test("txStatus finds a tx below the clearAppliedTxs cursor") {
@@ -284,13 +283,14 @@ class EmulatorChainTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         val before = payment(e.utxos, 2_000_000)
         assert(e.submitSync(before).isRight)
         val point = e.tip.point
-        clear(e)
-        assert(e.submitSync(payment(e.utxos, 3_000_000)).isRight)
-        assert(e.txStatus(before.id) == TxStatus.Confirmed(2, point))
+        val cleared = clear(e)
+        assert(cleared.submitSync(payment(cleared.utxos, 3_000_000)).isRight)
+        assert(cleared.txStatus(before.id) == TxStatus.Confirmed(2, point))
     }
 
-    @nowarn("msg=clearAppliedTxs") // deprecated, spec [DE-5]; this test pins what it still does
-    private def clear(e: Emulator): Unit = e.clearAppliedTxs()
+    // the testkit's ImmutableEmulator.clearAppliedTxs makes this transition
+    private def clear(e: Emulator): Emulator =
+        EmulatorBase.fromState(stateOf(e).withClearedAppliedTxs, e.validators, e.mutators)
 
     private enum Op {
         case Submit(lovelace: Long)

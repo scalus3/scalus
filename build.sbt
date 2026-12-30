@@ -544,6 +544,10 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // get per-symbol filters only, never wildcards. Known caveat: the wildcard also hides
         // deletion of the `lowering.simple` backend objects referenced by `sir.toUplc`.
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.lowering.*"),
+        // removed in 1.6.0: deprecated since 1.4.1 and 1.4.0
+        ProblemFilters.exclude[MissingClassProblem]("scalus.compiler.sir.SIRHashCodeInRec*"),
+        ProblemFilters.exclude[MissingClassProblem]("scalus.uplc.eval.CekValue$VList"),
+        ProblemFilters.exclude[MissingClassProblem]("scalus.uplc.eval.CekValue$VList$"),
         // scalus.compiler.sir.typing: the SIR type checker. A test tool, free to change.
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.typing.*"),
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.transform.*"),
@@ -1341,6 +1345,37 @@ lazy val scalusCardanoLedger = crossProject(JSPlatform, JVMPlatform)
         // a break there is actually needed, it gets its own filter naming the symbol, so the thing
         // being broken is visible in review rather than pre-authorised in bulk.
         ProblemFilters.exclude[Problem]("scalus.cardano.node.stream.internal.*"),
+        // removed in 1.6.0: deprecated since 1.4.1
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorBase.clearAppliedTxs"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.this"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.<init>$default$*"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.apply"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.apply$default$*"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.copy"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.EmulatorInitialState.copy$default$*"
+        ),
+        ProblemFilters.exclude[DirectMissingMethodProblem](
+          "scalus.cardano.node.stream.StreamingEmulator.syntheticBlockHash"
+        ),
+        ProblemFilters.exclude[MissingClassProblem](
+          "scalus.cardano.ledger.RewardsCalculation*"
+        ),
+        ProblemFilters.exclude[MissingClassProblem](
+          "scalus.cardano.ledger.StakeDistribution*"
+        ),
         // The epoch state and the epoch transition grow with each phase of the ledger-rules spec
         // (phases 3 to 5: snapshots, rewards, ratify). Wholly internal, as `stream.internal` is;
         // the value types a caller reads live in `scalus.cardano.ledger.epoch`, outside it (D47).

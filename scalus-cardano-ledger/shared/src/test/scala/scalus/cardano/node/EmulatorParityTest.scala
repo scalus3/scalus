@@ -10,7 +10,6 @@ import scalus.cardano.txbuilder.{Datum, ScriptSource, ThreeArgumentPlutusScriptW
 import scalus.testing.kit.Party.{Alice, Bob}
 import scalus.uplc.PlutusV3
 
-import scala.annotation.nowarn
 import scala.collection.immutable.SortedMap
 
 /** The JVM and the JavaScript `Emulator` are two source files claiming to run the same ledger rules
@@ -144,7 +143,7 @@ class EmulatorParityTest extends AnyFunSuite {
         assert(!emulator.hasTx(second.id))
     }
 
-    test("applying a transaction captures its datums, and clearAppliedTxs keeps them") {
+    test("applying a transaction captures its datums") {
         val initialUtxos = genesisUtxos(Value.ada(100))
         val emulator = emulatorOver(initialUtxos)
 
@@ -155,22 +154,6 @@ class EmulatorParityTest extends AnyFunSuite {
         val datumHash = DataHash.fromByteString(datum.dataHash)
         assert(emulator.datums.get(datumHash).contains(datum), "the inline datum is retained")
         assert(emulator.datums == EmulatorBase.extractDatums(tx))
-
-        val utxosBefore = emulator.utxos
-        val datumsBefore = emulator.datums
-
-        // clearAppliedTxs is deprecated (emulator-chain spec [DE-5]); this test pins what it does.
-        emulator.clearAppliedTxs(): @nowarn("msg=clearAppliedTxs")
-
-        // Bookkeeping is cleared...
-        assert(emulator.appliedTxLog.isEmpty)
-        assert(emulator.appliedTxIndex.isEmpty)
-        assert(emulator.appliedTxs.isEmpty)
-        assert(!emulator.hasTx(tx.id))
-        assert(emulator.getTransaction(tx.id).isEmpty)
-        // ...but the ledger, including the datum store, is not.
-        assert(emulator.utxos == utxosBefore, "clearAppliedTxs does not touch the UTxO set")
-        assert(emulator.datums == datumsBefore, "clearAppliedTxs does not touch the datum store")
     }
 
     test("slot control: setSlot and tick move the slot, and stamp the applied record") {

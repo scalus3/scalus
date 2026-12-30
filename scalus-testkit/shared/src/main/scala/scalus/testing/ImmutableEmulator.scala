@@ -176,7 +176,8 @@ final case class ImmutableEmulator private (
     /** `withDatum` for a datum without its original bytes: the store keeps its canonical CBOR. */
     def withDatum(data: Data): ImmutableEmulator = withDatum(KeepRaw(data))
 
-    /** Clear the applied-transaction log, keeping ledger state, see `EmulatorBase.clearAppliedTxs`.
+    /** A copy with an empty applied-transaction log. The ledger state, the datums and the blocks
+      * stay, so [[txStatus]] still finds the transactions of the blocks.
       */
     def clearAppliedTxs: ImmutableEmulator = withState(emulatorState.withClearedAppliedTxs)
 

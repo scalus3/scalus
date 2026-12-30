@@ -162,6 +162,7 @@
 
 - `TransactionBody` rejects a donation of zero, as it rejects a negative one. Use `None` for no
   donation.
+- API that 1.5.0 and earlier releases deprecated is removed. See Removed.
 - `Options` has a new field, `sirPasses`. Code compiled against 1.5.0 that builds or copies an
   `Options` fails with `NoSuchMethodError` until it is recompiled.
 - `scalus-verification` (experimental): `==>` and `implies` are `==>:` and `implies_:`, which group
@@ -348,6 +349,17 @@
 
 ### Removed
 
+The API that 1.5.0 and earlier releases deprecated. The JavaScript `new Emulator(...)` constructor
+stays deprecated.
+
+- `RewardsCalculation` and `StakeDistribution`: use `Emulator.pendingRewards` and `snapshots`.
+- The 5-field constructor, `apply` and `copy` of `EmulatorInitialState`: start from
+  `EmulatorInitialState.empty` and use the `with` methods, or the Java `Builder`.
+- `clearAppliedTxs` of `Emulator`: start a new `Emulator` for an empty log.
+- `StreamingEmulator.syntheticBlockHash`: the stream delivers real blocks, named by their header
+  hash.
+- `CekValue.VList`: nothing created it. Remove its case from a `match` on `CekValue`.
+- `SIRHashCodeInRec`: it never worked.
 - `scalus-verification` (experimental): `scalus.verify.lean.LeanExporter`, which nothing called.
   The Lean of a statement is the module `sbt leanExport` writes, over the programs of its tests.
 

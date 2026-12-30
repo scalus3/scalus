@@ -13,8 +13,6 @@ import scalus.testing.kit.Party.{Alice, Bob, Charles}
 import scalus.uplc.PlutusV3
 import scalus.utils.await
 
-import scala.annotation.nowarn
-
 class EmulatorTest extends AnyFunSuite with ScalaCheckPropertyChecks {
 
     given testEnv: CardanoInfo = CardanoInfo.mainnet
@@ -151,42 +149,6 @@ class EmulatorTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         assert(provider.getAppliedTx(tx.id).contains(applied), "getAppliedTx returns the record")
         assert(provider.hasTx(tx.id) && !provider.hasTx(genesisHash))
         assert(provider.appliedTxs == Set(tx.id), "appliedTxs derives from the index")
-    }
-
-    test("Emulator.clearAppliedTxs resets the log/index but keeps ledger state") {
-        val initialUtxos = Map(
-          Input(genesisHash, 0) -> Output(Alice.address, Value.ada(100))
-        )
-        val provider =
-            Emulator(
-              initialUtxos = initialUtxos,
-              validators = Set.empty,
-              mutators = Emulator.defaultMutators
-            )
-        val tx = TxBuilder(testEnv)
-            .payTo(Bob.address, Value.ada(10), (_: Transaction) => Data.unit)
-            .complete(provider, Alice.address)
-            .await()
-            .transaction
-        assert(provider.submit(tx).await().isRight)
-
-        val utxosBefore = provider.utxos
-        val datumsBefore = provider.datums
-        assert(provider.appliedTxLog.nonEmpty, "precondition: a tx was applied")
-        assert(provider.datums.nonEmpty, "precondition: the tx carried an inline datum")
-
-        // clearAppliedTxs is deprecated (emulator-chain spec [DE-5]); this test pins what it does.
-        provider.clearAppliedTxs(): @nowarn("msg=clearAppliedTxs")
-
-        // bookkeeping cleared
-        assert(provider.appliedTxLog.isEmpty)
-        assert(provider.appliedTxIndex.isEmpty)
-        assert(provider.appliedTxs.isEmpty)
-        assert(!provider.hasTx(tx.id))
-        assert(provider.getTransaction(tx.id).isEmpty)
-        // ledger state untouched
-        assert(provider.utxos == utxosBefore, "utxos must be preserved")
-        assert(provider.datums == datumsBefore, "datum cache must be preserved")
     }
 
     test("Emulator.withRegisteredStakeCredentials allows zero-withdrawal without registration tx") {

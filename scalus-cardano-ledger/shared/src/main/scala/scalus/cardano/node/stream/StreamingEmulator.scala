@@ -4,7 +4,7 @@ import scalus.cardano.ledger.*
 import scalus.cardano.node.*
 import scalus.cardano.node.emulator.{ForgeError, RollbackError}
 import scalus.cardano.node.stream.internal.{ChainEvent, Mailbox, SubscriptionHub}
-import scalus.uplc.builtin.{ByteString, Data}
+import scalus.uplc.builtin.Data
 
 import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future}
@@ -306,22 +306,4 @@ object StreamingEmulator {
       maxConfirmations = None,
       idleSignals = true
     )
-
-    /** Block identity derived from height. Distinct per block and stable across runs, which is what
-      * a subscriber correlating or checkpointing needs; it is not a hash of anything.
-      */
-    @deprecated(
-      "the stream delivers the emulator's real blocks, named by their header hash",
-      "1.4.1"
-    )
-    def syntheticBlockHash(blockNo: BlockNo): BlockHash = {
-        val bytes = new Array[Byte](32)
-        var i = 0
-        var n = blockNo
-        while i < 8 do
-            bytes(31 - i) = (n & 0xff).toByte
-            n >>>= 8
-            i += 1
-        BlockHash.fromByteString(ByteString.fromArray(bytes))
-    }
 }

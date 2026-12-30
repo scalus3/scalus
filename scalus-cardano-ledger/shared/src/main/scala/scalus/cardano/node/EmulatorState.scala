@@ -640,7 +640,7 @@ case class EmulatorState private (
 
     /** The state with an empty applied-tx log: the imported log is dropped and the log starts above
       * the tip, spec [DE-4]. No block is removed, and the ledger, the context and the datum store
-      * are kept: see [[EmulatorBase.clearAppliedTxs]].
+      * are kept. The testkit's `ImmutableEmulator.clearAppliedTxs` uses it.
       */
     def withClearedAppliedTxs: EmulatorState = EmulatorState.withLog(this, Vector.empty, chain.size)
 

@@ -231,18 +231,6 @@ Done when: each pass is flag-gated, with a design note first and the corpus meas
 
 Risk: compiler.
 
-### deprecations-1.6: Remove the 1.4.1 deprecations
-- size: S
-- gate: plan
-- source: CONTRIBUTING.md:152, docs/superpowers/specs/2026-10-28-explicit-nulls-migration-design.md:58
-
-`SIRHashCodeInRec`, the `EmulatorBase` factories at `:617`, `:639`, `:752`, and
-`StakeDistribution`/`RewardsCalculation`.
-
-Decision needed: is the next release from master 1.6.0, or can a 1.5.x patch come from it?
-
-Risk: MiMa filters.
-
 ### default-flips: Turn on T5 and T18 by default
 - size: M
 - gate: plan

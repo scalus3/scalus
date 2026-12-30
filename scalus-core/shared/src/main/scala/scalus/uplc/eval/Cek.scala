@@ -8,7 +8,6 @@ import scalus.uplc.Term.*
 import scalus.uplc.internal.{CostModelBuilder, CostParams}
 import scalus.utils.ScalusSourcePos
 
-import scala.annotation.nowarn
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable.{ArrayBuffer, HashMap}
 import scala.collection.{immutable, mutable}
@@ -445,23 +444,12 @@ enum CekValue {
     )
     case VConstr(tag: Word64, args: Seq[CekValue])
 
-    /** A list of arbitrary CekValues. Plutus has no such value: a builtin list holds constants
-      * only, and `mkCons` fails for a non-constant head. Nothing creates a `VList` since 1.4.1.
-      */
-    @deprecated(
-      "Plutus has no list of non-constant values; nothing creates VList",
-      "1.4.0"
-    ) case VList(elems: scala.List[CekValue])
-
-    // The match must name the deprecated VList to stay exhaustive.
-    @nowarn("cat=deprecation")
     override def toString: String = this match
         case VCon(const)              => s"VCon($const)"
         case VDelay(term, _)          => s"VDelay($term)"
         case VLamAbs(name, term, _)   => s"VLamAbs($name, $term)"
         case VBuiltin(bn, _, _, _, _) => s"VBuiltin($bn)"
         case VConstr(tag, args)       => s"VConstr($tag, ${args.mkString(", ")})"
-        case VList(elems)             => s"VList(${elems.mkString(", ")})"
 
     def asUnit: Unit = this match {
         case VCon(Constant.Unit) => ()
@@ -1942,8 +1930,6 @@ class CekMachine(
             case VLamAbs(name, term, env) => dischargeCekValEnv(env, LamAbs(name, term))
             case b: VBuiltin              => builtinTerm(b)
             case VConstr(tag, args)       => Constr(tag, args.map(dischargeCekValue).toList)
-            // Only the deprecated VList, which nothing creates, reaches this case.
-            case other => throw new IllegalStateException(s"Cannot discharge $other")
     }
 
     private def spendBudget(

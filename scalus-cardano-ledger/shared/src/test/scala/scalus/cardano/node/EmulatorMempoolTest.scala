@@ -12,7 +12,6 @@ import scalus.testing.kit.Party.{Alice, Bob}
 import scalus.uplc.builtin.{ByteString, Data}
 
 import java.time.Instant
-import scala.annotation.nowarn
 
 /** The `Manual` preset with its mempool, milestone M2 of the spec: revalidation, block limits,
   * mempool capacity, views and tx status.
@@ -198,12 +197,12 @@ class EmulatorMempoolTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         val inputs = tx.body.value.inputs.toSeq.map(i => i -> e.utxos(i))
         assert(e.submitSync(tx).isRight)
         val first = e.produceBlock()
-        clear(e)
-        inputs.foreach(e.addUtxo)
-        assert(e.submitSync(tx).isRight)
-        e.produceBlock()
-        assert(stateOf(e).selectedChain.last.txs.isEmpty)
-        assert(e.txStatus(tx.id) == TxStatus.Confirmed(2, first))
+        val cleared = clear(e)
+        inputs.foreach(cleared.addUtxo)
+        assert(cleared.submitSync(tx).isRight)
+        cleared.produceBlock()
+        assert(stateOf(cleared).selectedChain.last.txs.isEmpty)
+        assert(cleared.txStatus(tx.id) == TxStatus.Confirmed(2, first))
     }
 
     test("Manual: produceBlock with an empty mempool forges an empty block") {
@@ -353,15 +352,16 @@ class EmulatorMempoolTest extends AnyFunSuite with ScalaCheckPropertyChecks {
         val before = payment(e.utxos, 2_000_000)
         assert(e.submitSync(before).isRight)
         val point = e.tip.point
-        clear(e)
-        assert(e.submitSync(payment(e.utxos, 3_000_000)).isRight)
-        assert(!e.hasTx(before.id), "the log forgot it")
-        assert(e.txStatus(before.id) == TxStatus.Confirmed(2, point))
-        assert(e.checkTransaction(before.id).value.get.get == TransactionStatus.Confirmed)
+        val cleared = clear(e)
+        assert(cleared.submitSync(payment(cleared.utxos, 3_000_000)).isRight)
+        assert(!cleared.hasTx(before.id), "the log forgot it")
+        assert(cleared.txStatus(before.id) == TxStatus.Confirmed(2, point))
+        assert(cleared.checkTransaction(before.id).value.get.get == TransactionStatus.Confirmed)
     }
 
-    @nowarn("msg=clearAppliedTxs") // deprecated, spec [DE-5]; the only way to move the log cursor
-    private def clear(e: Emulator): Unit = e.clearAppliedTxs()
+    // the testkit's ImmutableEmulator.clearAppliedTxs makes this transition
+    private def clear(e: Emulator): Emulator =
+        EmulatorBase.fromState(stateOf(e).withClearedAppliedTxs, e.validators, e.mutators)
 
     private val toBobQuery = UtxoQuery(UtxoSource.FromAddress(bob))
 

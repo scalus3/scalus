@@ -34,8 +34,8 @@ trait EmulatorBase extends BlockchainProvider {
       *
       * Implement this together with [[modifyState]] and every operation below comes for free. The
       * default exists only so that an implementation written against 1.1.x, which supplied
-      * `submitSync`, `setSlot`, `snapshot` and `clearAppliedTxs` itself, still compiles and runs:
-      * its own overrides never reach here. Anything that does reach here has no state to read.
+      * `submitSync`, `setSlot` and `snapshot` itself, still compiles and runs: its own overrides
+      * never reach here. Anything that does reach here has no state to read.
       */
     protected def readState: EmulatorState =
         throw UnsupportedOperationException(
@@ -191,17 +191,6 @@ trait EmulatorBase extends BlockchainProvider {
       */
     def snapshot(): Emulator = EmulatorBase.fromState(readState, validators, mutators)
 
-    /** Clear the applied-transaction bookkeeping ([[appliedTxLog]] and [[appliedTxIndex]]), leaving
-      * the ledger state (`utxos`, `certState`, `datums`) untouched.
-      *
-      * The blocks stay: the log drops the imported log and then starts above the tip, spec [DE-4].
-      */
-    @deprecated(
-      "the selected chain is the applied-tx log; start a new Emulator for an empty log",
-      "1.4.1"
-    )
-    def clearAppliedTxs(): Unit = updateState(_.withClearedAppliedTxs)
-
     /** Adds a datum to the datum store [[getDatum]] reads, with the bytes it is given, so a UTxO
       * added with [[addUtxo]] that holds only the hash of its datum can have the datum found too.
       * Adding a datum the store already holds changes nothing.
@@ -250,10 +239,9 @@ trait EmulatorBase extends BlockchainProvider {
 
     def tick(n: Long): Unit = setSlot(currentContext.env.slot + n)
 
-    /** Whether the tx is in [[appliedTxLog]]: in a block of the selected chain above the
-      * `clearAppliedTxs` cursor, or in the log the emulator was built with. A pending tx, in the
-      * `Manual` preset, reads `false`. [[txStatus]] reads the blocks only, so a tx of the imported
-      * log is `NotFound` there.
+    /** Whether the tx is in [[appliedTxLog]]: in a block of the selected chain, or in the log the
+      * emulator was built with. A pending tx, in the `Manual` preset, reads `false`. [[txStatus]]
+      * reads the blocks only, so a tx of the imported log is `NotFound` there.
       */
     def hasTx(txHash: TransactionHash): Boolean = appliedTxIndex.contains(txHash)
 
@@ -613,122 +601,37 @@ final case class EmulatorInitialState private (
     reserves: Coin
 ) {
 
-    /** The 1.4 constructor, kept for binary compatibility, D121. */
-    @deprecated("use EmulatorInitialState.empty and the with methods", "1.4.1")
-    def this(
-        utxos: Utxos = Map.empty,
-        stakeRegistrations: Seq[EmulatorStakeRegistration] = Seq.empty,
-        poolRegistrations: Seq[EmulatorPoolRegistration] = Seq.empty,
-        drepRegistrations: Seq[EmulatorDRepRegistration] = Seq.empty,
-        datums: Map[DataHash, Data] = Map.empty
-    ) = this(
-      utxos,
-      stakeRegistrations,
-      poolRegistrations,
-      drepRegistrations,
-      datums,
-      None,
-      Map.empty,
-      None,
-      AccountState.mainnet.reserves
-    )
-
-    /** The 1.4 `copy` with its defaults, kept for binary compatibility (1.4 callers call its
-      * `copy$default$N`); it keeps the fields 1.4 did not have, D121.
-      */
-    @deprecated("use the with methods", "1.4.1")
-    def copy(
-        utxos: Utxos = this.utxos,
-        stakeRegistrations: Seq[EmulatorStakeRegistration] = this.stakeRegistrations,
-        poolRegistrations: Seq[EmulatorPoolRegistration] = this.poolRegistrations,
-        drepRegistrations: Seq[EmulatorDRepRegistration] = this.drepRegistrations,
-        datums: Map[DataHash, Data] = this.datums
-    ): EmulatorInitialState = withFields(
-      utxos = utxos,
-      stakeRegistrations = stakeRegistrations,
-      poolRegistrations = poolRegistrations,
-      drepRegistrations = drepRegistrations,
-      datums = datums
-    )
-
-    /** Replaces the synthetic `copy`, whose defaults would forbid those of the 1.4 one: only one
-      * overload may have defaults.
-      */
-    private def copy(
-        utxos: Utxos,
-        stakeRegistrations: Seq[EmulatorStakeRegistration],
-        poolRegistrations: Seq[EmulatorPoolRegistration],
-        drepRegistrations: Seq[EmulatorDRepRegistration],
-        datums: Map[DataHash, Data],
-        committee: Option[Committee],
-        committeeHotKeys: Map[Credential, Credential],
-        constitution: Option[Constitution],
-        reserves: Coin
-    ): EmulatorInitialState = new EmulatorInitialState(
-      utxos,
-      stakeRegistrations,
-      poolRegistrations,
-      drepRegistrations,
-      datums,
-      committee,
-      committeeHotKeys,
-      constitution,
-      reserves
-    )
-
-    private def withFields(
-        utxos: Utxos = this.utxos,
-        stakeRegistrations: Seq[EmulatorStakeRegistration] = this.stakeRegistrations,
-        poolRegistrations: Seq[EmulatorPoolRegistration] = this.poolRegistrations,
-        drepRegistrations: Seq[EmulatorDRepRegistration] = this.drepRegistrations,
-        datums: Map[DataHash, Data] = this.datums,
-        committee: Option[Committee] = this.committee,
-        committeeHotKeys: Map[Credential, Credential] = this.committeeHotKeys,
-        constitution: Option[Constitution] = this.constitution,
-        reserves: Coin = this.reserves
-    ): EmulatorInitialState = copy(
-      utxos,
-      stakeRegistrations,
-      poolRegistrations,
-      drepRegistrations,
-      datums,
-      committee,
-      committeeHotKeys,
-      constitution,
-      reserves
-    )
-
-    def withUtxos(utxos: Utxos): EmulatorInitialState = withFields(utxos = utxos)
+    def withUtxos(utxos: Utxos): EmulatorInitialState = copy(utxos = utxos)
 
     def withStakeRegistrations(
         stakeRegistrations: Seq[EmulatorStakeRegistration]
-    ): EmulatorInitialState = withFields(stakeRegistrations = stakeRegistrations)
+    ): EmulatorInitialState = copy(stakeRegistrations = stakeRegistrations)
 
     def withPoolRegistrations(
         poolRegistrations: Seq[EmulatorPoolRegistration]
-    ): EmulatorInitialState = withFields(poolRegistrations = poolRegistrations)
+    ): EmulatorInitialState = copy(poolRegistrations = poolRegistrations)
 
     def withDRepRegistrations(
         drepRegistrations: Seq[EmulatorDRepRegistration]
-    ): EmulatorInitialState = withFields(drepRegistrations = drepRegistrations)
+    ): EmulatorInitialState = copy(drepRegistrations = drepRegistrations)
 
     def withDatums(datums: Map[DataHash, Data]): EmulatorInitialState =
-        withFields(datums = datums)
+        copy(datums = datums)
 
     /** The constitutional committee at genesis, spec [ES-6]. */
     def withCommittee(committee: Committee): EmulatorInitialState =
-        withFields(committee = Some(committee))
+        copy(committee = Some(committee))
 
     /** The hot key of each committee member, cold credential to hot credential, spec [ES-6a]. */
     def withCommitteeHotKeys(committeeHotKeys: Map[Credential, Credential]): EmulatorInitialState =
-        withFields(committeeHotKeys = committeeHotKeys)
+        copy(committeeHotKeys = committeeHotKeys)
 
     /** The constitution at genesis, spec [ES-6]. */
     def withConstitution(constitution: Constitution): EmulatorInitialState =
-        withFields(constitution = Some(constitution))
+        copy(constitution = Some(constitution))
 
     /** The reserves at genesis, spec [ES-7]. */
-    def withReserves(reserves: Coin): EmulatorInitialState = withFields(reserves = reserves)
+    def withReserves(reserves: Coin): EmulatorInitialState = copy(reserves = reserves)
 }
 
 object EmulatorInitialState {
@@ -747,21 +650,6 @@ object EmulatorInitialState {
       None,
       AccountState.mainnet.reserves
     )
-
-    /** The 1.4 `apply`, kept for source and binary compatibility, D121. */
-    @deprecated("use EmulatorInitialState.empty and the with methods", "1.4.1")
-    def apply(
-        utxos: Utxos = Map.empty,
-        stakeRegistrations: Seq[EmulatorStakeRegistration] = Seq.empty,
-        poolRegistrations: Seq[EmulatorPoolRegistration] = Seq.empty,
-        drepRegistrations: Seq[EmulatorDRepRegistration] = Seq.empty,
-        datums: Map[DataHash, Data] = Map.empty
-    ): EmulatorInitialState = empty
-        .withUtxos(utxos)
-        .withStakeRegistrations(stakeRegistrations)
-        .withPoolRegistrations(poolRegistrations)
-        .withDRepRegistrations(drepRegistrations)
-        .withDatums(datums)
 
     /** The Java form of `empty` and the `with` methods. */
     def builder(): Builder = new Builder
