@@ -26,9 +26,10 @@
 - Recompile and test a contract that calls a local `def` with no parameter list, such as
   `def check: Unit = require(...)`. Used as a statement, it was never called, so the script accepted
   what the check refuses. It is called now, so the script gets a new hash and address.
-- Recompile and test a contract that builds an empty map from a literal, `Data.Map(List.Nil)`. Its
-  script failed on chain where it built the map, and passed in Scalus. It gets a new hash and
-  address.
+- Recompile and test a contract that builds an empty map from the literal `Data.Map(List.Nil)` and
+  is compiled without the UPLC optimizer, as with `Options.default` or `Options.debug`. Its script
+  failed on chain where it built the map, and passed in Scalus. It gets a new hash and address. With
+  `Options.release` the script was right.
 - The decoders of `MultiAsset`, `Mint` and `Value` need a `ProtocolVersion` in scope, for example
   `given ProtocolVersion = ProtocolVersion.conwayPV`. Compiled code keeps working and reads at
   protocol version 9.
@@ -279,7 +280,7 @@
   decodes from 12. A `protocolMajorVersion` below 1 is a `TypeError`.
 - `MachineParams.fromCostModels` reads the cost model parameters by name, from one list of names
   for each Plutus language. It builds the machine parameters about three times faster, and
-  `scalus.js` is 222 kB smaller (2,329 kB minified, 597 kB gzip).
+  `scalus.js` is 222 kB smaller (2,365 kB minified, 607 kB gzip in this release).
 - From protocol version 12, the ledger's scope check of a script looks inside `constr` and `case`,
   as in Plutus 1.72: an out-of-scope index there fails the script before it runs.
   `DeBruijn.checkScope(term, protocolVersion)` makes the check of a protocol version.
@@ -389,8 +390,8 @@ stays deprecated.
 - `listData`, `mapData`, `constrData`, `writeBits` and the multi-scalar multiplications fail for a list
   of another type, as Plutus does. They looked at the elements only, so an empty list of any type
   passed, and a script that the ledger fails succeeded (#589).
-- `Data.Map(List.Nil)` in a contract compiles to an empty list of pairs. It compiled to an empty list
-  of data, which `mapData` refuses on chain (#589).
+- `Data.Map(List.Nil)` in a contract compiled without the UPLC optimizer gives `mapData` an empty
+  list of pairs. It gave an empty list of data, which `mapData` refuses on chain (#589).
 - The flat decoder rejects a constant with type tags left over after its type, as Plutus does; it
   dropped them, so a malformed script passed as well formed (#558).
 - `MissingRequiredDatumsValidator` lets a Plutus V4 script spend an output without a datum, as
