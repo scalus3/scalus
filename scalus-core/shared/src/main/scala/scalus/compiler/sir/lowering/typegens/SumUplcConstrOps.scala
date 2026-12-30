@@ -294,10 +294,11 @@ object SumUplcConstrOps {
                         }
                     // The form of a type declared with `UplcConstrOnData` does not depend on its
                     // type arguments, so a field with other ones, as `Nest[Option[A]]` in
-                    // `Nest[A]`, has the form that is being built too.
-                    def isSelfForm = isSelfRef || (selfDeclName.exists(sn =>
-                        extractDeclName(paramType).contains(sn)
-                    ) && UplcConstrOnData.appliesTo(paramType))
+                    // `Nest[A]`, has the form that is being built too. The declared type tells it:
+                    // the field `top: A` of a `Stack[Stack[A]]` holds `Data` as any other `A`.
+                    def isSelfForm = selfDeclName.exists(sn =>
+                        extractDeclName(param.tp).contains(sn)
+                    ) && (isSelfRef || UplcConstrOnData.appliesTo(param.tp))
                     if !fieldsOnData then ownForm
                     else if isSelfForm then selfProxy
                     else UplcConstrOnData.fieldRepr(param)
@@ -1044,9 +1045,62 @@ object SumUplcConstrOps {
             )
     }
 
+    /** Whether `sum` is in the form of `UplcConstrOnData` and has a recursive field. A value of it
+      * is converted by a recursive function.
+      */
+    private def isRecursiveOnData(sum: SumUplcConstr): Boolean =
+        sum.onData && sum.variants.values.exists(
+          _.fieldReprs.exists(_.isInstanceOf[SumCaseClassRepresentation.SumReprProxy])
+        )
+
+    /** Applies the recursive function `go` from `inRepr` to `outRepr` to `input`, where `convert`
+      * makes its body.
+      */
+    private def convertRecursively(
+        input: LoweredValue,
+        name: String,
+        inRepr: LoweredValueRepresentation,
+        outRepr: LoweredValueRepresentation,
+        pos: SIRPosition
+    )(
+        convert: LoweringContext ?=> (LoweredValue, LoweredValue) => LoweredValue
+    )(using lctx: LoweringContext): LoweredValue = {
+        val tp = input.sirType
+        val goType = tp ->: tp
+        lvLetRec(
+          lctx.uniqueVarName(name),
+          goType,
+          LambdaRepresentation(goType, InOutRepresentationPair(inRepr, outRepr)),
+          go => lvLamAbs(s"${name}_in", tp, inRepr, value => convert(value, go), pos),
+          go => lvApplyDirect(go, input, tp, outRepr, pos),
+          pos
+        )
+    }
+
     private def pairIntDataListToSumUplcConstr(
         input: LoweredValue,
         outSum: SumUplcConstr,
+        pos: SIRPosition
+    )(using lctx: LoweringContext): LoweredValue =
+        if isRecursiveOnData(outSum) then
+            convertRecursively(input, "$dc2uc", PairIntDataList, outSum, pos)((value, go) =>
+                pairIntDataListToSumUplcConstr(value, outSum, Some(go), pos)
+            )
+        else if outSum.onData then
+            // The tag and the fields are taken from it, and it is evaluated once.
+            val (pair, isAdded) =
+                lvAsIdentifiable(input, "_dc_pair", input.sirType, PairIntDataList, pos)
+            val converted = pairIntDataListToSumUplcConstr(pair, outSum, None, pos)
+            if isAdded then ScopeBracketsLoweredValue(Set(pair), converted) else converted
+        else pairIntDataListToSumUplcConstr(input, outSum, None, pos)
+
+    /** @param recursion
+      *   the function that converts a recursive field
+      */
+    private def pairIntDataListToSumUplcConstr(
+        input: LoweredValue,
+        outSum: SumUplcConstr,
+        recursion: Option[LoweredValue],
         pos: SIRPosition
     )(using lctx: LoweringContext): LoweredValue = {
         val tagVar = lvNewLazyIdVar(
@@ -1110,7 +1164,11 @@ object SumUplcConstrOps {
                   dataListRepr,
                   pos
                 )
-                head.toRepresentation(fieldRepr, pos)
+                (recursion, fieldRepr) match
+                    case (Some(go), _: SumCaseClassRepresentation.SumReprProxy) =>
+                        val pair = head.toRepresentation(PairIntDataList, pos)
+                        lvApplyDirect(go, pair, input.sirType, outSum, pos)
+                    case _ => head.toRepresentation(fieldRepr, pos)
             }
             val inPos = pos
             val branchConstr: LoweredValue = new ComplexLoweredValue(Set.empty, fields*) {
@@ -1151,6 +1209,21 @@ object SumUplcConstrOps {
         input: LoweredValue,
         inSum: SumUplcConstr,
         pos: SIRPosition
+    )(using lctx: LoweringContext): LoweredValue =
+        if isRecursiveOnData(inSum) then
+            convertRecursively(input, "$uc2dc", inSum, DataConstr, pos)((value, go) =>
+                sumUplcConstrToDataConstr(value, inSum, Some(go), pos)
+            )
+        else sumUplcConstrToDataConstr(input, inSum, None, pos)
+
+    /** @param recursion
+      *   the function that converts a recursive field
+      */
+    private def sumUplcConstrToDataConstr(
+        input: LoweredValue,
+        inSum: SumUplcConstr,
+        recursion: Option[LoweredValue],
+        pos: SIRPosition
     )(using lctx: LoweringContext): LoweredValue = {
         val constructors = DataConstrEmitter.findConstructors(input.sirType, pos)
         val baseSubst = dataDeclSubst(input.sirType)
@@ -1184,7 +1257,10 @@ object SumUplcConstrOps {
                 case ((fv, param), acc) =>
                     val tp = lctx.resolveTypeVarIfNeeded(substParamTp(param.tp))
                     val dataRepr = SirTypeUplcGenerator.defaultDataRepresentation(tp)
-                    val asData = fv.toRepresentation(dataRepr, pos)
+                    val asData = (recursion, fv.representation) match
+                        case (Some(go), _: SumCaseClassRepresentation.SumReprProxy) =>
+                            lvApplyDirect(go, fv, input.sirType, DataConstr, pos)
+                        case _ => fv.toRepresentation(dataRepr, pos)
                     lvBuiltinApply2(
                       SIRBuiltins.mkCons,
                       asData,

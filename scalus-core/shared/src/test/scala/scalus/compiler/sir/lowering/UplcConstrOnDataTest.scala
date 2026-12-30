@@ -2,6 +2,7 @@ package scalus.compiler.sir.lowering
 
 import org.scalatest.funsuite.AnyFunSuite
 import scalus.*
+import scalus.cardano.ledger.{Language, MajorProtocolVersion}
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.{Address, Credential, PubKeyHash, Value}
 import scalus.cardano.onchain.plutus.v2.TxOut
@@ -64,6 +65,32 @@ enum Nest[A]:
 enum Swap[A, B]:
     case End(a: A, b: B)
     case Next(a: A, s: Swap[B, A])
+
+/** A recursive type with two recursive fields. */
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+enum Tree[+A]:
+    case Leaf(value: A)
+    case Node(left: Tree[A], right: Tree[A])
+
+/** Types that are in this form only at an annotated place. */
+case class Cell[A](value: A, n: BigInt)
+enum Choice[+A]:
+    case Neither
+    case One(value: A)
+    case Many(value: A, n: BigInt)
+
+@UplcRepr(UplcRepresentation.UplcConstrOnData)
+case class Holder[A](
+    @UplcRepr(UplcRepresentation.UplcConstrOnData) cell: Cell[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnData) choice: Choice[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnData) pair: (A, BigInt)
+)
+
+/** Types with `UplcConstr`, from which generic code moves a value to `UplcConstrOnData`. */
+@UplcRepr(UplcRepresentation.UplcConstr)
+enum ChoiceOwn[+A]:
+    case Neither
+    case Has(value: A, n: BigInt)
 
 /** Types with no `Data` form. */
 case class Doing(f: BigInt => BigInt, n: BigInt)
@@ -540,6 +567,148 @@ object UplcConstrOnDataDefs {
         case Stack.Empty      => a
         case Stack.Push(t, r) => total(r, a * 10 + t)
     def stack(l: List[BigInt]): BigInt = total(Stack.Push(BigInt(9), pushAll(l, Stack.Empty)), 0)
+
+    // Recursive types at a type parameter's place, where they are `Data`.
+
+    def stackInCounted(n: BigInt): BigInt =
+        total(make(2, Stack.Push(n, Stack.Push(n + 1, Stack.Empty))).value, 0)
+    def push[A](k: BigInt, a: A, s: Stack[A]): Stack[A] =
+        if k <= BigInt(0) then Stack.Push(a, s) else push(k - 1, a, s)
+    def stackFromData(n: BigInt): BigInt =
+        total(push(1, n, make(2, Stack.Push(n + 1, Stack.Push(n + 2, Stack.Empty))).value), 0)
+    def boundRestInCounted(n: BigInt): BigInt =
+        push(1, n, Stack.Push(n + 1, Stack.Empty)) match
+            case Stack.Push(_, rest) => total(make(1, rest).value, 0)
+            case Stack.Empty         => BigInt(0)
+    def stackOfStacks(n: BigInt): BigInt =
+        push(
+          2,
+          Stack.Push(n, Stack.Push(n + 1, Stack.Empty)),
+          Stack.Push(Stack.Empty, Stack.Empty)
+        ) match
+            case Stack.Push(s, Stack.Push(Stack.Empty, _)) => total(s, 0)
+            case _                                         => BigInt(0)
+    def totalOfTree(t: Tree[BigInt]): BigInt = t match
+        case Tree.Leaf(a)    => a
+        case Tree.Node(l, r) => totalOfTree(l) * 10 + totalOfTree(r)
+    def treeInCounted(n: BigInt): BigInt =
+        totalOfTree(
+          make(1, Tree.Node(Tree.Leaf(n), Tree.Node(Tree.Leaf(n + 1), Tree.Leaf(n)))).value
+        )
+    def nestInCounted(n: BigInt): BigInt = {
+        val v: Nest[BigInt] = Nest.Deep(Nest.Flat(Option.Some(n)))
+        make(1, v).value match
+            case Nest.Deep(Nest.Flat(Option.Some(a))) => a * 2
+            case _                                    => BigInt(0)
+    }
+    def swapInCounted(n: BigInt): BigInt = {
+        val v: Swap[BigInt, Boolean] = Swap.Next(n, Swap.End(true, n + 1))
+        make(1, v).value match
+            case Swap.Next(a, Swap.End(b, c)) => if b then a * 10 + c else BigInt(0)
+            case _                            => BigInt(0)
+    }
+
+    // A value defined before the result.
+
+    def someAfter[A](
+        k: BigInt,
+        a: A
+    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) = {
+        val next = k - 1
+        val twice = next * 2
+        if twice < BigInt(0) then Option.Some(a) else someAfter(next, a)
+    }
+    def someInBranch[A](
+        k: BigInt,
+        a: A
+    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then
+            val next = k + 1
+            if next > BigInt(100) then Option.None else Option.Some(a)
+        else
+            val next = k - 1
+            someInBranch(next, a)
+    def repeatedAfter[A](
+        k: BigInt,
+        a: A
+    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) = {
+        val next = k - 1
+        if k <= BigInt(0) then List.Nil else List.Cons(a, repeatedAfter(next, a))
+    }
+
+    // A case class, an enum and a pair at an annotated place.
+
+    def holder[A](k: BigInt, a: A): Holder[A] =
+        if k <= BigInt(0) then
+            Holder(
+              {
+                  val n = k + 1
+                  Cell(a, n)
+              },
+              Choice.Many(a, k + 2),
+              (a, k + 3)
+            )
+        else holder(k - 1, a)
+    def held(n: BigInt): BigInt = {
+        val h = holder(1, n)
+        val c = h.choice match
+            case Choice.Many(a, m) => a * 10 + m
+            case Choice.One(a)     => a
+            case Choice.Neither    => BigInt(0)
+        (h.cell.value * 10 + h.cell.n) * 10000 + c * 100 + h.pair._1 * 10 + h.pair._2
+    }
+    def heldFunction(n: BigInt): BigInt = {
+        val h = holder(1, (x: BigInt) => x + n)
+        val c = h.choice match
+            case Choice.Many(f, m) => f(m)
+            case Choice.One(f)     => f(BigInt(0))
+            case Choice.Neither    => BigInt(0)
+        h.cell.value(BigInt(3)) * 10000 + c * 100 + h.pair._1(BigInt(5))
+    }
+    def heldFunctionConcrete(n: BigInt): BigInt = {
+        val f = (x: BigInt) => x + n
+        val h = Holder(Cell(f, 1), Choice.One(f), (f, BigInt(2)))
+        val c = h.choice match
+            case Choice.One(g) => g(BigInt(1))
+            case _             => BigInt(0)
+        h.cell.value(BigInt(3)) * 10000 + c * 100 + h.pair._1(BigInt(5))
+    }
+    def cellOf[A](k: BigInt, a: A): Cell[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+        if k <= BigInt(0) then Cell(a, k) else cellOf(k - 1, a)
+    def returnedCell(n: BigInt): BigInt = cellOf(1, n).value
+    def returnedCellOfFunction(n: BigInt): BigInt =
+        cellOf(1, (x: BigInt) => x + n).value(BigInt(3))
+
+    // Generic code that moves a value between this form and `UplcConstr`.
+
+    def fromOwn[A](k: BigInt, c: CountedOwn[A]): Counted[A] =
+        if k <= BigInt(0) then Counted(c.value, c.count) else fromOwn(k - 1, c)
+    def toOwn[A](k: BigInt, c: Counted[A]): CountedOwn[A] =
+        if k <= BigInt(0) then CountedOwn(c.value, c.count) else toOwn(k - 1, c)
+    def fromOwnChoice[A](k: BigInt, c: ChoiceOwn[A], other: Counted[A]): Counted[A] = c match
+        case ChoiceOwn.Neither => other
+        case ChoiceOwn.Has(a, n) =>
+            if k <= BigInt(0) then Counted(a, n) else fromOwnChoice(k - 1, c, other)
+    def integerFromOwn(n: BigInt): BigInt = fromOwn(1, CountedOwn(n + 1, n)).value
+    def functionFromOwn(n: BigInt): BigInt =
+        fromOwn(1, CountedOwn((x: BigInt) => x + n, n)).value(BigInt(3))
+    def functionFromOwnChoice(n: BigInt): BigInt = {
+        val f = (x: BigInt) => x + n
+        fromOwnChoice(1, ChoiceOwn.Has(f, n), Counted(f, n)).value(BigInt(3))
+    }
+    def functionToOwn(n: BigInt): BigInt =
+        toOwn(1, Counted((x: BigInt) => x + n, n)) match
+            case CountedOwn(f, c) => f(BigInt(3)) + c
+    def functionBothWays(n: BigInt): BigInt =
+        fromOwn(1, toOwn(1, Counted((x: BigInt) => x + n, n))).value(BigInt(3))
+
+    // Methods with no native version.
+
+    def functionsTake(n: BigInt): BigInt = functions(n).list.take(1).length
+    def functionsForall(n: BigInt): Boolean = functions(n).list.forall(f => f(n) > BigInt(0))
+    def optionOfFunctionOrElse(n: BigInt): Boolean =
+        perhaps(1, (x: BigInt) => x + n).option.orElse(Option.None).isEmpty
+
     def stackOfInputs(l: List[TxInInfo]): BigInt = pushAll(l, Stack.Empty) match
         case Stack.Push(i, Stack.Push(j, _)) => use(i) * 10 + use(j)
         case _                               => 0
@@ -948,6 +1117,157 @@ class UplcConstrOnDataTest extends AnyFunSuite {
       stackOfInputs,
       compile((d: Data) => stackOfInputs(d.to[List[TxInInfo]]))
     )
+
+    onInteger(
+      "a recursive value at a type parameter's place",
+      stackInCounted,
+      compile((n: BigInt) => stackInCounted(n))
+    )
+    onInteger(
+      "a recursive value from Data",
+      stackFromData,
+      compile((n: BigInt) => stackFromData(n))
+    )
+    onInteger(
+      "the rest of a recursive value at a type parameter's place",
+      boundRestInCounted,
+      compile((n: BigInt) => boundRestInCounted(n))
+    )
+    onInteger(
+      "a recursive type as its own type argument",
+      stackOfStacks,
+      compile((n: BigInt) => stackOfStacks(n))
+    )
+    onInteger(
+      "two recursive fields at a type parameter's place",
+      treeInCounted,
+      compile((n: BigInt) => treeInCounted(n))
+    )
+    onInteger(
+      "a recursive field with other type arguments at a type parameter's place",
+      nestInCounted,
+      compile((n: BigInt) => nestInCounted(n))
+    )
+    onInteger(
+      "a recursive field with swapped type arguments at a type parameter's place",
+      swapInCounted,
+      compile((n: BigInt) => swapInCounted(n))
+    )
+    onInteger("an integer at annotated places", held, compile((n: BigInt) => held(n)))
+    onInteger(
+      "a function at annotated places",
+      heldFunction,
+      compile((n: BigInt) => heldFunction(n))
+    )
+    onInteger(
+      "a function at annotated places, made by concrete code",
+      heldFunctionConcrete,
+      compile((n: BigInt) => heldFunctionConcrete(n))
+    )
+    onInteger("a returned case class", returnedCell, compile((n: BigInt) => returnedCell(n)))
+    onInteger(
+      "a returned case class with a function",
+      returnedCellOfFunction,
+      compile((n: BigInt) => returnedCellOfFunction(n))
+    )
+    onInteger(
+      "an integer moved from UplcConstr",
+      integerFromOwn,
+      compile((n: BigInt) => integerFromOwn(n))
+    )
+    onInteger(
+      "a function moved from UplcConstr",
+      functionFromOwn,
+      compile((n: BigInt) => functionFromOwn(n))
+    )
+    onInteger(
+      "a function moved from an enum with UplcConstr",
+      functionFromOwnChoice,
+      compile((n: BigInt) => functionFromOwnChoice(n))
+    )
+    onInteger(
+      "a function moved to UplcConstr",
+      functionToOwn,
+      compile((n: BigInt) => functionToOwn(n))
+    )
+    onInteger(
+      "a function moved to UplcConstr and back",
+      functionBothWays,
+      compile((n: BigInt) => functionBothWays(n))
+    )
+    onInteger(
+      "a returned option, after a value",
+      n => someAfter(3, n).get,
+      compile((n: BigInt) => someAfter(3, n).get)
+    )
+    onInteger(
+      "a returned option with a function, after a value",
+      n => someAfter(3, (x: BigInt) => x + n).get(BigInt(3)),
+      compile((n: BigInt) => someAfter(3, (x: BigInt) => x + n).get(BigInt(3)))
+    )
+    onInteger(
+      "a returned option with a function, after a value in a branch",
+      n => someInBranch(3, (x: BigInt) => x + n).get(BigInt(3)),
+      compile((n: BigInt) => someInBranch(3, (x: BigInt) => x + n).get(BigInt(3)))
+    )
+    onInteger(
+      "a returned list, after a value",
+      n => digits(repeatedAfter(3, n)),
+      compile((n: BigInt) => digits(repeatedAfter(3, n)))
+    )
+    onInteger(
+      "a returned list of functions, after a value",
+      n => repeatedAfter(3, (x: BigInt) => x + n).foldLeft(BigInt(1))((a, f) => f(a)),
+      compile((n: BigInt) =>
+          repeatedAfter(3, (x: BigInt) => x + n).foldLeft(BigInt(1))((a, f) => f(a))
+      )
+    )
+
+    test("a returned value is made in its form at once, after a value") {
+        for options <- scala.List(Options.release, Options.debug) do
+            given Options = options
+            val result = run(compile((n: BigInt) => someAfter(5, n).get), int(7))
+            val more = run(compile((n: BigInt) => someAfter(10, n).get), int(7))
+            assert(result.isSuccess && more.isSuccess)
+            assert(more.budget.steps < result.budget.steps * 3)
+    }
+
+    test("a method with no native version is refused on functions") {
+        for options <- scala.List(Options.release, Options.debug) do
+            given Options = options
+            def refused(method: String, sir: SIR): Unit =
+                val error = intercept[LoweringException](sir.toUplc())
+                assert(error.getMessage.contains(s"The method '$method' can't be called"))
+            refused("take", compile((n: BigInt) => functionsTake(n)))
+            refused("forall", compile((n: BigInt) => functionsForall(n)))
+            refused("orElse", compile((n: BigInt) => optionOfFunctionOrElse(n)))
+    }
+
+    test("the annotation is ignored where there is no constr") {
+        val v2 = Options.release.copy(
+          targetLanguage = Language.PlutusV2,
+          targetProtocolVersion = MajorProtocolVersion.plominPV
+        )
+        def ignored(jvm: BigInt => BigInt, sir: SIR): Unit =
+            for options <- scala.List(v2, v2.copy(optimizeUplc = false)) do
+                val term = sir.toUplc(using options)()
+                assert(!term.usesConstrOrCase)
+                (term $ int(4)).evaluateDebug match
+                    case Result.Success(Term.Const(c, _), _, _, _) =>
+                        assert(c == Constant.Integer(jvm(4)))
+                    case other => fail(other.toString)
+        ignored(integer, compile((n: BigInt) => integer(n)))
+        ignored(prepend, compile((n: BigInt) => prepend(n)))
+        ignored(returnedInteger, compile((n: BigInt) => returnedInteger(n)))
+        ignored(n => someAfter(3, n).get, compile((n: BigInt) => someAfter(3, n).get))
+        ignored(
+          n => digits(repeatedAfter(3, n)),
+          compile((n: BigInt) => digits(repeatedAfter(3, n)))
+        )
+        ignored(held, compile((n: BigInt) => held(n)))
+        ignored(returnedCell, compile((n: BigInt) => returnedCell(n)))
+        ignored(stackFromData, compile((n: BigInt) => stackFromData(n)))
+    }
 
     test("a returned value is made in its form at once") {
         val result = run(compile((n: BigInt) => someOf(5, n).get), int(7))

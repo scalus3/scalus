@@ -45,15 +45,24 @@ object ProdDispatch {
         loweredArgs: scala.List[LoweredValue],
         optTargetType: Option[SIRType]
     )(using lctx: LoweringContext): LoweredValue = {
-        val gen = SumDispatch.chooseConstrOutputEmitter(constr, loweredArgs, optTargetType)
-        gen.genConstrLowered(constr, loweredArgs, optTargetType)
+        val isCaseClass = SIRType
+            .collectProdCaseClass(lctx.resolveTypeVarIfNeeded(constr.tp))
+            .exists(_._2.parent.isEmpty)
+        if isCaseClass && UplcConstrOnData.isAskedFor(constr, loweredArgs, optTargetType) then
+            ProdUplcConstrOps.genConstr(constr, loweredArgs, onData = true)
+        else
+            val gen = SumDispatch.chooseConstrOutputEmitter(constr, loweredArgs, optTargetType)
+            gen.genConstrLowered(constr, loweredArgs, optTargetType)
     }
 
     def genSelect(
         sel: SIR.Select,
         loweredScrutinee: LoweredValue
     )(using lctx: LoweringContext): LoweredValue =
-        typegens.SirTypeUplcGenerator.genSelect(sel, loweredScrutinee)
+        // A case class at a place annotated with `UplcConstrOnData` is not declared so
+        if UplcConstrOnData.isFormOf(loweredScrutinee.representation) then
+            ProductCaseUplcConstrOnlyEmitter.genSelect(sel, loweredScrutinee)
+        else typegens.SirTypeUplcGenerator.genSelect(sel, loweredScrutinee)
 
     /** Representation-aware dispatch for product-typed `genMatch`. Mirror of
       * `SumDispatch.genMatch`:

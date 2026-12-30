@@ -140,7 +140,8 @@ object SumDispatch {
       *      a. it's a `List.Cons` whose tail's actual representation is already `SumUplcConstr`
       *         (spine propagation), or
       *      b. `lctx.inUplcConstrListScope == true` (caller asked for native lists).
-      *   3. Caller's `optTargetType` is `@UplcRepr(UplcConstr)`-annotated.
+      *   3. Caller's `optTargetType` is `@UplcRepr(UplcConstr)`-annotated. With `UplcConstrOnData`,
+      *      this holds for any enum.
       *
       * Returns the typegen to dispatch to; default is the static-type's own typegen.
       */
@@ -186,6 +187,8 @@ object SumDispatch {
 
         // 3. Caller's target type is @UplcRepr(UplcConstr)-annotated.
         val targetUsesUplcConstr = optTargetType.exists {
+            case SIRType.Annotated(_, anns) if UplcConstrOnData.isIn(anns) =>
+                lctx.uplc110Available
             case SIRType.Annotated(inner, anns) =>
                 anns.data.contains("uplcRepr") &&
                 IntrinsicResolver.isUplcConstrListOrOption(inner)

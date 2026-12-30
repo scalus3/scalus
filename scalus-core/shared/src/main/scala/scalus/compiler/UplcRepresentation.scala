@@ -43,7 +43,11 @@ enum UplcRepresentation {
       *
       * A type that has no `Data` form, as a case class with a function, is held in its own form.
       * Generic code can't make such a value from its own type parameter: with a function for `A`,
-      * an `Option[A]` that is not annotated is `Data` in generic code, and the script fails.
+      * an `Option[A]` that is not annotated is `Data` in generic code, and the script fails. So do
+      * the methods of an annotated `List[A]` or `Option[A]` there: match on it instead.
+      *
+      * PlutusV1 and PlutusV2 have no `constr` before protocol version 11. The annotation is ignored
+      * there, and the value is `Data`.
       */
     case UplcConstrOnData
 

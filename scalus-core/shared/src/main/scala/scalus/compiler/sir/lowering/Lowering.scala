@@ -287,8 +287,10 @@ object Lowering {
                 // don;t generate FromData/ToData (now handled by Data Representation)
                 val nBindings =
                     bindings.filterNot(b => isFromDataName(b.name) || (isToDataName(b.name)))
-                if nBindings.isEmpty then lowerSIR(body)
-                else lowerLet(sirLet.copy(bindings = nBindings))
+                // The value of the body is that of the whole expression
+                val bodyTarget = optTargetType.flatMap(typegens.UplcConstrOnData.annotatedTarget)
+                if nBindings.isEmpty then lowerSIR(body, bodyTarget)
+                else lowerLet(sirLet.copy(bindings = nBindings), bodyTarget)
             case SIR.LamAbs(param, term, typeParams, anns) =>
                 // TODO: add type params to context.  Now we do all computations in
                 // new context, so type params are assumed implicitly
@@ -573,7 +575,9 @@ object Lowering {
         case SIR.Cast(inner, _, _) => isFunctionShaped(inner)
         case _                     => false
 
-    private def lowerLet(sirLet: SIR.Let)(using lctx: LoweringContext): LoweredValue = {
+    private def lowerLet(sirLet: SIR.Let, bodyTarget: Option[SIRType])(using
+        lctx: LoweringContext
+    ): LoweredValue = {
         val retval = sirLet match
             case SIR.Let(bindings, body, flags, anns) =>
                 val prevScope = lctx.scope
@@ -603,7 +607,7 @@ object Lowering {
                         lctx.scope = lctx.scope.add(varVal)
                         (varVal: IdentifiableLoweredValue, rhs)
                     }.toSeq
-                    val bodyValue = lowerSIR(body)
+                    val bodyValue = lowerSIR(body, bodyTarget)
                     lctx.scope = prevScope
                     if flags.isLazy then
                         ScopeBracketsLoweredValue(bindingValues.map(_._1).toSet, bodyValue)
@@ -635,17 +639,14 @@ object Lowering {
 
                             // A value for a return type annotated with `UplcConstrOnData` is made in
                             // that form, and not converted to it at the end of the body.
-                            val rhsTarget =
-                                Option.when(typegens.UplcConstrOnData.isResultOf(rhsRepTp))(
-                                  rhsRepTp
-                                )
+                            val rhsTarget = typegens.UplcConstrOnData.annotatedTarget(rhsRepTp)
                             val loweredRhs =
                                 loweringBinding(name, rhs) {
                                     lowerSIR(rhs, rhsTarget)
                                         .maybeUpcast(tp, anns.pos)
                                         .toRepresentation(rhsRepr, anns.pos)
                                 }
-                            val loweredBody = lowerSIR(body)
+                            val loweredBody = lowerSIR(body, bodyTarget)
 
                             lctx.scope = prevScope
                             LetRecLoweredValue(newVar, loweredRhs, loweredBody, sirLet.anns.pos)
