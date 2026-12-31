@@ -21,7 +21,6 @@ object ScalusRuntime {
         initArrayToList(using lctx)
         // mapList is initialized on demand when first used
         initSupportBindings(lctx)
-        lctx.topLevelScope = lctx.scope
     }
 
     /** Eagerly materialize every support-module binding into `lctx.scope` as a lazy named var.
@@ -74,19 +73,21 @@ object ScalusRuntime {
     )
 
     /** The binding `name` of a module that is lowered on demand, or `None` if there is none. All
-      * uses share one variable, which is defined at the top as those of [[initSupportBindings]].
+      * uses share one lazy variable, kept with the other helpers in
+      * [[LoweringContext.cachedTopLevelHelpers]] by its full name.
       *
-      * The first use can be anywhere, and the binding must not depend on it. So it is lowered in
-      * the state that the context has at the start.
+      * The first use can be anywhere, and earlier calls leave what the type parameters of the
+      * binding stood for in them. The binding must not depend on that, as its name is the whole
+      * key.
       */
     def onDemandBinding(moduleName: String, name: String)(using
         lctx: LoweringContext
     ): Option[IdentifiableLoweredValue] =
         if !onDemandModules.contains(moduleName) then None
         else
-            lctx.onDemandBindings.get(name).orElse {
+            lctx.lookupCachedHelper(name).orElse {
                 lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
-                    val binding = lctx.atTopLevel {
+                    val binding = lctx.withoutTypeBindings {
                         lctx.withFunction(name.substring(name.lastIndexOf('.') + 1)) {
                             val lowered =
                                 Lowering.loweringBinding(d.name, d.value) {
@@ -103,7 +104,7 @@ object ScalusRuntime {
                             )
                         }
                     }
-                    lctx.onDemandBindings.put(name, binding)
+                    lctx.cachedTopLevelHelpers(name) = binding
                     binding
                 }
             }
