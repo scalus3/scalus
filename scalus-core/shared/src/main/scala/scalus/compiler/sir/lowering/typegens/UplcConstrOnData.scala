@@ -367,26 +367,15 @@ private[sir] object UplcConstrOnData {
     /** A place where a value in this form, of the type `tp`, is converted to `Data`. */
     final case class DataConversion(tp: SIRType, pos: SIRPosition)
 
-    /** Refuses to convert a value in this form to `Data` if it can hold a function: the script
-      * would fail. A list of functions is such a value where a function takes a `List[A]` that is
-      * not annotated.
+    /** Refuses a value in this form that is about to become `Data` if it can hold a function: the
+      * script would fail. The code that converts native values calls it. A value in another form is
+      * not looked at.
       *
       * In generic code, whether it holds one depends on the type arguments. Its type parameters are
-      * noted, and [[checkTypeArguments]] looks at what they stand for in each call.
+      * noted, and [[checkArgument]] looks at what they stand for in each call.
       */
-    def checkConversion(
-        value: LoweredValue,
-        target: LoweredValueRepresentation,
-        pos: SIRPosition
-    )(using LoweringContext): Unit = {
-        val isData = target match
-            case _: ProductCaseClassRepresentation.ProdUplcConstr |
-                _: SumCaseClassRepresentation.SumUplcConstr |
-                _: SumCaseClassRepresentation.SumReprProxy =>
-                false
-            case tvr: TypeVarRepresentation => !tvr.isBuiltin
-            case _                          => true
-        if isData && isFormOf(value.representation) then
+    def requireDataForm(value: LoweredValue, pos: SIRPosition)(using LoweringContext): Unit =
+        if isFormOf(value.representation) then
             val tp = value.sirType
             if !hasDataForm(tp) then
                 throw LoweringException(
@@ -396,13 +385,30 @@ private[sir] object UplcConstrOnData {
                   pos
                 )
             noteTypeParameters(tp, DataConversion(tp, pos))
+
+    /** Refuses the call of `fun` with `arg` where the function needs `Data` and the argument can
+      * hold a function: as a value in this form for a parameter that is not annotated, or where a
+      * type parameter that [[requireDataForm]] has noted stands for a type with no `Data` form.
+      *
+      * The parameter has the form that the body of `fun` was lowered with. The form for the type
+      * arguments of the call can be another one: a `List[A]` is a builtin list, and a list of
+      * functions is not.
+      */
+    def checkArgument(fun: LambdaRepresentation, arg: LoweredValue, pos: SIRPosition)(using
+        LoweringContext
+    ): Unit = {
+        fun.canonicalRepresentationPair.inRepr match
+            case _: ProductCaseClassRepresentation.ProdUplcConstr |
+                _: SumCaseClassRepresentation.SumUplcConstr |
+                _: SumCaseClassRepresentation.SumReprProxy | _: TypeVarRepresentation |
+                _: LambdaRepresentation =>
+                ()
+            case _ => requireDataForm(arg, pos)
+        checkTypeArguments(fun, arg.sirType, pos)
     }
 
-    /** Refuses the call of a generic function with an argument of the type `argType` if a type
-      * parameter that [[checkConversion]] has noted stands for a type with no `Data` form.
-      */
-    def checkTypeArguments(fun: LambdaRepresentation, argType: SIRType, pos: SIRPosition)(using
-        lctx: LoweringContext
+    private def checkTypeArguments(fun: LambdaRepresentation, argType: SIRType, pos: SIRPosition)(
+        using lctx: LoweringContext
     ): Unit = {
         def check(tv: SIRType.TypeVar, tp: SIRType): Unit =
             tv.optId.flatMap(id => lctx.dataTypeParameters.get((tv.name, id))).foreach {

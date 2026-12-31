@@ -714,6 +714,7 @@ object SumUplcConstrOps {
                 pairIntDataListToSumUplcConstr(input, outSum, pos)
             // SumUplcConstr → DataConstr: Case dispatch, convert fields to Data
             case (inSum: SumUplcConstr, DataConstr) =>
+                UplcConstrOnData.requireDataForm(input, pos)
                 sumUplcConstrToDataConstr(input, inSum, pos)
             // SumUplcConstr → PairIntDataList: go through DataConstr
             case (_: SumUplcConstr, PairIntDataList) =>
@@ -743,13 +744,7 @@ object SumUplcConstrOps {
                       pos,
                       "SumUplcConstr → SumBuiltinList"
                     )
-                if inSum.onData && !UplcConstrOnData.hasDataForm(elemTypeRaw) then
-                    throw LoweringException(
-                      s"A list of ${elemTypeRaw.show} can't be an ordinary list: its elements have " +
-                          "no Data form. A function that takes an ordinary list can't be applied " +
-                          "to it, match on the list instead.",
-                      pos
-                    )
+                UplcConstrOnData.requireDataForm(input, pos)
                 // If element type is a TypeVar, try to resolve via lctx.filledTypes first;
                 // only treat it as "unresolved Fixed" if it's still a non-passthrough
                 // TypeVar. Passthrough TypeVars (Transparent/Unwrapped) have passthrough

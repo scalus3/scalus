@@ -90,7 +90,7 @@ class LoweringContext(
 
     /** The type parameters of generic functions that can't be a type with no `Data` form, by name
       * and id: the function converts a value that depends on it to `Data`. See
-      * [[typegens.UplcConstrOnData.checkConversion]].
+      * [[typegens.UplcConstrOnData.requireDataForm]].
       */
     private[lowering] val dataTypeParameters
         : MutableMap[(String, Long), typegens.UplcConstrOnData.DataConversion] =
