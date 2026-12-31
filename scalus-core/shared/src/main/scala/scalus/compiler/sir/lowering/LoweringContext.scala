@@ -88,14 +88,6 @@ class LoweringContext(
     private[lowering] val onDemandBindings: MutableMap[String, IdentifiableLoweredValue] =
         MutableMap.empty
 
-    /** The type parameters of generic functions that can't be a type with no `Data` form, by name
-      * and id: the function converts a value that depends on it to `Data`. See
-      * [[typegens.UplcConstrOnTypeVarRepr.requireDataForm]].
-      */
-    private[lowering] val dataTypeParameters
-        : MutableMap[(String, Long), typegens.UplcConstrOnTypeVarRepr.DataConversion] =
-        MutableMap.empty
-
     /** The scope with the runtime functions only, as [[ScalusRuntime.initContext]] leaves it. */
     private[lowering] var topLevelScope: LocalScope = scope
 

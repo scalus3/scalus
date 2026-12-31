@@ -1346,6 +1346,11 @@ case class LambdaRepresentation(
             !tv.isBuiltin && SIRType.isPolyFunOrFun(tp) &&
             typegens.UplcConstrOnTypeVarRepr.isHeldIn(funTp, tv)
         }
+        def isNative(repr: LoweredValueRepresentation): Boolean = repr match
+            case _: SumCaseClassRepresentation.SumUplcConstr      => true
+            case _: SumCaseClassRepresentation.SumReprProxy       => true
+            case _: ProductCaseClassRepresentation.ProdUplcConstr => true
+            case _                                                => false
         def resolve(
             declaredParamType: SIRType,
             argumentType: SIRType,
@@ -1417,7 +1422,11 @@ case class LambdaRepresentation(
                               typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
                             )
                         case other =>
-                            typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
+                            // The body was lowered for `other`. A list of functions has the native
+                            // form, and the body can't read it: the argument has to be converted.
+                            val own =
+                                typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
+                            if isNative(own) && !isNative(other) then other else own
                     if heldFunctions.isEmpty then repr
                     else
                         typegens.UplcConstrOnTypeVarRepr
