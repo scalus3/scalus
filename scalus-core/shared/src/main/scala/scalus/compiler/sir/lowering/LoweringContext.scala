@@ -84,21 +84,6 @@ class LoweringContext(
         id
     }
 
-    /** Runs `body` with no type variables bound and outside a native list scope, for a value that
-      * is shared by the whole program and depends on none of them.
-      */
-    private[lowering] def withoutTypeBindings[A](body: => A): A = {
-        val saved = (typeUnifyEnv, typeVarReprEnv, inUplcConstrListScope)
-        typeUnifyEnv = SIRUnify.Env.empty
-        typeVarReprEnv = Map.empty
-        inUplcConstrListScope = false
-        try body
-        finally
-            typeUnifyEnv = saved._1
-            typeVarReprEnv = saved._2
-            inUplcConstrListScope = saved._3
-    }
-
     /** Cache for top-level recursive helpers (e.g. per-type `sumEq` functions emitted by
       * [[LoweringEq.generateSumUplcConstrEquals]]). Keyed by a stable type-fingerprint string. Each
       * entry is the recursive `IdentifiableLoweredValue` that subsequent uses can reference; the

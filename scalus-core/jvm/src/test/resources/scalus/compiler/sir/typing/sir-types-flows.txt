@@ -195,6 +195,8 @@ scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprDefs$.stackInCounted | sir-t
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprDefs$.stackOfInputs | sir-types.term.apply.result/partial | 1 | partial flow: the argument Stack.Empty, a Stack[Nothing], pinned 2026-12-29
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprDefs$.stackOfStacks | sir-types.term.apply.result/partial | 1 | partial flow: the argument Stack.Empty, a Stack[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprDefs$.stackOfStacks | sir-types.term.constr.argument/depth | 2 | depth flow: the arguments Stack.Empty, a Stack[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprFirstUseDefs$.findMapInMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprFirstUseDefs$.native | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-31
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.filterMapOf | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.findMapOf | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.flatMapOf | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
