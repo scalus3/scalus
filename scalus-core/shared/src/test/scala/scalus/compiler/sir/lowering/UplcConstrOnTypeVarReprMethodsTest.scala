@@ -237,6 +237,49 @@ object UplcConstrOnTypeVarReprMethodDefs {
         getAfter(someFrom(n, function).option, 1, function(n))(n)
     def functionsNthAnnotated(n: BigInt): BigInt = nthAnnotated(four(n, function).list, 1)(n)
 
+    // The argument for an annotated parameter is an `if` or a `match`.
+
+    def lengthOfPlain[A](list: List[A]): BigInt = list.length
+    def lengthOfHeld[A](list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr)): BigInt =
+        lengthOfPlain(list)
+    def readIf[A](c: Listed[A], v: A => BigInt, n: BigInt): BigInt =
+        read(if n > 2 then c.list else List.Nil, v)
+    def readIfNew[A](c: Listed[A], v: A => BigInt, n: BigInt): BigInt =
+        read(if n > 2 then c.list else List.Cons(c.list.head, List.Nil), v)
+    def readMatch[A](c: Listed[A], v: A => BigInt): BigInt = read(
+      c.list match
+          case List.Nil        => List.Nil
+          case List.Cons(_, t) => t
+      ,
+      v
+    )
+    def lengthOfHeldIf[A](c: Listed[A], v: A => BigInt, n: BigInt): BigInt =
+        lengthOfHeld(if n > 2 then c.list else List.Nil)
+    def integersReadIf(n: BigInt): BigInt =
+        read(if n > 2 then four(n, integer).list else List.Nil, integer)
+    def functionsReadIf(n: BigInt): BigInt =
+        read(if n > 2 then four(n, function).list else List.Nil, ofFunction)
+    def integersHeldIf(n: BigInt): BigInt =
+        lengthOfHeld(if n > 2 then four(n, integer).list else List.Nil)
+    def functionsHeldIf(n: BigInt): BigInt =
+        lengthOfHeld(if n > 2 then four(n, function).list else List.Nil)
+    def functionsHeldMatch(n: BigInt): BigInt = lengthOfHeld(
+      four(n, function).list match
+          case List.Nil        => List.Nil
+          case List.Cons(_, t) => t
+    )
+
+    // Two functions that call each other, one of which converts the list.
+
+    def even[A](k: BigInt, c: Listed[A], v: A => BigInt): BigInt =
+        if k > 9 then even(k - 1, c, v) + even(k - 2, c, v)
+        else if k > 4 then odd(k - 1, c, v) + odd(k - 2, c, v)
+        else odd(k - 1, c, v)
+    def odd[A](k: BigInt, c: Listed[A], v: A => BigInt): BigInt =
+        if k > 9 then odd(k - 1, c, v) + odd(k - 2, c, v)
+        else if k <= 0 then v(second(c.list))
+        else even(k - 1, c, v) + even(k - 2, c, v)
+
     /** An argument for an annotated parameter is made in its form. */
     def literalArgument[A](n: BigInt, a: A, v: A => BigInt): BigInt =
         readOption(Option.Some(a), v) * n + readOption(
@@ -966,6 +1009,61 @@ class UplcConstrOnTypeVarReprMethodsTest extends AnyFunSuite {
       compile((n: BigInt) => functionsNthAnnotated(n))
     )
     onInteger(
+      "an if for an annotated parameter, integers in generic code",
+      n => readIf(four(n, integer), integer, n),
+      compile((n: BigInt) => readIf(four(n, integer), integer, n))
+    )
+    onInteger(
+      "an if for an annotated parameter, functions in generic code",
+      n => readIf(four(n, function), ofFunction, n),
+      compile((n: BigInt) => readIf(four(n, function), ofFunction, n))
+    )
+    onInteger(
+      "an if that makes a list for an annotated parameter, integers in generic code",
+      n => readIfNew(four(n, integer), integer, n),
+      compile((n: BigInt) => readIfNew(four(n, integer), integer, n))
+    )
+    onInteger(
+      "an if that makes a list for an annotated parameter, functions in generic code",
+      n => readIfNew(four(n, function), ofFunction, n),
+      compile((n: BigInt) => readIfNew(four(n, function), ofFunction, n))
+    )
+    onInteger(
+      "a match for an annotated parameter, integers in generic code",
+      n => readMatch(four(n, integer), integer),
+      compile((n: BigInt) => readMatch(four(n, integer), integer))
+    )
+    onInteger(
+      "a match for an annotated parameter, functions in generic code",
+      n => readMatch(four(n, function), ofFunction),
+      compile((n: BigInt) => readMatch(four(n, function), ofFunction))
+    )
+    onInteger(
+      "an if for an annotated parameter, integers",
+      n => integersReadIf(n),
+      compile((n: BigInt) => integersReadIf(n))
+    )
+    onInteger(
+      "an if for an annotated parameter, functions",
+      n => functionsReadIf(n),
+      compile((n: BigInt) => functionsReadIf(n))
+    )
+    onInteger(
+      "an if for an annotated parameter that is converted, integers",
+      n => integersHeldIf(n),
+      compile((n: BigInt) => integersHeldIf(n))
+    )
+    onInteger(
+      "an if for an annotated parameter that is converted, integers in generic code",
+      n => lengthOfHeldIf(four(n, integer), integer, n),
+      compile((n: BigInt) => lengthOfHeldIf(four(n, integer), integer, n))
+    )
+    onInteger(
+      "a list of integers for functions that call each other",
+      n => even(3, four(n, integer), integer),
+      compile((n: BigInt) => even(3, four(n, integer), integer))
+    )
+    onInteger(
       "a list of functions for an annotated parameter",
       n => secondAnnotatedOf(four(n, function), ofFunction),
       compile((n: BigInt) => secondAnnotatedOf(four(n, function), ofFunction))
@@ -1013,6 +1111,14 @@ class UplcConstrOnTypeVarReprMethodsTest extends AnyFunSuite {
             )
             val inGeneric = "The type parameter A can't be Int -> Int in this call"
             refused(inGeneric, compile((n: BigInt) => nthOf(four(n, function), ofFunction)))
+            refused(inGeneric, compile((n: BigInt) => functionsHeldIf(n)))
+            refused(inGeneric, compile((n: BigInt) => functionsHeldMatch(n)))
+            refused(
+              inGeneric,
+              compile((n: BigInt) => lengthOfHeldIf(four(n, function), ofFunction, n))
+            )
+            refused(inGeneric, compile((n: BigInt) => even(3, four(n, function), ofFunction)))
+            refused(inGeneric, compile((n: BigInt) => odd(3, four(n, function), ofFunction)))
             refused(
               inGeneric,
               compile((n: BigInt) => secondOf(four(n, function), ofFunction))
