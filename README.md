@@ -123,12 +123,12 @@ Next steps:
 
 ### Scala / sbt
 
-Use Scalus `1.5.0`:
+Use Scalus `1.6.0`:
 
 `project/plugins.sbt`:
 
 ```scala
-addSbtPlugin("org.scalus" % "scalus-sbt-plugin" % "1.5.0")
+addSbtPlugin("org.scalus" % "scalus-sbt-plugin" % "1.6.0")
 ```
 
 `build.sbt`:
@@ -136,7 +136,7 @@ addSbtPlugin("org.scalus" % "scalus-sbt-plugin" % "1.5.0")
 ```scala
 scalaVersion := "3.9.0"
 
-val scalusVersion = "1.5.0"
+val scalusVersion = "1.6.0"
 
 addCompilerPlugin(
   "org.scalus" % "scalus-plugin" % scalusVersion cross CrossVersion.full
