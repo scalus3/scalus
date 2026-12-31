@@ -52,8 +52,11 @@ enum UplcRepresentation {
       * error, for example where a list of functions is passed for a `List[A]` that is not
       * annotated.
       *
-      * Generic code can't make such a value from its own type parameter without the annotation:
-      * with a function for `A`, `Option.Some(a)` is `Data` there, and the script fails.
+      * Generic code takes its own type parameter for a type with a `Data` form. With a function for
+      * `A` the script fails, and the compiler reports nothing, where such code:
+      *   - converts an annotated `List[A]` to `Data`, for example to pass it to a function whose
+      *     parameter is not annotated;
+      *   - makes a value without the annotation, as `Option.Some(a)`.
       *
       * PlutusV1 and PlutusV2 have no `constr` before protocol version 11. The annotation is ignored
       * there, and the value is `Data`.

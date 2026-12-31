@@ -199,6 +199,7 @@ scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.filterMapOf | si
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.findMapOf | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.flatMapOf | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.four | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionFirstIf | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-31
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsFilterMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsHeldIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsHeldMatch | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31

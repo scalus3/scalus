@@ -263,6 +263,10 @@ object UplcConstrOnTypeVarReprMethodDefs {
         lengthOfHeld(if n > 2 then four(n, integer).list else List.Nil)
     def functionsHeldIf(n: BigInt): BigInt =
         lengthOfHeld(if n > 2 then four(n, function).list else List.Nil)
+    def firstOfHeld[A](list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr)): A = list.head
+    def functionFirstIf(n: BigInt): BigInt = firstOfHeld(
+      if n > 2 then four(n, function).list else List.Cons(function(n), List.Nil)
+    )(n)
     def functionsHeldMatch(n: BigInt): BigInt = lengthOfHeld(
       four(n, function).list match
           case List.Nil        => List.Nil
@@ -1049,6 +1053,11 @@ class UplcConstrOnTypeVarReprMethodsTest extends AnyFunSuite {
       compile((n: BigInt) => functionsReadIf(n))
     )
     onInteger(
+      "an if for an annotated parameter, a function is the result",
+      n => functionFirstIf(n),
+      compile((n: BigInt) => functionFirstIf(n))
+    )
+    onInteger(
       "an if for an annotated parameter that is converted, integers",
       n => integersHeldIf(n),
       compile((n: BigInt) => integersHeldIf(n))
@@ -1109,33 +1118,27 @@ class UplcConstrOnTypeVarReprMethodsTest extends AnyFunSuite {
               "A scalus.cardano.onchain.plutus.prelude.Option[Int -> Int] can't be converted",
               compile((n: BigInt) => functionsGetAfter(n))
             )
-            val inGeneric = "The type parameter A can't be Int -> Int in this call"
-            refused(inGeneric, compile((n: BigInt) => nthOf(four(n, function), ofFunction)))
-            refused(inGeneric, compile((n: BigInt) => functionsHeldIf(n)))
-            refused(inGeneric, compile((n: BigInt) => functionsHeldMatch(n)))
-            refused(
-              inGeneric,
-              compile((n: BigInt) => lengthOfHeldIf(four(n, function), ofFunction, n))
-            )
-            refused(inGeneric, compile((n: BigInt) => even(3, four(n, function), ofFunction)))
-            refused(inGeneric, compile((n: BigInt) => odd(3, four(n, function), ofFunction)))
-            refused(
-              inGeneric,
-              compile((n: BigInt) => secondOf(four(n, function), ofFunction))
-            )
-            refused(
-              inGeneric,
-              compile((n: BigInt) => secondOfParameter(four(n, function).list, ofFunction))
-            )
-            refused(
-              inGeneric,
-              compile((n: BigInt) => secondOfValue(four(n, function), ofFunction))
-            )
-            refused(
-              inGeneric,
-              compile((n: BigInt) => secondOfCounted(1, four(n, function), ofFunction))
-            )
-            refused(inGeneric, compile((n: BigInt) => zipOf(four(n, function), ofFunction)))
+    }
+
+    test("a list of functions fails in generic code that converts it to Data") {
+        // The conversion is right for any other type, and the call does not convert the list.
+        for options <- scala.List(Options.release, Options.debug) do
+            given Options = options
+            def fails(sir: SIR): Unit = {
+                val applied = sir.toUplc() $ Term.Const(Constant.Integer(3))
+                assert(applied.evaluateDebug.isFailure)
+            }
+            fails(compile((n: BigInt) => nthOf(four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => functionsHeldIf(n)))
+            fails(compile((n: BigInt) => functionsHeldMatch(n)))
+            fails(compile((n: BigInt) => lengthOfHeldIf(four(n, function), ofFunction, n)))
+            fails(compile((n: BigInt) => even(3, four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => odd(3, four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => secondOf(four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => secondOfParameter(four(n, function).list, ofFunction)))
+            fails(compile((n: BigInt) => secondOfValue(four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => secondOfCounted(1, four(n, function), ofFunction)))
+            fails(compile((n: BigInt) => zipOf(four(n, function), ofFunction)))
     }
 
     test("the messages are those of the ordinary methods") {
