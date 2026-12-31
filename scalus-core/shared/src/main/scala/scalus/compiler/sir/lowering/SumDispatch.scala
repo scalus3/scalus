@@ -19,7 +19,6 @@ object SumDispatch {
         target: LoweredValueRepresentation,
         pos: SIRPosition
     )(using lctx: LoweringContext): LoweredValue = {
-        UplcConstrOnData.checkConversion(input, target, pos)
         val gen = typegens.SirTypeUplcGenerator(input.sirType)
         gen match
             case DataConstrEmitter | SumCaseUplcConstrEmitter | SumCaseUplcConstrOnlyEmitter =>

@@ -208,6 +208,29 @@ object UplcConstrOnDataMethodDefs {
         second(list)(n) + list.length
     }
 
+    // The function that takes the list is recursive. Its parameter is lowered as a `List[A]`, a
+    // builtin list, also when it is called with a list of functions.
+
+    def nth[A](list: List[A], n: BigInt): A = list match
+        case List.Nil        => fail("nth")
+        case List.Cons(h, t) => if n <= 0 then h else nth(t, n - 1)
+    def nthByMethods[A](list: List[A], n: BigInt): A =
+        if n <= 0 then list.head else nthByMethods(list.tail, n - 1)
+    def getAfter[A](option: Option[A], n: BigInt, other: A): A =
+        if n <= 0 then option.getOrElse(other) else getAfter(option, n - 1, other)
+    def nthAnnotated[A](list: List[A] @UplcRepr(UplcConstrOnData), n: BigInt): A = list match
+        case List.Nil        => fail("nth")
+        case List.Cons(h, t) => if n <= 0 then h else nthAnnotated(t, n - 1)
+    def nthOf[A](c: Listed[A], v: A => BigInt): BigInt = v(nth(c.list, 1))
+    def integersNth(n: BigInt): BigInt = nth(four(n, integer).list, 1)
+    def integersNthByMethods(n: BigInt): BigInt = nthByMethods(four(n, integer).list, 1)
+    def integersGetAfter(n: BigInt): BigInt = getAfter(someFrom(n, integer).option, 1, n)
+    def functionsNth(n: BigInt): BigInt = nth(four(n, function).list, 1)(n)
+    def functionsNthByMethods(n: BigInt): BigInt = nthByMethods(four(n, function).list, 1)(n)
+    def functionsGetAfter(n: BigInt): BigInt =
+        getAfter(someFrom(n, function).option, 1, function(n))(n)
+    def functionsNthAnnotated(n: BigInt): BigInt = nthAnnotated(four(n, function).list, 1)(n)
+
     /** An argument for an annotated parameter is made in its form. */
     def literalArgument[A](n: BigInt, a: A, v: A => BigInt): BigInt =
         readOption(Option.Some(a), v) * n + readOption(
@@ -912,6 +935,31 @@ class UplcConstrOnDataMethodsTest extends AnyFunSuite {
       compile((n: BigInt) => secondOfValue(four(n, integer), integer))
     )
     onInteger(
+      "a list of integers for a recursive function",
+      integersNth,
+      compile((n: BigInt) => integersNth(n))
+    )
+    onInteger(
+      "a list of integers for a recursive function that calls methods",
+      integersNthByMethods,
+      compile((n: BigInt) => integersNthByMethods(n))
+    )
+    onInteger(
+      "an option of an integer for a recursive function",
+      integersGetAfter,
+      compile((n: BigInt) => integersGetAfter(n))
+    )
+    onInteger(
+      "a list of integers for a recursive function, in generic code",
+      n => nthOf(four(n, integer), integer),
+      compile((n: BigInt) => nthOf(four(n, integer), integer))
+    )
+    onInteger(
+      "a list of functions for an annotated parameter of a recursive function",
+      functionsNthAnnotated,
+      compile((n: BigInt) => functionsNthAnnotated(n))
+    )
+    onInteger(
       "a list of functions for an annotated parameter",
       n => secondAnnotatedOf(four(n, function), ofFunction),
       compile((n: BigInt) => secondAnnotatedOf(four(n, function), ofFunction))
@@ -951,7 +999,14 @@ class UplcConstrOnDataMethodsTest extends AnyFunSuite {
               inConcrete,
               compile((n: BigInt) => functionsParameter(four(n, function).list, n))
             )
+            refused(inConcrete, compile((n: BigInt) => functionsNth(n)))
+            refused(inConcrete, compile((n: BigInt) => functionsNthByMethods(n)))
+            refused(
+              "A scalus.cardano.onchain.plutus.prelude.Option[Int -> Int] can't be converted",
+              compile((n: BigInt) => functionsGetAfter(n))
+            )
             val inGeneric = "The type parameter A can't be Int -> Int in this call"
+            refused(inGeneric, compile((n: BigInt) => nthOf(four(n, function), ofFunction)))
             refused(
               inGeneric,
               compile((n: BigInt) => secondOf(four(n, function), ofFunction))

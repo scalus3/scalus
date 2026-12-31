@@ -411,6 +411,7 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
             case (ProdDataConstr, _: ProdUplcConstr) | (ProdDataConstr, _: ProdBuiltinPair) =>
                 via(ProdDataList)(input, representation, pos)
             case (puc: ProdUplcConstr, ProdDataList) =>
+                UplcConstrOnData.requireDataForm(input, pos)
                 val constrDecl = retrieveConstrDecl(input.sirType, pos)
                 val fieldNames =
                     constrDecl.params.indices.map(i => lctx.uniqueVarName(s"_uc_f$i"))
