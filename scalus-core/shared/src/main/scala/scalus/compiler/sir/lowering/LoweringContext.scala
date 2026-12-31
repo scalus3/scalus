@@ -84,28 +84,19 @@ class LoweringContext(
         id
     }
 
-    /** The support bindings lowered at their first use, see [[ScalusRuntime.onDemandBinding]]. */
-    private[lowering] val onDemandBindings: MutableMap[String, IdentifiableLoweredValue] =
-        MutableMap.empty
-
-    /** The scope with the runtime functions only, as [[ScalusRuntime.initContext]] leaves it. */
-    private[lowering] var topLevelScope: LocalScope = scope
-
-    /** Runs `body` in the state that the context has at the start of the program, for a value that
-      * is shared by all of it.
+    /** Runs `body` with no type variables bound and outside a native list scope, for a value that
+      * is shared by the whole program and depends on none of them.
       */
-    private[lowering] def atTopLevel[A](body: => A): A = {
-        val saved = (scope, typeUnifyEnv, typeVarReprEnv, inUplcConstrListScope)
-        scope = topLevelScope
+    private[lowering] def withoutTypeBindings[A](body: => A): A = {
+        val saved = (typeUnifyEnv, typeVarReprEnv, inUplcConstrListScope)
         typeUnifyEnv = SIRUnify.Env.empty
         typeVarReprEnv = Map.empty
         inUplcConstrListScope = false
         try body
         finally
-            scope = saved._1
-            typeUnifyEnv = saved._2
-            typeVarReprEnv = saved._3
-            inUplcConstrListScope = saved._4
+            typeUnifyEnv = saved._1
+            typeVarReprEnv = saved._2
+            inUplcConstrListScope = saved._3
     }
 
     /** Cache for top-level recursive helpers (e.g. per-type `sumEq` functions emitted by
