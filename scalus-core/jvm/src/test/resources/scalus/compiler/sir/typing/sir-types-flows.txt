@@ -200,7 +200,16 @@ scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.findMapOf | sir-
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.flatMapOf | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.four | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-30
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsFilterMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsHeldIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsHeldMatch | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.functionsReadIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.integersHeldIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.integersReadIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.lengthOfHeldIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.optionFlatMap | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.readIf | sir-types.term.if.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.readIfNew | sir-types.term.constr.argument/depth | 1 | depth flow: the argument List.Nil, a List[Nothing], pinned 2026-12-31
+scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.readMatch | sir-types.term.match.branch/depth | 1 | depth flow: the branch List.Nil, a List[Nothing], pinned 2026-12-31
 scalus.compiler.sir.lowering.UplcConstrOnTypeVarReprMethodDefs$.someFrom | sir-types.term.if.branch/depth | 1 | depth flow: the branch Option.None, an Option[Nothing], pinned 2026-12-30
 scalus.importstest.ExportsUse$.datumHash | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09
 scalus.importstest.ExportsUse$.owner | sir-types.term.match.branch/depth | 1 | depth flow, unexamined, pinned 2026-12-09

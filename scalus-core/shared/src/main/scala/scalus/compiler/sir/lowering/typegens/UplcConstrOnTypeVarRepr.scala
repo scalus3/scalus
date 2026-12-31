@@ -85,10 +85,17 @@ private[sir] object UplcConstrOnTypeVarRepr {
     /** The type of the parameter of `fun`, for which its argument is lowered, if the parameter, or
       * the result of a function that it takes, is annotated with this form.
       *
-      * The type of `fun` has the type arguments of the call, and no annotations. Those are in the
-      * declared type, which its representation has.
+      * The type of `fun` has no annotations. Those are in the declared type, which its
+      * representation has.
+      *
+      * @param argType
+      *   the type of the argument. The type parameters of `fun` stand for what it has at their
+      *   places, and the target has that too: an `if` or a `match` gets the type of its target, and
+      *   [[checkArgument]] looks there for a function.
       */
-    def parameterTarget(fun: LoweredValue)(using LoweringContext): Option[SIRType] = {
+    def parameterTarget(fun: LoweredValue, argType: SIRType)(using
+        LoweringContext
+    ): Option[SIRType] = {
         def annotations(tp: SIRType): Option[AnnotationsDecl] =
             SIRType.collectPolyOrFun(tp) match
                 case Some((_, _, out)) => annotations(out)
@@ -101,6 +108,17 @@ private[sir] object UplcConstrOnTypeVarRepr {
             case SIRType.TypeLambda(tps, body) => SIRType.TypeLambda(tps, annotate(body, anns))
             case SIRType.Annotated(_, _)       => tp
             case _                             => SIRType.Annotated(tp, anns)
+        def withTypeArguments(tp: SIRType): SIRType =
+            SIRUnify.topLevelUnifyType(argType, tp, SIRUnify.Env.empty.withUpcasting) match
+                case SIRUnify.UnificationSuccess(env, _) =>
+                    // The type parameters of the code around, in generic code
+                    val others = env.eqTypes.flatMap((tv, eq) => eq.find(_ != tv).map(tv -> _))
+                    // An empty list does not tell what the type parameter stands for.
+                    val known = env.filledTypes.filter { (_, tp) =>
+                        tp != SIRType.TypeNothing && tp != SIRType.FreeUnificator
+                    }
+                    SIRType.substitute(tp, others ++ known, Map.empty)
+                case SIRUnify.UnificationFailure(_, _, _) => tp
         fun.representation match
             case LambdaRepresentation(declared, _) =>
                 for
@@ -108,7 +126,7 @@ private[sir] object UplcConstrOnTypeVarRepr {
                     target <- annotatedTarget(declaredIn)
                     anns <- annotations(target)
                     (_, in, _) <- SIRType.collectPolyOrFun(fun.sirType)
-                yield annotate(in, anns)
+                yield annotate(withTypeArguments(in), anns)
             case _ => None
     }
 
@@ -363,8 +381,9 @@ private[sir] object UplcConstrOnTypeVarRepr {
     /** The type as an error message has it: without the annotation, which `show` prints as a mark.
       */
     def shown(tp: SIRType): String = tp match
-        case SIRType.Annotated(inner, _) => shown(inner)
-        case _                           => tp.show
+        case SIRType.Annotated(inner, _)           => shown(inner)
+        case SIRType.TypeProxy(ref) if ref != null => shown(ref)
+        case _                                     => tp.show
 
     /** A place where a value in this form, of the type `tp`, is converted to `Data`. */
     final case class DataConversion(tp: SIRType, pos: SIRPosition)

@@ -1024,7 +1024,8 @@ object Lowering {
         if lctx.intrinsicModules.nonEmpty && !isFunOrTypeLambdaOverFun(refinedAppTp) then
             IntrinsicResolver.gatherApplyChain(app) match
                 case Some((head, argSirs)) if argSirs.length > 1 =>
-                    val firstLowered = lowerSIR(argSirs.head)
+                    val firstLowered =
+                        lowerSIR(argSirs.head, firstParameterTarget(head, argSirs.head))
                     IntrinsicResolver.tryResolveFull(
                       head,
                       argSirs,
@@ -1046,7 +1047,8 @@ object Lowering {
                         case None => // fall through
                 case _ => // fall through
         val fun = lowerSIR(app.f)
-        val arg = lowerSIR(app.arg, typegens.UplcConstrOnTypeVarRepr.parameterTarget(fun))
+        val arg =
+            lowerSIR(app.arg, typegens.UplcConstrOnTypeVarRepr.parameterTarget(fun, app.arg.tp))
 
         // Try intrinsic resolution
         if lctx.intrinsicModules.nonEmpty then
@@ -1089,6 +1091,20 @@ object Lowering {
                         )
                     throw ex
         result
+    }
+
+    /** The annotated type of the first parameter of the function `head`, for which `arg` is
+      * lowered, see [[typegens.UplcConstrOnTypeVarRepr.parameterTarget]].
+      */
+    private def firstParameterTarget(
+        head: SIR,
+        arg: SIR
+    )(using lctx: LoweringContext): Option[SIRType] = {
+        val function = head match
+            case SIR.Var(name, _, _)            => lctx.scope.getByName(name)
+            case SIR.ExternalVar(_, name, _, _) => lctx.scope.getByName(name)
+            case _                              => None
+        function.flatMap(typegens.UplcConstrOnTypeVarRepr.parameterTarget(_, arg.tp))
     }
 
     private def isFromDataType(tp: SIRType): Boolean = tp match {
