@@ -1,0 +1,2918 @@
+<!DOCTYPE html><html data-pathToRoot="../../../" data-rawLocation="scalus/cardano/ledger/ArbitraryInstances" data-dynamicSideMenu="true"><head><meta charset="utf-8"></meta><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></meta><title>ArbitraryInstances</title><link rel="shortcut icon" type="image/x-icon" href="../../../favicon.ico"></link><script type="text/javascript" src="../../../scripts/theme.js"></script><script type="text/javascript" src="../../../scripts/searchData.js" defer="true"></script><script type="text/javascript" src="../../../scripts/scastieConfiguration.js" defer="true"></script><link rel="stylesheet" href="../../../styles/theme/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/components/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/components/button/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/layout/bundle.css"></link><link rel="stylesheet" href="../../../styles/dotty-icons.css"></link><link rel="stylesheet" href="../../../styles/filter-bar.css"></link><link rel="stylesheet" href="../../../styles/searchbar.css"></link><link rel="stylesheet" href="../../../styles/social-links.css"></link><link rel="stylesheet" href="../../../styles/versions-dropdown.css"></link><link rel="stylesheet" href="../../../styles/content-contributors.css"></link><script type="text/javascript" src="../../../hljs/highlight.pack.js" defer="true"></script><script type="text/javascript" src="../../../scripts/hljs-scala3.js" defer="true"></script><script type="text/javascript" src="../../../scripts/ux.js" defer="true"></script><script type="text/javascript" src="../../../scripts/common/component.js" defer="true"></script><script type="text/javascript" src="../../../scripts/common/utils.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/FilterBar.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/DocumentableList.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/Input.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/FilterGroup.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/Filter.js" defer="true"></script><script type="text/javascript" src="../../../scripts/scaladoc-scalajs.js" defer="true"></script><script type="text/javascript" src="../../../scripts/contributors.js" defer="true"></script><script type="text/javascript" src="https://d3js.org/d3.v6.min.js" defer="true"></script><script type="text/javascript" src="https://cdn.jsdelivr.net/npm/graphlib-dot@0.6.2/dist/graphlib-dot.min.js" defer="true"></script><script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/dagre-d3/0.6.1/dagre-d3.min.js" defer="true"></script><script type="text/javascript" src="https://scastie.scala-lang.org/embedded.js" defer="true"></script><script type="text/javascript" src="../../../scripts/data.js" defer="true"></script><script>var pathToRoot = "../../../";</script><script>var versionsDictionaryUrl = "https://scalus.org/api/versions.json";</script></head><body><div id=""><div id="header" class="body-small"><div class="header-container-left"><a href="../../../" class="logo-container"><span class="project-name h300">Scalus</span></a><span onclick="dropdownHandler(event)" class="text-button with-arrow" id="dropdown-trigger"><a><div class="projectVersion">1.6.0</div></a></span><div id="version-dropdown" class="dropdown-menu"></div></div><div class="header-container-right"><button id="search-toggle" class="icon-button"></button><span id="theme-toggle" class="icon-button"></span><span id="mobile-menu-toggle" class="icon-button hamburger"></span></div></div><div id="mobile-menu"><div class="mobile-menu-header body-small"><span class="mobile-menu-logo"><span class="project-name h300">Scalus</span></span><button id="mobile-menu-close" class="icon-button close"></button></div><div class="mobile-menu-container body-medium"><input id="mobile-scaladoc-searchbar-input" class="scaladoc-searchbar-input" type="search" placeholder="Find anything"></input><span id="mobile-theme-toggle" class="mobile-menu-item mode"></span></div></div><span id="mobile-sidebar-toggle" class="floating-button"></span><div id="leftColumn" class="body-small"></div><div id="footer" class="body-small"><div class="left-container">Generated with</div><div class="right-container"><div class="text"></div></div><div class="text-mobile"></div></div><div id="scaladoc-searchBar"></div><div id="main"><div class="breadcrumbs container"><a href="../../../index.html">Scalus</a>/<a href="../../../scalus.html">scalus</a>/<a href="../../cardano.html">scalus.cardano</a>/<a href="../ledger.html">scalus.cardano.ledger</a>/<a href="ArbitraryInstances.html">ArbitraryInstances</a></div><div id="content" class="body-medium"><div><div class="cover-header">
+ <a href="ArbitraryInstances$.html"><span class="icon"><span class="micon tr"></span><span class="micon companion ob"></span></span></a>
+ <h1 class="h600 multi">ArbitraryInstances</h1>
+</div>
+<div class="fqname body-large">
+ <span>scalus.cardano.ledger.ArbitraryInstances</span>
+</div>
+<div class="companion-badge body-small">
+ <span>See the<span class="micon ob"></span><a href="ArbitraryInstances$.html">ArbitraryInstances</a> companion object</span>
+</div>
+<div class="main-signature mono-small-block">
+ <div class="signature">
+  <span class="signature-short"><span class="modifiers"></span><span class="kind"><span t="k">trait </span></span><a href="ArbitraryInstances.html" t="n" class="documentableName ">ArbitraryInstances</a><span t="k"> extends </span><a href="../address/ArbitraryInstances.html" t="t">ArbitraryInstances</a></span><span class="signature-long"></span>
+ </div>
+</div>
+<div class="cover">
+ <div class="doc"></div>
+ <section id="attributes">
+  <h2 class="h500">Attributes</h2>
+  <dl class="attributes">
+   <dt class="body-small">Companion</dt>
+   <dd class="body-medium">
+    <a href="ArbitraryInstances$.html">object</a>
+   </dd>
+   <dt class="body-small">Graph</dt>
+   <dd class="body-medium">
+    <div id="inheritance-diagram" class="diagram-class showGraph">
+     <button type="button" class="label-only-button" onclick="zoomOut()">Reset zoom</button><button type="button" class="label-only-button" onclick="hideGraph()">Hide graph</button><button type="button" class="label-only-button" onclick="showGraph()">Show graph</button>
+     <svg id="graph"></svg>
+     <script type="text/dot" id="dot"> digraph g {
+ node0 [id=node0, label="<span style=\"color: #FFFFFF;\">trait <a href=\"ArbitraryInstances.html\" t=\"n\">ArbitraryInstances</a></span>", class="trait vertex"];
+node1 [id=node1, label="<span style=\"color: #FFFFFF;\">class <span data-unresolved-link=\"\" t=\"n\">Object</span></span>", class="class vertex"];
+node2 [id=node2, label="<span style=\"color: #FFFFFF;\">class <span data-unresolved-link=\"\" t=\"n\">Any</span></span>", class="class vertex"];
+node3 [id=node3, label="<span style=\"color: #FFFFFF;\">trait <span data-unresolved-link=\"\" t=\"n\">Matchable</span></span>", class="trait vertex"];
+node4 [id=node4, label="<span style=\"color: #FFFFFF;\">trait <a href=\"../address/ArbitraryInstances.html\" t=\"n\">ArbitraryInstances</a></span>", class="trait vertex"];
+node5 [id=node5, label="<span style=\"color: #FFFFFF;\">trait <a href=\"../../uplc/test/ArbitraryInstances.html\" t=\"n\">ArbitraryInstances</a></span>", class="trait vertex"];
+node6 [id=node6, label="<span style=\"color: #FFFFFF;\">object <a href=\"ArbitraryInstances$.html\" t=\"n\">ArbitraryInstances</a></span>", class="object vertex"];
+
+
+ node0 -> node1;
+node1 -> node2;
+node1 -> node3;
+node3 -> node2;
+node0 -> node4;
+node4 -> node1;
+node4 -> node5;
+node5 -> node1;
+node6 -> node0;
+
+}
+</script>
+    </div>
+   </dd>
+   <dt class="body-small">Supertypes</dt>
+   <dd class="body-medium">
+    <div class="mono-small-block supertypes">
+     <div>
+      trait <a href="../address/ArbitraryInstances.html" t="n">ArbitraryInstances</a>
+     </div>
+     <div>
+      trait <a href="../../uplc/test/ArbitraryInstances.html" t="n">ArbitraryInstances</a>
+     </div>
+     <div>
+      class <span data-unresolved-link="" t="n">Object</span>
+     </div>
+     <div>
+      trait <span data-unresolved-link="" t="n">Matchable</span>
+     </div>
+     <div>
+      class <span data-unresolved-link="" t="n">Any</span>
+     </div>
+     <span></span>
+    </div>
+   </dd>
+   <dt class="body-small">Known subtypes</dt>
+   <dd class="body-medium">
+    <div class="mono-small-block subtypes">
+     <div>
+      object <a href="ArbitraryInstances$.html" t="n">ArbitraryInstances</a>
+     </div>
+     <span></span>
+    </div>
+   </dd>
+  </dl>
+ </section>
+</div>
+<section id="members-list">
+ <h2 class="h500">Members list</h2>
+ <div class="documentableFilter">
+  <div class="filtersContainer"></div>
+  <input class="filterableInput" placeholder="Filter by any phrase" data-test-id="filterBarInput" type="search"><button class="clearButton label-only-button" data-test-id="filterBarClearButton">Clear all</button>
+ </div>
+ <div class="membersList expand">
+  <div class="tabs">
+   <div class="contents">
+    <section id="Type-members">
+     <div data-togglable="Type members" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Type members" class="h400">Type members</h3>
+      </div>
+      <section id="Classlikes">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Classlikes</h4>
+        </div>
+        <div class="documentableElement">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">object </span></span><a href="ArbitraryInstances$TimelockGen$.html" t="n" class="documentableName ">TimelockGen</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Supertypes</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <div>
+                 class <span data-unresolved-link="" t="n">Object</span>
+                </div>
+                <div>
+                 trait <span data-unresolved-link="" t="n">Matchable</span>
+                </div>
+                <div>
+                 class <span data-unresolved-link="" t="n">Any</span>
+                </div>
+                <span></span>
+               </div>
+              </dd>
+              <dt class="body-small">Self type</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <span></span>
+                <div>
+                 <a href="ArbitraryInstances$TimelockGen$.html" t="n">TimelockGen</a>.<span t="k">type</span>
+                </div>
+               </div>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+    <section id="Value-members">
+     <div data-togglable="Value members" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Value members" class="h400">Value members</h3>
+      </div>
+      <section id="Concrete-methods">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Concrete methods</h4>
+        </div>
+        <div class="documentableElement" id="auxiliaryDataAt-fffff0cc">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#auxiliaryDataAt-fffff0cc" t="n" class="documentableName ">auxiliaryDataAt</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">pv</span>: <a href="ProtocolVersion.html" t="t">ProtocolVersion</a>)(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">auxiliaryData</span>: <a href="AuxiliaryData.html" t="t">AuxiliaryData</a>): <a href="AuxiliaryData.html" t="t">AuxiliaryData</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>auxiliaryData</code> without the scripts of the Plutus versions that <code>pv</code> does not have: the ledger fails to decode them (<code>guardPlutus</code>).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>auxiliaryData</code> without the scripts of the Plutus versions that <code>pv</code> does not have: the ledger fails to decode them (<code>guardPlutus</code>).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genBlockAt-f94">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genBlockAt-f94" t="n" class="documentableName ">genBlockAt</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">pv</span>: <a href="ProtocolVersion.html" t="t">ProtocolVersion</a>)(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Gen</span>[<a href="Block.html" t="t">Block</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A block whose transactions decode at <code>pv</code>, the lowest protocol version of its era. Its header has any protocol version, as a header may run ahead of the era.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A block whose transactions decode at <code>pv</code>, the lowest protocol version of its era. Its header has any protocol version, as a header may run ahead of the era.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genCoin-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genCoin-0" t="n" class="documentableName ">genCoin</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="Coin.html" t="t">Coin</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[Coin]</code> (spec <code>[gen.cover.three-parts]</code> of docs/internal/test-refactor/d5-generators.md): 50 % 1 to 100 ADA, 25 % edges, 25 % any value up to the max supply with a uniform bit length.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[Coin]</code> (spec <code>[gen.cover.three-parts]</code> of docs/internal/test-refactor/d5-generators.md): 50 % 1 to 100 ADA, 25 % edges, 25 % any value up to the max supply with a uniform bit length.</p>
+              <p>The edges are 0, 1, 999 999 and 1 000 000 lovelace (the ADA boundary), 2^53 (the largest exact <code>Double</code>) and the max supply.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genDijkstraAuxiliaryData-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genDijkstraAuxiliaryData-0" t="n" class="documentableName ">genDijkstraAuxiliaryData</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="AuxiliaryData.html" t="t">AuxiliaryData</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Auxiliary data of protocol version 12, whose Alonzo format may hold V4 scripts. The given generator has none of them, as protocol versions 9 to 11 have none.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Auxiliary data of protocol version 12, whose Alonzo format may hold V4 scripts. The given generator has none of them, as protocol versions 9 to 11 have none.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genDijkstraScript-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genDijkstraScript-0" t="n" class="documentableName ">genDijkstraScript</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="Script.html" t="t">Script</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Scripts of protocol version 12, which may be Plutus V4 or hold a <code>RequireGuard</code>.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Scripts of protocol version 12, which may be Plutus V4 or hold a <code>RequireGuard</code>.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genDijkstraWitnessSet-fffffb60">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genDijkstraWitnessSet-fffffb60" t="n" class="documentableName ">genDijkstraWitnessSet</a>(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Gen</span>[<a href="TransactionWitnessSet.html" t="t">TransactionWitnessSet</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A witness set of protocol version 12, which may hold V4 scripts and has its redeemers in the map form. The given generator has no V4 scripts, as protocol versions 9 to 11 have none, and has redeemers in either form.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A witness set of protocol version 12, which may hold V4 scripts and has its redeemers in the map form. The given generator has no V4 scripts, as protocol versions 9 to 11 have none, and has redeemers in either form.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genExUnits-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genExUnits-0" t="n" class="documentableName ">genExUnits</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="ExUnits.html" t="t">ExUnits</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[ExUnits]</code> (<code>[gen.cover.three-parts]</code>): 50 % the units of a real script (10^4 to 10^7 memory, 10^6 to 10^9 steps), 25 % the edges 0, 1, the <code>maxTxExecutionUnits</code> of the parameter snapshot (<code>[gen.size.params-source]</code>) and one unit above it, 25 % any units with a uniform bit length. Before D5 both fields were at most 1 000.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[ExUnits]</code> (<code>[gen.cover.three-parts]</code>): 50 % the units of a real script (10^4 to 10^7 memory, 10^6 to 10^9 steps), 25 % the edges 0, 1, the <code>maxTxExecutionUnits</code> of the parameter snapshot (<code>[gen.size.params-source]</code>) and one unit above it, 25 % any units with a uniform bit length. Before D5 both fields were at most 1 000.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genExUnitsOf-fffffe75">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genExUnitsOf-fffffe75" t="n" class="documentableName ">genExUnitsOf</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">n</span>: <span data-unresolved-link="" t="t">Int</span>): <span data-unresolved-link="" t="t">Gen</span>[<a href="ExUnits.html" t="t">ExUnits</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Units that <code>n</code> scripts of one transaction can all spend: each field from 0 to <code>1 / n</code> of the <code>maxTxExecutionUnits</code> of the parameter snapshot (<code>[gen.size.params-source]</code>).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Units that <code>n</code> scripts of one transaction can all spend: each field from 0 to <code>1 / n</code> of the <code>maxTxExecutionUnits</code> of the parameter snapshot (<code>[gen.size.params-source]</code>).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genMapOfSizeFromArbitrary-80">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genMapOfSizeFromArbitrary-80" t="n" class="documentableName ">genMapOfSizeFromArbitrary</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>, <span t="k"></span><span data-unresolved-link="" t="t">B</span> : <span data-unresolved-link="" t="t">Arbitrary</span>](<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">from</span>: <span data-unresolved-link="" t="t">Int</span>, <span t="k"></span><span data-unresolved-link="" t="n">to</span>: <span data-unresolved-link="" t="t">Int</span>): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Map</span>[<span data-unresolved-link="" t="t">A</span>, <span data-unresolved-link="" t="t">B</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genMint-ffffface">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genMint-ffffface" t="n" class="documentableName ">genMint</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">minPolicies</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">maxPolicies</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">minAssets</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">maxAssets</span>: <span data-unresolved-link="" t="t">Int</span> = ...): <span data-unresolved-link="" t="t">Gen</span>[<a href="../ledger.html#Mint-0" t="t">Mint</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Generates a Mint with a configurable number of policies and assets.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Generates a Mint with a configurable number of policies and assets.</p>
+              <p>Policies are generated with unique PolicyIds, and each policy contains a map of AssetNames to values. The values can be negative (for burning) or positive (for minting). Values never equal to zero.</p>
+             </div>
+             <h2 class="h200">Value parameters</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">maxAssets</dt>
+              <dd class="body-medium">
+               <p>Maximum number of assets per policy</p>
+              </dd>
+              <dt class="body-small">maxPolicies</dt>
+              <dd class="body-medium">
+               <p>Maximum number of policies to generate</p>
+              </dd>
+              <dt class="body-small">minAssets</dt>
+              <dd class="body-medium">
+               <p>Minimum number of assets per policy</p>
+              </dd>
+              <dt class="body-small">minPolicies</dt>
+              <dd class="body-medium">
+               <p>Minimum number of policies to generate</p>
+              </dd>
+             </dl>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genMultiAsset-ffffface">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genMultiAsset-ffffface" t="n" class="documentableName ">genMultiAsset</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">minPolicies</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">maxPolicies</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">minAssets</span>: <span data-unresolved-link="" t="t">Int</span> = ..., <span t="k"></span><span data-unresolved-link="" t="n">maxAssets</span>: <span data-unresolved-link="" t="t">Int</span> = ...): <span data-unresolved-link="" t="t">Gen</span>[<a href="MultiAsset.html" t="t">MultiAsset</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Generates a MultiAsset with a configurable number of policies and assets.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Generates a MultiAsset with a configurable number of policies and assets.</p>
+              <p>Policies are generated with unique PolicyIds, and each policy contains a map of AssetNames to values. The values are always positive.</p>
+             </div>
+             <h2 class="h200">Value parameters</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">maxAssets</dt>
+              <dd class="body-medium">
+               <p>Maximum number of assets per policy</p>
+              </dd>
+              <dt class="body-small">maxPolicies</dt>
+              <dd class="body-medium">
+               <p>Maximum number of policies to generate</p>
+              </dd>
+              <dt class="body-small">minAssets</dt>
+              <dd class="body-medium">
+               <p>Minimum number of assets per policy</p>
+              </dd>
+              <dt class="body-small">minPolicies</dt>
+              <dd class="body-medium">
+               <p>Minimum number of policies to generate</p>
+              </dd>
+             </dl>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Returns</dt>
+              <dd class="body-medium">
+               <p>A generator for MultiAsset instances with the specified constraints.</p>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genOptional-a4d">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genOptional-a4d" t="n" class="documentableName ">genOptional</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span>](<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">gen</span>: <span data-unresolved-link="" t="t">Gen</span>[<span t="t">A</span>]): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>[gen.cover.optional-empty]</code>, <code>[gen.cover.no-gen-option]</code>: <code>None</code> in 50 % of samples.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>[gen.cover.optional-empty]</code>, <code>[gen.cover.no-gen-option]</code>: <code>None</code> in 50 % of samples.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genRedeemersMap-fffffb60">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genRedeemersMap-fffffb60" t="n" class="documentableName ">genRedeemersMap</a>(<span t="k">using </span><span t="k"></span><span data-unresolved-link="" t="n">units</span>: <a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Gen</span>[<a href="Redeemers.html" t="t">Redeemers</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Redeemers in the map form, the only form that decodes from protocol version 12</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Redeemers in the map form, the only form that decodes from protocol version 12</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genSetOfSizeFromArbitrary-fffff6cf">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genSetOfSizeFromArbitrary-fffff6cf" t="n" class="documentableName ">genSetOfSizeFromArbitrary</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>](<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">from</span>: <span data-unresolved-link="" t="t">Int</span>, <span t="k"></span><span data-unresolved-link="" t="n">to</span>: <span data-unresolved-link="" t="t">Int</span>): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Set</span>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genSlot-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genSlot-0" t="n" class="documentableName ">genSlot</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="Slot.html" t="t">Slot</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[Slot]</code> (<code>[gen.cover.three-parts]</code>): 50 % 0 to 2 × 10^8 (a mainnet slot is about 1.7 × 10^8), 25 % the edges 0, 1, 2^32 and <code>Long.MaxValue</code>, 25 % any slot with a uniform bit length (<code>[gen.magnitude.users]</code>).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[Slot]</code> (<code>[gen.cover.three-parts]</code>): 50 % 0 to 2 × 10^8 (a mainnet slot is about 1.7 × 10^8), 25 % the edges 0, 1, 2^32 and <code>Long.MaxValue</code>, 25 % any slot with a uniform bit length (<code>[gen.magnitude.users]</code>).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genTransactionBody-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genTransactionBody-0" t="n" class="documentableName ">genTransactionBody</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="TransactionBody.html" t="t">TransactionBody</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[TransactionBody]</code>. Inputs and outputs are capped by construction (<code>[gen.size.caps]</code>); every optional field and every optional collection is empty in half of the samples. Before D5 certificates, collateral inputs and required signers always held 1 to 4 items, and 41 % of bodies had a <code>ttl</code> before their start.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[TransactionBody]</code>. Inputs and outputs are capped by construction (<code>[gen.size.caps]</code>); every optional field and every optional collection is empty in half of the samples. Before D5 certificates, collateral inputs and required signers always held 1 to 4 items, and 41 % of bodies had a <code>ttl</code> before their start.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genTransactionOutput-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genTransactionOutput-0" t="n" class="documentableName ">genTransactionOutput</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[TransactionOutput]</code>: the Shelley and the Babbage form with equal chance, as the derived instance before D5, every datum and script reference form of <code>[gen.output.ledger-forms]</code>, and an address of <code>genPaymentAddress</code>, never a stake address (F-35). The derived instance discarded 3 % of samples at sizes 0 to 2.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[TransactionOutput]</code>: the Shelley and the Babbage form with equal chance, as the derived instance before D5, every datum and script reference form of <code>[gen.output.ledger-forms]</code>, and an address of <code>genPaymentAddress</code>, never a stake address (F-35). The derived instance discarded 3 % of samples at sizes 0 to 2.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genVectorOfSizeFromArbitrary-fffff6cf">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genVectorOfSizeFromArbitrary-fffff6cf" t="n" class="documentableName ">genVectorOfSizeFromArbitrary</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>](<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">from</span>: <span data-unresolved-link="" t="t">Int</span>, <span t="k"></span><span data-unresolved-link="" t="n">to</span>: <span data-unresolved-link="" t="t">Int</span>): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">IndexedSeq</span>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="transactionBodyAt-3cc">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#transactionBodyAt-3cc" t="n" class="documentableName ">transactionBodyAt</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">pv</span>: <a href="ProtocolVersion.html" t="t">ProtocolVersion</a>)(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">body</span>: <a href="TransactionBody.html" t="t">TransactionBody</a>): <a href="TransactionBody.html" t="t">TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>body</code> as the ledger reads it at <code>pv</code>: without the reference scripts of the Plutus versions that <code>pv</code> does not have, which the ledger fails to decode (<code>AlonzoScript</code>), and from protocol version 12, where a stake registration or deregistration without a deposit (tags 0 and 1) fails, with those stating one.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>body</code> as the ledger reads it at <code>pv</code>: without the reference scripts of the Plutus versions that <code>pv</code> does not have, which the ledger fails to decode (<code>AlonzoScript</code>), and from protocol version 12, where a stake registration or deregistration without a deposit (tags 0 and 1) fails, with those stating one.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="witnessSetAt-46c">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#witnessSetAt-46c" t="n" class="documentableName ">witnessSetAt</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">pv</span>: <a href="ProtocolVersion.html" t="t">ProtocolVersion</a>)(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">witnessSet</span>: <a href="TransactionWitnessSet.html" t="t">TransactionWitnessSet</a>): <a href="TransactionWitnessSet.html" t="t">TransactionWitnessSet</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>witnessSet</code> without the scripts of the Plutus versions that <code>pv</code> does not have, which the ledger fails to decode (<code>mkPlutusScript</code>), with its redeemers in the array form below protocol version 9 and in the map form from 12, the only form that decodes there.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>witnessSet</code> without the scripts of the Plutus versions that <code>pv</code> does not have, which the ledger fails to decode (<code>mkPlutusScript</code>), with its redeemers in the array form below protocol version 9 and in the map form from 12, the only form that decodes there.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Inherited-methods">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Inherited methods</h4>
+        </div>
+        <div class="documentableElement" id="arbConstantByType-fffff524" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#arbConstantByType-fffff524" t="n" class="documentableName ">arbConstantByType</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">t</span>: <a href="../../uplc/DefaultUni.html" t="t">DefaultUni</a>): <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/Constant.html" t="t">Constant</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbConstantByType-fffff524">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genAddress-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genAddress-0" t="n" class="documentableName ">genAddress</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../address/Address.html" t="t">Address</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[Address]</code>: 80 % a payment address of <code>genPaymentAddress</code>, 20 % a stake address (a reward account). Before D5 each of the three kinds had 33 %.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[Address]</code>: 80 % a payment address of <code>genPaymentAddress</code>, 20 % a stake address (a reward account). Before D5 each of the three kinds had 33 %.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#genAddress-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genByteString-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genByteString-0" t="n" class="documentableName ">genByteString</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/builtin/ByteString.html" t="t">ByteString</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>byteStringArb</code> (<code>[gen.family.given-calls-gen]</code>), in three parts (<code>[gen.cover.three-parts]</code>): 50 % 0 to 64 bytes, 25 % the edge lengths 0, 1, 28, 32, 64 and 65 (<code>[gen.cover.encoding-edges]</code>: hash sizes, and the 64-byte chunk limit of CBOR bytes), 25 % any length up to 256 with a uniform bit length.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>byteStringArb</code> (<code>[gen.family.given-calls-gen]</code>), in three parts (<code>[gen.cover.three-parts]</code>): 50 % 0 to 64 bytes, 25 % the edge lengths 0, 1, 28, 32, 64 and 65 (<code>[gen.cover.encoding-edges]</code>: hash sizes, and the 64-byte chunk limit of CBOR bytes), 25 % any length up to 256 with a uniform bit length.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genByteString-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genByteStringOfN-fffffe75" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genByteStringOfN-fffffe75" t="n" class="documentableName ">genByteStringOfN</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">n</span>: <span data-unresolved-link="" t="t">Int</span>): <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/builtin/ByteString.html" t="t">ByteString</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genByteStringOfN-fffffe75">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genConstrTag-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genConstrTag-0" t="n" class="documentableName ">genConstrTag</a>: <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">BigInt</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genConstrTag-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genData-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genData-0" t="n" class="documentableName ">genData</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/builtin/Data.html" t="t">Data</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>arbData</code> (<code>[gen.family.given-calls-gen]</code>).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>arbData</code> (<code>[gen.family.given-calls-gen]</code>).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genData-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genI-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genI-0" t="n" class="documentableName ">genI</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/builtin/Data$$I.html" t="t">I</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>iArb</code>: 50 % -1 000 to 10^6, 25 % the edges of <code>dataIntegerEdges</code>, 25 % any integer in <code>[-2^128, 2^128]</code> with a uniform bit length (<code>[gen.cover.three-parts]</code>).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>iArb</code>: 50 % -1 000 to 10^6, 25 % the edges of <code>dataIntegerEdges</code>, 25 % any integer in <code>[-2^128, 2^128]</code> with a uniform bit length (<code>[gen.cover.three-parts]</code>).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genI-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genMagnitude-96" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genMagnitude-96" t="n" class="documentableName ">genMagnitude</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">min</span>: <span data-unresolved-link="" t="t">Long</span>, <span t="k"></span><span data-unresolved-link="" t="n">max</span>: <span data-unresolved-link="" t="t">Long</span>): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Long</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The <code>Long</code> form of <code>genMagnitude</code>: the same values for the same seed.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The <code>Long</code> form of <code>genMagnitude</code>: the same values for the same seed.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genMagnitude-96">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genMagnitude-aae" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genMagnitude-aae" t="n" class="documentableName ">genMagnitude</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">min</span>: <span data-unresolved-link="" t="t">BigInt</span>, <span t="k"></span><span data-unresolved-link="" t="n">max</span>: <span data-unresolved-link="" t="t">BigInt</span>): <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">BigInt</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A value in <code>[min, max]</code> with a uniform bit length (spec <code>[gen.magnitude.range]</code>, <code>[gen.magnitude.sign-split]</code>, <code>[gen.magnitude.bit-length]</code> of docs/internal/test-refactor/d5-generators.md).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A value in <code>[min, max]</code> with a uniform bit length (spec <code>[gen.magnitude.range]</code>, <code>[gen.magnitude.sign-split]</code>, <code>[gen.magnitude.bit-length]</code> of docs/internal/test-refactor/d5-generators.md).</p>
+              <p><code>genMagnitude(0, 1000)</code> gives each bit length 0 to 10 with chance 1/11, so the band 0 to 1 is as likely as the band 512 to 1000. <code>Gen.choose(0, 1000)</code> gives a value below 8 with chance 0.8 %. A range with both signs first picks the negative or the non-negative part with equal chance.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genMagnitude-aae">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genPaymentAddress-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genPaymentAddress-0" t="n" class="documentableName ">genPaymentAddress</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../address/Address.html" t="t">Address</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>An address that can receive an output: a Shelley address on mainnet or a testnet in 80 %, a Byron address in 20 %, the bootstrap share of cardano-ledger <code>Arbitrary Addr</code>. Never a stake address and never <code>Network.Other</code>: the ledger's <code>decodeAddr</code> rejects both in an output (F-35).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>An address that can receive an output: a Shelley address on mainnet or a testnet in 80 %, a Byron address in 20 %, the bootstrap share of cardano-ledger <code>Arbitrary Addr</code>. Never a stake address and never <code>Network.Other</code>: the ledger's <code>decodeAddr</code> rejects both in an output (F-35).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#genPaymentAddress-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genProgram-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genProgram-0" t="n" class="documentableName ">genProgram</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/Program.html" t="t">Program</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[Program]</code> (<code>[gen.family.program-versions]</code>): 25 % version 1.0.0 with a term without <code>Constr</code> and <code>Case</code> (<code>[gen.family.program-v100-terms]</code>), 25 % version 1.1.0, and 50 % any version with a major and a minor of at least 1, so that every construct parses.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[Program]</code> (<code>[gen.family.program-versions]</code>): 25 % version 1.0.0 with a term without <code>Constr</code> and <code>Case</code> (<code>[gen.family.program-v100-terms]</code>), 25 % version 1.1.0, and 50 % any version with a major and a minor of at least 1, so that every construct parses.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genProgram-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genShelleyDelegationPart-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genShelleyDelegationPart-0" t="n" class="documentableName ">genShelleyDelegationPart</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../address/ShelleyDelegationPart.html" t="t">ShelleyDelegationPart</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>Arbitrary[ShelleyDelegationPart]</code>, with the weights of cardano-ledger <code>Arbitrary Addr</code> (<code>Core/Arbitrary.hs</code>): 80 % a stake key or script (a base address), 15 % none (an enterprise address), 5 % a pointer. Before D5 each form had 25 %.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>Arbitrary[ShelleyDelegationPart]</code>, with the weights of cardano-ledger <code>Arbitrary Addr</code> (<code>Core/Arbitrary.hs</code>): 80 % a stake key or script (a base address), 15 % none (an enterprise address), 5 % a pointer. Before D5 each form had 25 %.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#genShelleyDelegationPart-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genTerm-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genTerm-0" t="n" class="documentableName ">genTerm</a>: <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/Term.html" t="t">Term</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The generator behind <code>arbitraryTerm</code>: terms with <code>Constr</code> and <code>Case</code>.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The generator behind <code>arbitraryTerm</code>: terms with <code>Constr</code> and <code>Case</code>.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genTerm-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genTerm-a6e" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="ArbitraryInstances.html#genTerm-a6e" t="n" class="documentableName ">genTerm</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">withConstrCase</span>: <span data-unresolved-link="" t="t">Boolean</span>): <span data-unresolved-link="" t="t">Gen</span>[<a href="../../uplc/Term.html" t="t">Term</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A term. With <code>withConstrCase = false</code> it holds no <code>Constr</code> and no <code>Case</code>, so a program of version 1.0.0 can hold it (<code>[gen.family.program-v100-terms]</code>). With <code>true</code> it gives the values of <code>arbitraryTerm</code> before D5 for the same seed.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A term. With <code>withConstrCase = false</code> it holds no <code>Constr</code> and no <code>Case</code>, so a program of version 1.0.0 can hold it (<code>[gen.family.program-v100-terms]</code>). With <code>true</code> it gives the values of <code>arbitraryTerm</code> before D5 for the same seed.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genTerm-a6e">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Concrete-fields">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Concrete fields</h4>
+        </div>
+        <div class="documentableElement" id="MaxLovelace-0" data-f-keywords="final">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"><span t="k">final </span></span><span class="kind"><span t="k">val </span></span><a href="ArbitraryInstances.html#MaxLovelace-0" t="n" class="documentableName ">MaxLovelace</a>: 45000000000000000L
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The max supply of lovelace, 45 × 10^9 ADA. A constant of the protocol, not a protocol parameter, so <code>[gen.size.params-source]</code> does not apply.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The max supply of lovelace, 45 × 10^9 ADA. A constant of the protocol, not a protocol parameter, so <code>[gen.size.params-source]</code> does not apply.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Inherited-fields">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Inherited fields</h4>
+        </div>
+        <div class="documentableElement" id="byteStringEdgeLengths-0" data-f-keywords="lazy" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"><span t="k">lazy </span></span><span class="kind"><span t="k">val </span></span><a href="ArbitraryInstances.html#byteStringEdgeLengths-0" t="n" class="documentableName ">byteStringEdgeLengths</a>: <span data-unresolved-link="" t="t">Seq</span>[<span data-unresolved-link="" t="t">Int</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The edge lengths of <code>genByteString</code>: hash sizes, and the 64-byte chunk limit of CBOR bytes.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The edge lengths of <code>genByteString</code>: hash sizes, and the 64-byte chunk limit of CBOR bytes.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#byteStringEdgeLengths-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="dataEdges-0" data-f-keywords="lazy" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"><span t="k">lazy </span></span><span class="kind"><span t="k">val </span></span><a href="ArbitraryInstances.html#dataEdges-0" t="n" class="documentableName ">dataEdges</a>: <span data-unresolved-link="" t="t">Seq</span>[<a href="../../uplc/builtin/Data.html" t="t">Data</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The edges of <code>Data</code> as fixed values, for the edge table of a property (<code>[gen.runs.edge-table]</code>): each <code>Constr</code> tag edge of <code>genConstrTag</code>, each integer edge of <code>genI</code>, and a byte string of each edge length of <code>genByteString</code>.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The edges of <code>Data</code> as fixed values, for the edge table of a property (<code>[gen.runs.edge-table]</code>): each <code>Constr</code> tag edge of <code>genConstrTag</code>, each integer edge of <code>genI</code>, and a byte string of each edge length of <code>genByteString</code>.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#dataEdges-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genCappedCount-0" data-f-keywords="lazy" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"><span t="k">lazy </span></span><span class="kind"><span t="k">val </span></span><a href="ArbitraryInstances.html#genCappedCount-0" t="n" class="documentableName ">genCappedCount</a>: <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Int</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>[gen.size.default-caps]</code>: a count of 1 to 4 in 90 % of samples, 5 to 16 in 10 %.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>[gen.size.default-caps]</code>: a count of 1 to 4 in 90 % of samples, 5 to 16 in 10 %.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genCappedCount-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="genOptionalCount-0" data-f-keywords="lazy" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"><span t="k">lazy </span></span><span class="kind"><span t="k">val </span></span><a href="ArbitraryInstances.html#genOptionalCount-0" t="n" class="documentableName ">genOptionalCount</a>: <span data-unresolved-link="" t="t">Gen</span>[<span data-unresolved-link="" t="t">Int</span>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>[gen.cover.optional-empty]</code>: the count of an optional collection, 0 in 50 % of samples, else 1 to 4.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>[gen.cover.optional-empty]</code>: the count of an optional collection, 0 in 50 % of samples, else 1 to 4.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#genOptionalCount-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+    <section id="Givens">
+     <div data-togglable="Givens" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Givens" class="h400">Givens</h3>
+      </div>
+      <section id="Givens">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Givens</h4>
+        </div>
+        <div class="documentableElement" id="arbBlock-602">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbBlock-602" t="n" class="documentableName ">arbBlock</a>(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Block.html" t="t">Block</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A block that decodes at protocol version 9, as the given decoder of the tests reads it</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A block that decodes at protocol version 9, as the given decoder of the tests reads it</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbBlockFile-602">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbBlockFile-602" t="n" class="documentableName ">arbBlockFile</a>(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="BlockFile.html" t="t">BlockFile</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A block file of any era from Shelley to Dijkstra, whose block decodes at its era's version</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A block file of any era from Shelley to Dijkstra, whose block decodes at its era's version</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbRedeemer-602">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbRedeemer-602" t="n" class="documentableName ">arbRedeemer</a>(<span t="k">using </span><span t="k"></span><span data-unresolved-link="" t="n">units</span>: <a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Redeemer.html" t="t">Redeemer</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbRedeemers-602">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbRedeemers-602" t="n" class="documentableName ">arbRedeemers</a>(<span t="k">using </span><span t="k"></span><span data-unresolved-link="" t="n">units</span>: <a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Redeemers.html" t="t">Redeemers</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbTransaction-602">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbTransaction-602" t="n" class="documentableName ">arbTransaction</a>(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Transaction.html" t="t">Transaction</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbTransactionWitnessSet-602">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbTransactionWitnessSet-602" t="n" class="documentableName ">arbTransactionWitnessSet</a>(<span t="k">using </span><span t="k"></span><a href="RedeemerUnits.html" t="t">RedeemerUnits</a>): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="TransactionWitnessSet.html" t="t">TransactionWitnessSet</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbVotingProcedureMap-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbVotingProcedureMap-0" t="n" class="documentableName ">arbVotingProcedureMap</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">SortedMap</span>[<a href="GovActionId.html" t="t">GovActionId</a>, <a href="VotingProcedure.html" t="t">VotingProcedure</a>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbVotingProceduresMap-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbVotingProceduresMap-0" t="n" class="documentableName ">arbVotingProceduresMap</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">SortedMap</span>[<a href="Voter.html" t="t">Voter</a>, <span data-unresolved-link="" t="t">SortedMap</span>[<a href="GovActionId.html" t="t">GovActionId</a>, <a href="VotingProcedure.html" t="t">VotingProcedure</a>]]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbitraryOption-fffff091">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbitraryOption-fffff091" t="n" class="documentableName ">arbitraryOption</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span>](<span t="k">using </span><span t="k"></span><span data-unresolved-link="" t="n">a</span>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span t="t">A</span>]): <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p><code>Option</code> for every derived type of this file, <code>None</code> in 50 % of samples.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p><code>Option</code> for every derived type of this file, <code>None</code> in 50 % of samples.</p>
+              <p>The import of <code>autoDerived</code> makes it a candidate for every type, so without this given an <code>Option</code> field resolves to a derived <code>Option</code>: a sum type, which gives <code>Gen.fail</code> at size 0 (<code>[gen.size.derived-fallback]</code>). The derived <code>Option</code> also gave 50 % <code>None</code>, so the shares stay; the values for a seed change.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_AddressBytes-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_AddressBytes-0" t="n" class="documentableName ">given_Arbitrary_AddressBytes</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#AddressBytes-0" t="t">AddressBytes</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Anchor-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Anchor-0" t="n" class="documentableName ">given_Arbitrary_Anchor</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Anchor.html" t="t">Anchor</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_AssetName-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_AssetName-0" t="n" class="documentableName ">given_Arbitrary_AssetName</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="AssetName.html" t="t">AssetName</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_AuxiliaryData-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_AuxiliaryData-0" t="n" class="documentableName ">given_Arbitrary_AuxiliaryData</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="AuxiliaryData.html" t="t">AuxiliaryData</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_BlockHeader-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_BlockHeader-0" t="n" class="documentableName ">given_Arbitrary_BlockHeader</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="BlockHeader.html" t="t">BlockHeader</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_BlockHeaderBody-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_BlockHeaderBody-0" t="n" class="documentableName ">given_Arbitrary_BlockHeaderBody</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="BlockHeaderBody.html" t="t">BlockHeaderBody</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_BlsKey-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_BlsKey-0" t="n" class="documentableName ">given_Arbitrary_BlsKey</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="BlsKey.html" t="t">BlsKey</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A BLS key of the sizes the ledger reads; decoding does not look at its points</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A BLS key of the sizes the ledger reads; decoding does not look at its points</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_BootstrapWitness-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_BootstrapWitness-0" t="n" class="documentableName ">given_Arbitrary_BootstrapWitness</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="BootstrapWitness.html" t="t">BootstrapWitness</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Certificate-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Certificate-0" t="n" class="documentableName ">given_Arbitrary_Certificate</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Certificate.html" t="t">Certificate</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Certificates of protocol versions 9 to 11: a pool registration holds no BLS key, which decodes only from 12 (see DijkstraCertificatesTest).</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Certificates of protocol versions 9 to 11: a pool registration holds no BLS key, which decodes only from 12 (see DijkstraCertificatesTest).</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Coin-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Coin-0" t="n" class="documentableName ">given_Arbitrary_Coin</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Coin.html" t="t">Coin</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Constitution-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Constitution-0" t="n" class="documentableName ">given_Arbitrary_Constitution</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Constitution.html" t="t">Constitution</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_CostModels-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_CostModels-0" t="n" class="documentableName ">given_Arbitrary_CostModels</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="CostModels.html" t="t">CostModels</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Credential-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Credential-0" t="n" class="documentableName ">given_Arbitrary_Credential</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Credential.html" t="t">Credential</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_DRep-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_DRep-0" t="n" class="documentableName ">given_Arbitrary_DRep</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="DRep.html" t="t">DRep</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_DRepVotingThresholds-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_DRepVotingThresholds-0" t="n" class="documentableName ">given_Arbitrary_DRepVotingThresholds</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="DRepVotingThresholds.html" t="t">DRepVotingThresholds</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_DatumOption-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_DatumOption-0" t="n" class="documentableName ">given_Arbitrary_DatumOption</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="DatumOption.html" t="t">DatumOption</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ExUnitPrices-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ExUnitPrices-0" t="n" class="documentableName ">given_Arbitrary_ExUnitPrices</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ExUnitPrices.html" t="t">ExUnitPrices</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ExUnits-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ExUnits-0" t="n" class="documentableName ">given_Arbitrary_ExUnits</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ExUnits.html" t="t">ExUnits</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_GovAction-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_GovAction-0" t="n" class="documentableName ">given_Arbitrary_GovAction</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="GovAction.html" t="t">GovAction</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_GovActionId-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_GovActionId-0" t="n" class="documentableName ">given_Arbitrary_GovActionId</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="GovActionId.html" t="t">GovActionId</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Hash-865">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Hash-865" t="n" class="documentableName ">given_Arbitrary_Hash</a>[<span t="k"></span><span data-unresolved-link="" t="t">HF</span> : <a href="HashSize.html" t="t">HashSize</a>, <span t="k"></span><span data-unresolved-link="" t="t">Purpose</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#Hash-0" t="t">Hash</a>[<span data-unresolved-link="" t="t">HF</span>, <span data-unresolved-link="" t="t">Purpose</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_KeepRaw-4cb">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_KeepRaw-4cb" t="n" class="documentableName ">given_Arbitrary_KeepRaw</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Encoder</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="KeepRaw.html" t="t">KeepRaw</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Language-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Language-0" t="n" class="documentableName ">given_Arbitrary_Language</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Language.html" t="t">Language</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Metadatum-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Metadatum-0" t="n" class="documentableName ">given_Arbitrary_Metadatum</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Metadatum.html" t="t">Metadatum</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Mint-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Mint-0" t="n" class="documentableName ">given_Arbitrary_Mint</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#Mint-0" t="t">Mint</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_MultiAsset-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_MultiAsset-0" t="n" class="documentableName ">given_Arbitrary_MultiAsset</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="MultiAsset.html" t="t">MultiAsset</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Native-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Native-0" t="n" class="documentableName ">given_Arbitrary_Native</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script$$Native.html" t="t">Native</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_NonNegativeInterval-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_NonNegativeInterval-0" t="n" class="documentableName ">given_Arbitrary_NonNegativeInterval</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="NonNegativeInterval.html" t="t">NonNegativeInterval</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_OperationalCert-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_OperationalCert-0" t="n" class="documentableName ">given_Arbitrary_OperationalCert</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="OperationalCert.html" t="t">OperationalCert</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PlutusV1-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PlutusV1-0" t="n" class="documentableName ">given_Arbitrary_PlutusV1</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script$$PlutusV1.html" t="t">PlutusV1</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PlutusV2-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PlutusV2-0" t="n" class="documentableName ">given_Arbitrary_PlutusV2</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script$$PlutusV2.html" t="t">PlutusV2</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PlutusV3-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PlutusV3-0" t="n" class="documentableName ">given_Arbitrary_PlutusV3</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script$$PlutusV3.html" t="t">PlutusV3</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PlutusV4-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PlutusV4-0" t="n" class="documentableName ">given_Arbitrary_PlutusV4</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script$$PlutusV4.html" t="t">PlutusV4</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PoolMetadata-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PoolMetadata-0" t="n" class="documentableName ">given_Arbitrary_PoolMetadata</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="PoolMetadata.html" t="t">PoolMetadata</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_PoolVotingThresholds-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_PoolVotingThresholds-0" t="n" class="documentableName ">given_Arbitrary_PoolVotingThresholds</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="PoolVotingThresholds.html" t="t">PoolVotingThresholds</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ProposalProcedure-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ProposalProcedure-0" t="n" class="documentableName ">given_Arbitrary_ProposalProcedure</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ProposalProcedure.html" t="t">ProposalProcedure</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ProtocolParamUpdate-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ProtocolParamUpdate-0" t="n" class="documentableName ">given_Arbitrary_ProtocolParamUpdate</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ProtocolParamUpdate.html" t="t">ProtocolParamUpdate</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ProtocolVersion-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ProtocolVersion-0" t="n" class="documentableName ">given_Arbitrary_ProtocolVersion</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ProtocolVersion.html" t="t">ProtocolVersion</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_RedeemerTag-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_RedeemerTag-0" t="n" class="documentableName ">given_Arbitrary_RedeemerTag</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="RedeemerTag.html" t="t">RedeemerTag</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Relay-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Relay-0" t="n" class="documentableName ">given_Arbitrary_Relay</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Relay.html" t="t">Relay</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_RewardAccount-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_RewardAccount-0" t="n" class="documentableName ">given_Arbitrary_RewardAccount</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="RewardAccount.html" t="t">RewardAccount</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Script-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Script-0" t="n" class="documentableName ">given_Arbitrary_Script</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Script.html" t="t">Script</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Scripts of protocol versions 9 to 11. A Plutus V4 script and a native script with a <code>RequireGuard</code> decode only from 12: see <a href="ArbitraryInstances.html#genDijkstraScript-0">genDijkstraScript</a>.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Scripts of protocol versions 9 to 11. A Plutus V4 script and a native script with a <code>RequireGuard</code> decode only from 12: see <a href="ArbitraryInstances.html#genDijkstraScript-0">genDijkstraScript</a>.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ScriptRef-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ScriptRef-0" t="n" class="documentableName ">given_Arbitrary_ScriptRef</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="ScriptRef.html" t="t">ScriptRef</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Set-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Set-0" t="n" class="documentableName ">given_Arbitrary_Set</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">Set</span>[<a href="ProposalProcedure.html" t="t">ProposalProcedure</a>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Sized-4cb">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Sized-4cb" t="n" class="documentableName ">given_Arbitrary_Sized</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Encoder</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Sized.html" t="t">Sized</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Slot-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Slot-0" t="n" class="documentableName ">given_Arbitrary_Slot</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Slot.html" t="t">Slot</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TaggedOrderedSet-fffff091">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TaggedOrderedSet-fffff091" t="n" class="documentableName ">given_Arbitrary_TaggedOrderedSet</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#TaggedOrderedSet-0" t="t">TaggedOrderedSet</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TaggedOrderedStrictSet-fffff091">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TaggedOrderedStrictSet-fffff091" t="n" class="documentableName ">given_Arbitrary_TaggedOrderedStrictSet</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#TaggedOrderedStrictSet-0" t="t">TaggedOrderedStrictSet</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TaggedSortedMap-fffff824">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TaggedSortedMap-fffff824" t="n" class="documentableName ">given_Arbitrary_TaggedSortedMap</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>, <span t="k"></span><span data-unresolved-link="" t="t">K</span> : <span data-unresolved-link="" t="t">Ordering</span>](<span t="k">implicit </span><span t="k"></span><span data-unresolved-link="" t="n">evidence$1</span>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">A</span>], <span t="k"></span><span data-unresolved-link="" t="n">evidence$2</span>: <span data-unresolved-link="" t="t">Ordering</span>[<span data-unresolved-link="" t="t">K</span>], <span t="k"></span><a href="TaggedSortedMap$$KeyOf.html" t="t">KeyOf</a>[<span t="t">K</span>, <span t="t">A</span>]): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#TaggedSortedMap-0" t="t">TaggedSortedMap</a>[<span data-unresolved-link="" t="t">K</span>, <span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TaggedSortedSet-fffff9a1">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TaggedSortedSet-fffff9a1" t="n" class="documentableName ">given_Arbitrary_TaggedSortedSet</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Ordering</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TaggedSortedStrictMap-fffffdc4">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TaggedSortedStrictMap-fffffdc4" t="n" class="documentableName ">given_Arbitrary_TaggedSortedStrictMap</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>, <span t="k"></span><span data-unresolved-link="" t="t">K</span> : <span data-unresolved-link="" t="t">Ordering</span>](<span t="k">implicit </span><span t="k"></span><span data-unresolved-link="" t="n">evidence$1</span>: <span data-unresolved-link="" t="t">Arbitrary</span>[<span data-unresolved-link="" t="t">A</span>], <span t="k"></span><span data-unresolved-link="" t="n">evidence$2</span>: <span data-unresolved-link="" t="t">Ordering</span>[<span data-unresolved-link="" t="t">K</span>], <span t="k"></span><a href="TaggedSortedStrictMap$$KeyOf.html" t="t">KeyOf</a>[<span t="t">K</span>, <span t="t">A</span>]): <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../ledger.html#TaggedSortedStrictMap-0" t="t">TaggedSortedStrictMap</a>[<span data-unresolved-link="" t="t">K</span>, <span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Timelock-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Timelock-0" t="n" class="documentableName ">given_Arbitrary_Timelock</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Timelock.html" t="t">Timelock</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TransactionBody-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TransactionBody-0" t="n" class="documentableName ">given_Arbitrary_TransactionBody</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="TransactionBody.html" t="t">TransactionBody</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TransactionInput-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TransactionInput-0" t="n" class="documentableName ">given_Arbitrary_TransactionInput</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="TransactionInput.html" t="t">TransactionInput</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_TransactionOutput-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_TransactionOutput-0" t="n" class="documentableName ">given_Arbitrary_TransactionOutput</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_UnitInterval-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_UnitInterval-0" t="n" class="documentableName ">given_Arbitrary_UnitInterval</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="UnitInterval.html" t="t">UnitInterval</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_VKeyWitness-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_VKeyWitness-0" t="n" class="documentableName ">given_Arbitrary_VKeyWitness</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="VKeyWitness.html" t="t">VKeyWitness</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Value-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Value-0" t="n" class="documentableName ">given_Arbitrary_Value</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Value.html" t="t">Value</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Vote-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Vote-0" t="n" class="documentableName ">given_Arbitrary_Vote</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Vote.html" t="t">Vote</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Voter-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Voter-0" t="n" class="documentableName ">given_Arbitrary_Voter</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Voter.html" t="t">Voter</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_VotingProcedure-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_VotingProcedure-0" t="n" class="documentableName ">given_Arbitrary_VotingProcedure</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="VotingProcedure.html" t="t">VotingProcedure</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_VotingProcedures-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_VotingProcedures-0" t="n" class="documentableName ">given_Arbitrary_VotingProcedures</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="VotingProcedures.html" t="t">VotingProcedures</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_VrfCert-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_VrfCert-0" t="n" class="documentableName ">given_Arbitrary_VrfCert</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="VrfCert.html" t="t">VrfCert</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Withdrawals-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Withdrawals-0" t="n" class="documentableName ">given_Arbitrary_Withdrawals</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Withdrawals.html" t="t">Withdrawals</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Word64-0">
+         <div class="documentableElement-expander">
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Word64-0" t="n" class="documentableName ">given_Arbitrary_Word64</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="Word64.html" t="t">Word64</a>]
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Inherited-givens">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Inherited givens</h4>
+        </div>
+        <div class="documentableElement" id="TermShrink-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#TermShrink-0" t="n" class="documentableName ">TermShrink</a>: <span data-unresolved-link="" t="t">Shrink</span>[<a href="../../uplc/Term.html" t="t">Term</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#TermShrink-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbAssocMap-9a7" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbAssocMap-9a7" t="n" class="documentableName ">arbAssocMap</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <a href="../onchain/plutus/prelude/Eq.html" t="t">Eq</a>, <span t="k"></span><span data-unresolved-link="" t="t">B</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../onchain/plutus/prelude/AssocMap.html" t="t">AssocMap</a>[<span data-unresolved-link="" t="t">A</span>, <span data-unresolved-link="" t="t">B</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbAssocMap-9a7">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbData-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbData-0" t="n" class="documentableName ">arbData</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/Data.html" t="t">Data</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbData-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbList-fffff091" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbList-fffff091" t="n" class="documentableName ">arbList</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../onchain/plutus/prelude/List.html" t="t">List</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbList-fffff091">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbOption-fffff091" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbOption-fffff091" t="n" class="documentableName ">arbOption</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../onchain/plutus/prelude/Option.html" t="t">Option</a>[<span data-unresolved-link="" t="t">A</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbOption-fffff091">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbSortedMap-fffff406" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbSortedMap-fffff406" t="n" class="documentableName ">arbSortedMap</a>[<span t="k"></span><span data-unresolved-link="" t="t">A</span> : <a href="../onchain/plutus/prelude/Ord.html" t="t">Ord</a>, <span t="k"></span><span data-unresolved-link="" t="t">B</span> : <span data-unresolved-link="" t="t">Arbitrary</span>]: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../onchain/plutus/prelude/SortedMap.html" t="t">SortedMap</a>[<span data-unresolved-link="" t="t">A</span>, <span data-unresolved-link="" t="t">B</span>]]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbSortedMap-fffff406">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbitraryConstant-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbitraryConstant-0" t="n" class="documentableName ">arbitraryConstant</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/Constant.html" t="t">Constant</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbitraryConstant-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbitraryDefaultUni-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbitraryDefaultUni-0" t="n" class="documentableName ">arbitraryDefaultUni</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/DefaultUni.html" t="t">DefaultUni</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbitraryDefaultUni-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="arbitraryTerm-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#arbitraryTerm-0" t="n" class="documentableName ">arbitraryTerm</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/Term.html" t="t">Term</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#arbitraryTerm-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="bArb-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#bArb-0" t="n" class="documentableName ">bArb</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/Data$$B.html" t="t">B</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#bArb-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="byteStringArb-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#byteStringArb-0" t="n" class="documentableName ">byteStringArb</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/ByteString.html" t="t">ByteString</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#byteStringArb-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="g1ElementArbitrary-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#g1ElementArbitrary-0" t="n" class="documentableName ">g1ElementArbitrary</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/bls12_381/G1Element.html" t="t">G1Element</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#g1ElementArbitrary-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="g2ElementArbitrary-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#g2ElementArbitrary-0" t="n" class="documentableName ">g2ElementArbitrary</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/bls12_381/G2Element.html" t="t">G2Element</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#g2ElementArbitrary-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Address-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Address-0" t="n" class="documentableName ">given_Arbitrary_Address</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/Address.html" t="t">Address</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_Address-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ByronAddress-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ByronAddress-0" t="n" class="documentableName ">given_Arbitrary_ByronAddress</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/ByronAddress.html" t="t">ByronAddress</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_ByronAddress-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Network-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Network-0" t="n" class="documentableName ">given_Arbitrary_Network</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/Network.html" t="t">Network</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_Network-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Pointer-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Pointer-0" t="n" class="documentableName ">given_Arbitrary_Pointer</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/Pointer.html" t="t">Pointer</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_Pointer-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_Program-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_Program-0" t="n" class="documentableName ">given_Arbitrary_Program</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/Program.html" t="t">Program</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#given_Arbitrary_Program-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ShelleyAddress-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ShelleyAddress-0" t="n" class="documentableName ">given_Arbitrary_ShelleyAddress</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/ShelleyAddress.html" t="t">ShelleyAddress</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_ShelleyAddress-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ShelleyDelegationPart-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ShelleyDelegationPart-0" t="n" class="documentableName ">given_Arbitrary_ShelleyDelegationPart</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/ShelleyDelegationPart.html" t="t">ShelleyDelegationPart</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_ShelleyDelegationPart-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_ShelleyPaymentPart-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_ShelleyPaymentPart-0" t="n" class="documentableName ">given_Arbitrary_ShelleyPaymentPart</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/ShelleyPaymentPart.html" t="t">ShelleyPaymentPart</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_ShelleyPaymentPart-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_StakeAddress-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_StakeAddress-0" t="n" class="documentableName ">given_Arbitrary_StakeAddress</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/StakeAddress.html" t="t">StakeAddress</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_StakeAddress-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Arbitrary_StakePayload-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Arbitrary_StakePayload-0" t="n" class="documentableName ">given_Arbitrary_StakePayload</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../address/StakePayload.html" t="t">StakePayload</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../address/ArbitraryInstances.html#given_Arbitrary_StakePayload-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Shrink_Constant-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Shrink_Constant-0" t="n" class="documentableName ">given_Shrink_Constant</a>: <span data-unresolved-link="" t="t">Shrink</span>[<a href="../../uplc/Constant.html" t="t">Constant</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#given_Shrink_Constant-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Shrink_Data-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Shrink_Data-0" t="n" class="documentableName ">given_Shrink_Data</a>: <span data-unresolved-link="" t="t">Shrink</span>[<a href="../../uplc/builtin/Data.html" t="t">Data</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#given_Shrink_Data-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Shrink_Program-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#given_Shrink_Program-0" t="n" class="documentableName ">given_Shrink_Program</a>: <span data-unresolved-link="" t="t">Shrink</span>[<a href="../../uplc/Program.html" t="t">Program</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#given_Shrink_Program-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="iArb-0" data-f-inherited="ArbitraryInstances">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="ArbitraryInstances.html#iArb-0" t="n" class="documentableName ">iArb</a>: <span data-unresolved-link="" t="t">Arbitrary</span>[<a href="../../uplc/builtin/Data$$I.html" t="t">I</a>]
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="cover">
+             <div class="doc"></div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <a href="../../uplc/test/ArbitraryInstances.html#iArb-0">ArbitraryInstances</a>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+   </div>
+  </div>
+ </div>
+</section></div><div id="toc" class="body-small"><div id="toc-container"><span class="toc-title h200">In this article</span><nav class="toc-nav"><ul class="toc-list"><li><a href="#attributes">Attributes</a></li><li><a href="#members-list">Members list</a><ul><li><a href="#Type-members">Type members</a><ul><li><a href="#Classlikes">Classlikes</a></li></ul></li><li><a href="#Value-members">Value members</a><ul><li><a href="#Concrete-methods">Concrete methods</a></li><li><a href="#Inherited-methods">Inherited methods</a></li><li><a href="#Concrete-fields">Concrete fields</a></li><li><a href="#Inherited-fields">Inherited fields</a></li></ul></li><li><a href="#Givens">Givens</a><ul><li><a href="#Givens">Givens</a></li><li><a href="#Inherited-givens">Inherited givens</a></li></ul></li></ul></li></ul></nav></div></div></div><div id="footer" class="body-small mobile-footer"><div class="left-container">Generated with</div><div class="right-container"><div class="text"></div></div><div class="text-mobile"></div></div></div></div></body></html>

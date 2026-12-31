@@ -1,0 +1,517 @@
+<!DOCTYPE html><html data-pathToRoot="../../../" data-rawLocation="scalus/cardano/ledger/TransactionBody$" data-dynamicSideMenu="true"><head><meta charset="utf-8"></meta><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></meta><title>TransactionBody</title><link rel="shortcut icon" type="image/x-icon" href="../../../favicon.ico"></link><script type="text/javascript" src="../../../scripts/theme.js"></script><script type="text/javascript" src="../../../scripts/searchData.js" defer="true"></script><script type="text/javascript" src="../../../scripts/scastieConfiguration.js" defer="true"></script><link rel="stylesheet" href="../../../styles/theme/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/components/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/components/button/bundle.css"></link><link rel="stylesheet" href="../../../styles/theme/layout/bundle.css"></link><link rel="stylesheet" href="../../../styles/dotty-icons.css"></link><link rel="stylesheet" href="../../../styles/filter-bar.css"></link><link rel="stylesheet" href="../../../styles/searchbar.css"></link><link rel="stylesheet" href="../../../styles/social-links.css"></link><link rel="stylesheet" href="../../../styles/versions-dropdown.css"></link><link rel="stylesheet" href="../../../styles/content-contributors.css"></link><script type="text/javascript" src="../../../hljs/highlight.pack.js" defer="true"></script><script type="text/javascript" src="../../../scripts/hljs-scala3.js" defer="true"></script><script type="text/javascript" src="../../../scripts/ux.js" defer="true"></script><script type="text/javascript" src="../../../scripts/common/component.js" defer="true"></script><script type="text/javascript" src="../../../scripts/common/utils.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/FilterBar.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/DocumentableList.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/Input.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/FilterGroup.js" defer="true"></script><script type="text/javascript" src="../../../scripts/components/Filter.js" defer="true"></script><script type="text/javascript" src="../../../scripts/scaladoc-scalajs.js" defer="true"></script><script type="text/javascript" src="../../../scripts/contributors.js" defer="true"></script><script type="text/javascript" src="https://d3js.org/d3.v6.min.js" defer="true"></script><script type="text/javascript" src="https://cdn.jsdelivr.net/npm/graphlib-dot@0.6.2/dist/graphlib-dot.min.js" defer="true"></script><script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/dagre-d3/0.6.1/dagre-d3.min.js" defer="true"></script><script type="text/javascript" src="https://scastie.scala-lang.org/embedded.js" defer="true"></script><script type="text/javascript" src="../../../scripts/data.js" defer="true"></script><script>var pathToRoot = "../../../";</script><script>var versionsDictionaryUrl = "https://scalus.org/api/versions.json";</script></head><body><div id=""><div id="header" class="body-small"><div class="header-container-left"><a href="../../../" class="logo-container"><span class="project-name h300">Scalus</span></a><span onclick="dropdownHandler(event)" class="text-button with-arrow" id="dropdown-trigger"><a><div class="projectVersion">1.6.0</div></a></span><div id="version-dropdown" class="dropdown-menu"></div></div><div class="header-container-right"><button id="search-toggle" class="icon-button"></button><span id="theme-toggle" class="icon-button"></span><span id="mobile-menu-toggle" class="icon-button hamburger"></span></div></div><div id="mobile-menu"><div class="mobile-menu-header body-small"><span class="mobile-menu-logo"><span class="project-name h300">Scalus</span></span><button id="mobile-menu-close" class="icon-button close"></button></div><div class="mobile-menu-container body-medium"><input id="mobile-scaladoc-searchbar-input" class="scaladoc-searchbar-input" type="search" placeholder="Find anything"></input><span id="mobile-theme-toggle" class="mobile-menu-item mode"></span></div></div><span id="mobile-sidebar-toggle" class="floating-button"></span><div id="leftColumn" class="body-small"></div><div id="footer" class="body-small"><div class="left-container">Generated with</div><div class="right-container"><div class="text"></div></div><div class="text-mobile"></div></div><div id="scaladoc-searchBar"></div><div id="main"><div class="breadcrumbs container"><a href="../../../index.html">Scalus</a>/<a href="../../../scalus.html">scalus</a>/<a href="../../cardano.html">scalus.cardano</a>/<a href="../ledger.html">scalus.cardano.ledger</a>/<a href="TransactionBody$.html">TransactionBody</a></div><div id="content" class="body-medium"><div><div class="cover-header">
+ <a href="TransactionBody.html"><span class="icon"><span class="micon ob"></span><span class="micon companion cl"></span></span></a>
+ <h1 class="h600 multi">TransactionBody</h1>
+</div>
+<div class="fqname body-large">
+ <span>scalus.cardano.ledger.TransactionBody</span>
+</div>
+<div class="companion-badge body-small">
+ <span>See the<span class="micon cl"></span><a href="TransactionBody.html">TransactionBody</a> companion class</span>
+</div>
+<div class="main-signature mono-small-block">
+ <div class="signature">
+  <span class="modifiers"></span><span class="kind"><span t="k">object </span></span><a href="TransactionBody$.html" t="n" class="documentableName ">TransactionBody</a>
+ </div>
+</div>
+<div class="cover">
+ <div class="doc"></div>
+ <section id="attributes">
+  <h2 class="h500">Attributes</h2>
+  <dl class="attributes">
+   <dt class="body-small">Companion</dt>
+   <dd class="body-medium">
+    <a href="TransactionBody.html">class</a>
+   </dd>
+   <dt class="body-small">Graph</dt>
+   <dd class="body-medium">
+    <div id="inheritance-diagram" class="diagram-class showGraph">
+     <button type="button" class="label-only-button" onclick="zoomOut()">Reset zoom</button><button type="button" class="label-only-button" onclick="hideGraph()">Hide graph</button><button type="button" class="label-only-button" onclick="showGraph()">Show graph</button>
+     <svg id="graph"></svg>
+     <script type="text/dot" id="dot"> digraph g {
+ node0 [id=node0, label="<span style=\"color: #FFFFFF;\">object <a href=\"TransactionBody$.html\" t=\"n\">TransactionBody</a></span>", class="object vertex"];
+node1 [id=node1, label="<span style=\"color: #FFFFFF;\">class <span data-unresolved-link=\"\" t=\"n\">Object</span></span>", class="class vertex"];
+node2 [id=node2, label="<span style=\"color: #FFFFFF;\">class <span data-unresolved-link=\"\" t=\"n\">Any</span></span>", class="class vertex"];
+node3 [id=node3, label="<span style=\"color: #FFFFFF;\">trait <span data-unresolved-link=\"\" t=\"n\">Matchable</span></span>", class="trait vertex"];
+node4 [id=node4, label="<span style=\"color: #FFFFFF;\">trait <span data-unresolved-link=\"\" t=\"n\">Product</span></span>", class="trait vertex"];
+node5 [id=node5, label="<span style=\"color: #FFFFFF;\">trait <span data-unresolved-link=\"\" t=\"n\">Mirror</span></span>", class="trait vertex"];
+
+
+ node0 -> node1;
+node1 -> node2;
+node1 -> node3;
+node3 -> node2;
+node0 -> node4;
+node4 -> node1;
+node4 -> node5;
+node5 -> node1;
+
+}
+</script>
+    </div>
+   </dd>
+   <dt class="body-small">Supertypes</dt>
+   <dd class="body-medium">
+    <div class="mono-small-block supertypes">
+     <div>
+      trait <span data-unresolved-link="" t="n">Product</span>
+     </div>
+     <div>
+      trait <span data-unresolved-link="" t="n">Mirror</span>
+     </div>
+     <div>
+      class <span data-unresolved-link="" t="n">Object</span>
+     </div>
+     <div>
+      trait <span data-unresolved-link="" t="n">Matchable</span>
+     </div>
+     <div>
+      class <span data-unresolved-link="" t="n">Any</span>
+     </div>
+     <span></span>
+    </div>
+   </dd>
+   <dt class="body-small">Self type</dt>
+   <dd class="body-medium">
+    <div class="mono-small-block supertypes">
+     <span></span>
+     <div>
+      <a href="TransactionBody$.html" t="n">TransactionBody</a>.<span t="k">type</span>
+     </div>
+    </div>
+   </dd>
+  </dl>
+ </section>
+</div>
+<section id="members-list">
+ <h2 class="h500">Members list</h2>
+ <div class="documentableFilter">
+  <div class="filtersContainer"></div>
+  <input class="filterableInput" placeholder="Filter by any phrase" data-test-id="filterBarInput" type="search"><button class="clearButton label-only-button" data-test-id="filterBarClearButton">Clear all</button>
+ </div>
+ <div class="membersList expand">
+  <div class="tabs">
+   <div class="contents">
+    <section id="Type-members">
+     <div data-togglable="Type members" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Type members" class="h400">Type members</h3>
+      </div>
+      <section id="Classlikes">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Classlikes</h4>
+        </div>
+        <div class="documentableElement">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="signature-short"><span class="modifiers"></span><span class="kind"><span t="k">object </span></span><a href="TransactionBody$$given_Encoder_TransactionBody$.html" t="n" class="documentableName ">given_Encoder_TransactionBody</a><span t="k"> extends </span><span data-unresolved-link="" t="t">Encoder</span>[<a href="TransactionBody.html" t="t">TransactionBody</a>]</span><span class="signature-long"></span>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>CBOR encoder for TransactionBody</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>CBOR encoder for TransactionBody</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Supertypes</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <div>
+                 trait <span data-unresolved-link="" t="n">Encoder</span>[<a href="TransactionBody.html" t="t">TransactionBody</a>]
+                </div>
+                <div>
+                 class <span data-unresolved-link="" t="n">Object</span>
+                </div>
+                <div>
+                 trait <span data-unresolved-link="" t="n">Matchable</span>
+                </div>
+                <div>
+                 class <span data-unresolved-link="" t="n">Any</span>
+                </div>
+                <span></span>
+               </div>
+              </dd>
+              <dt class="body-small">Self type</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <span></span>
+                <div>
+                 <a href="TransactionBody$$given_Encoder_TransactionBody$.html" t="n">given_Encoder_TransactionBody</a>.<span t="k">type</span>
+                </div>
+               </div>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="signature-short"><span class="modifiers"></span><span class="kind"><span t="k">object </span></span><a href="TransactionBody$$given_Pretty_TransactionBody$.html" t="n" class="documentableName ">given_Pretty_TransactionBody</a><span t="k"> extends </span><a href="../../utils/Pretty.html" t="t">Pretty</a>[<a href="TransactionBody.html" t="t">TransactionBody</a>]</span><span class="signature-long"></span>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Pretty prints TransactionBody with multi-line structured output</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Pretty prints TransactionBody with multi-line structured output</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Supertypes</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <div>
+                 trait <a href="../../utils/Pretty.html" t="n">Pretty</a>[<a href="TransactionBody.html" t="t">TransactionBody</a>]
+                </div>
+                <div>
+                 class <span data-unresolved-link="" t="n">Object</span>
+                </div>
+                <div>
+                 trait <span data-unresolved-link="" t="n">Matchable</span>
+                </div>
+                <div>
+                 class <span data-unresolved-link="" t="n">Any</span>
+                </div>
+                <span></span>
+               </div>
+              </dd>
+              <dt class="body-small">Self type</dt>
+              <dd class="body-medium">
+               <div class="mono-small-block supertypes">
+                <span></span>
+                <div>
+                 <a href="TransactionBody$$given_Pretty_TransactionBody$.html" t="n">given_Pretty_TransactionBody</a>.<span t="k">type</span>
+                </div>
+               </div>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Inherited-and-Abstract-types">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Inherited and Abstract types</h4>
+        </div>
+        <div class="documentableElement" id="MirroredElemLabels-0" data-f-inherited="Mirror">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">type </span></span><a href="TransactionBody$.html#MirroredElemLabels-0" t="n" class="documentableName ">MirroredElemLabels</a><span t="k"> &lt;: </span><span data-unresolved-link="" t="t">Tuple</span>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The names of the product elements</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The names of the product elements</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <span data-unresolved-link="">Mirror</span>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="MirroredLabel-0" data-f-inherited="Mirror">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">type </span></span><a href="TransactionBody$.html#MirroredLabel-0" t="n" class="documentableName ">MirroredLabel</a><span t="k"> &lt;: </span><span data-unresolved-link="" t="t">String</span>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The name of the type</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The name of the type</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Inherited from:</dt>
+              <dd class="body-medium">
+               <span data-unresolved-link="">Mirror</span>
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+    <section id="Value-members">
+     <div data-togglable="Value members" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Value members" class="h400">Value members</h3>
+      </div>
+      <section id="Concrete-methods">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Concrete methods</h4>
+        </div>
+        <div class="documentableElement" id="apply-fffff7b3">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="TransactionBody$.html#apply-fffff7b3" t="n" class="documentableName ">apply</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">inputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>], <span t="k"></span><span data-unresolved-link="" t="n">outputs</span>: <span data-unresolved-link="" t="t">IndexedSeq</span>[<a href="Sized.html" t="t">Sized</a>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]], <span t="k"></span><span data-unresolved-link="" t="n">fee</span>: <a href="Coin.html" t="t">Coin</a>, <span t="k"></span><span data-unresolved-link="" t="n">ttl</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Long</span>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">certificates</span>: <a href="../ledger.html#TaggedOrderedStrictSet-0" t="t">TaggedOrderedStrictSet</a>[<a href="Certificate.html" t="t">Certificate</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">withdrawals</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Withdrawals.html" t="t">Withdrawals</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">auxiliaryDataHash</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#AuxiliaryDataHash-0" t="t">AuxiliaryDataHash</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">validityStartSlot</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Long</span>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">mint</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#Mint-0" t="t">Mint</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">scriptDataHash</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#ScriptDataHash-0" t="t">ScriptDataHash</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">collateralInputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">requiredSigners</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="../ledger.html#AddrKeyHash-0" t="t">AddrKeyHash</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">networkId</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Int</span>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">collateralReturnOutput</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Sized.html" t="t">Sized</a>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]] = ..., <span t="k"></span><span data-unresolved-link="" t="n">totalCollateral</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">referenceInputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">votingProcedures</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="VotingProcedures.html" t="t">VotingProcedures</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">proposalProcedures</span>: <a href="../ledger.html#TaggedOrderedSet-0" t="t">TaggedOrderedSet</a>[<a href="ProposalProcedure.html" t="t">ProposalProcedure</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">currentTreasuryValue</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">donation</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">guards</span>: <a href="../ledger.html#TaggedOrderedStrictSet-0" t="t">TaggedOrderedStrictSet</a>[<a href="Credential.html" t="t">Credential</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">requiredTopLevelGuards</span>: <span data-unresolved-link="" t="t">SortedMap</span>[<a href="Credential.html" t="t">Credential</a>, <span data-unresolved-link="" t="t">Option</span>[<a href="../../uplc/builtin/Data.html" t="t">Data</a>]] = ..., <span t="k"></span><span data-unresolved-link="" t="n">directDeposits</span>: <span data-unresolved-link="" t="t">SortedMap</span>[<a href="RewardAccount.html" t="t">RewardAccount</a>, <a href="Coin.html" t="t">Coin</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">accountBalanceIntervals</span>: <span data-unresolved-link="" t="t">SortedMap</span>[<a href="RewardAccount.html" t="t">RewardAccount</a>, <a href="AccountBalanceInterval.html" t="t">AccountBalanceInterval</a>] = ..., <span t="k"></span><span data-unresolved-link="" t="n">startingAccountBalanceIntervals</span>: <span data-unresolved-link="" t="t">SortedMap</span>[<a href="RewardAccount.html" t="t">RewardAccount</a>, <a href="AccountBalanceInterval.html" t="t">AccountBalanceInterval</a>] = ...): <a href="TransactionBody.html" t="t">TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>A new body. Of <code>requiredSigners</code> and <code>guards</code>, <code>guards</code> decides when <code>requiredSigners</code> is empty, and <code>requiredSigners</code> when <code>guards</code> is empty: the key-hash guards are then <code>requiredSigners</code>, sorted. When both are set they must agree.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>A new body. Of <code>requiredSigners</code> and <code>guards</code>, <code>guards</code> decides when <code>requiredSigners</code> is empty, and <code>requiredSigners</code> when <code>guards</code> is empty: the key-hash guards are then <code>requiredSigners</code>, sorted. When both are set they must agree.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="fromProduct-e05">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="TransactionBody$.html#fromProduct-e05" t="n" class="documentableName ">fromProduct</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">p</span>: <span data-unresolved-link="" t="t">Product</span>): <a href="TransactionBody.html" t="t">TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Builds a body from its 25 fields, or from the 20 of Scalus 1.5, without the fields of protocol version 12: code compiled against Scalus 1.5 gives 20. It follows the rule of <code>apply</code>.</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Builds a body from its 25 fields, or from the 20 of Scalus 1.5, without the fields of protocol version 12: code compiled against Scalus 1.5 gives 20. It follows the rule of <code>apply</code>.</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+      <section id="Deprecated-methods">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Deprecated methods</h4>
+        </div>
+        <div class="documentableElement" id="apply-777">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">def </span></span><a href="TransactionBody$.html#apply-777" t="n" class="documentableName deprecated">apply</a>(<span t="k"></span><span t="k"></span><span data-unresolved-link="" t="n">inputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>], <span t="k"></span><span data-unresolved-link="" t="n">outputs</span>: <span data-unresolved-link="" t="t">IndexedSeq</span>[<a href="Sized.html" t="t">Sized</a>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]], <span t="k"></span><span data-unresolved-link="" t="n">fee</span>: <a href="Coin.html" t="t">Coin</a>, <span t="k"></span><span data-unresolved-link="" t="n">ttl</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Long</span>], <span t="k"></span><span data-unresolved-link="" t="n">certificates</span>: <a href="../ledger.html#TaggedOrderedStrictSet-0" t="t">TaggedOrderedStrictSet</a>[<a href="Certificate.html" t="t">Certificate</a>], <span t="k"></span><span data-unresolved-link="" t="n">withdrawals</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Withdrawals.html" t="t">Withdrawals</a>], <span t="k"></span><span data-unresolved-link="" t="n">auxiliaryDataHash</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#AuxiliaryDataHash-0" t="t">AuxiliaryDataHash</a>], <span t="k"></span><span data-unresolved-link="" t="n">validityStartSlot</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Long</span>], <span t="k"></span><span data-unresolved-link="" t="n">mint</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#Mint-0" t="t">Mint</a>], <span t="k"></span><span data-unresolved-link="" t="n">scriptDataHash</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="../ledger.html#ScriptDataHash-0" t="t">ScriptDataHash</a>], <span t="k"></span><span data-unresolved-link="" t="n">collateralInputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>], <span t="k"></span><span data-unresolved-link="" t="n">requiredSigners</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="../ledger.html#AddrKeyHash-0" t="t">AddrKeyHash</a>], <span t="k"></span><span data-unresolved-link="" t="n">networkId</span>: <span data-unresolved-link="" t="t">Option</span>[<span data-unresolved-link="" t="t">Int</span>], <span t="k"></span><span data-unresolved-link="" t="n">collateralReturnOutput</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Sized.html" t="t">Sized</a>[<a href="TransactionOutput.html" t="t">TransactionOutput</a>]], <span t="k"></span><span data-unresolved-link="" t="n">totalCollateral</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>], <span t="k"></span><span data-unresolved-link="" t="n">referenceInputs</span>: <a href="../ledger.html#TaggedSortedSet-0" t="t">TaggedSortedSet</a>[<a href="TransactionInput.html" t="t">TransactionInput</a>], <span t="k"></span><span data-unresolved-link="" t="n">votingProcedures</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="VotingProcedures.html" t="t">VotingProcedures</a>], <span t="k"></span><span data-unresolved-link="" t="n">proposalProcedures</span>: <a href="../ledger.html#TaggedOrderedSet-0" t="t">TaggedOrderedSet</a>[<a href="ProposalProcedure.html" t="t">ProposalProcedure</a>], <span t="k"></span><span data-unresolved-link="" t="n">currentTreasuryValue</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>], <span t="k"></span><span data-unresolved-link="" t="n">donation</span>: <span data-unresolved-link="" t="t">Option</span>[<a href="Coin.html" t="t">Coin</a>]): <a href="TransactionBody.html" t="t">TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>The <code>apply</code> of Scalus 1.5, kept for compiled code: <code>requiredSigners</code> gives the guards, and the other fields of protocol version 12 are empty</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>The <code>apply</code> of Scalus 1.5, kept for compiled code: <code>requiredSigners</code> gives the guards, and the other fields of protocol version 12 are empty</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small">
+              <dt class="body-small">Deprecated</dt>
+              <dd class="body-medium">
+               <code>[Since version 1.5.0] </code>use apply with named arguments
+              </dd>
+             </dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+    <section id="Givens">
+     <div data-togglable="Givens" class="tab expand">
+      <div class="member-group-header">
+       <h3 data-togglable="Givens" class="h400">Givens</h3>
+      </div>
+      <section id="Givens">
+       <div class="documentableList expand">
+        <div class="documentableList-expander">
+         <button class="icon-button show-content expand"></button>
+         <h4 class="groupHeader h200">Givens</h4>
+        </div>
+        <div class="documentableElement" id="given_Decoder_TransactionBody-267">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="TransactionBody$.html#given_Decoder_TransactionBody-267" t="n" class="documentableName ">given_Decoder_TransactionBody</a>(<span t="k">using </span><span t="k"></span><span data-unresolved-link="" t="n">x$1</span>: <a href="../ledger.html#OriginalCborByteArray-0" t="t">OriginalCborByteArray</a>, <span t="k"></span><span data-unresolved-link="" t="n">x$2</span>: <a href="ProtocolVersion.html" t="t">ProtocolVersion</a>): <span data-unresolved-link="" t="t">given_Decoder_TransactionBody</span>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>CBOR decoder for TransactionBody, as the ledger decodes a body (<code>SparseKeyed</code> in Conway/TxBody.hs, <code>DijkstraTxBodyRaw</code> in Dijkstra/TxBody.hs):</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>CBOR decoder for TransactionBody, as the ledger decodes a body (<code>SparseKeyed</code> in Conway/TxBody.hs, <code>DijkstraTxBodyRaw</code> in Dijkstra/TxBody.hs):</p>
+              <ul>
+               <li>the map may have a definite or an indefinite length; a repeated key and an unknown key fail, and so does a body without inputs (key 0), outputs (key 1) or fee (key 2);</li>
+               <li>the input set may be empty, as the CDDL's <code>set</code>: the UTXO rule rejects such a transaction, not the decoder. From protocol version 9 a repeated input fails;</li>
+               <li>the guards (key 14) keep their wire order. From protocol version 12 they may be credentials; see <code>readGuards</code>;</li>
+               <li>from protocol version 9 empty proposal procedures (key 20) fail;</li>
+               <li>from protocol version 12 sub-transactions (key 23) fail as not supported; below it, key 23 is unknown;</li>
+               <li>keys 24 to 27 are maps from protocol version 12; below it they are unknown. Each must not be empty, and a repeated key fails.</li>
+              </ul>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Encoder_TransactionBody-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="TransactionBody$.html#given_Encoder_TransactionBody-0" t="n" class="documentableName ">given_Encoder_TransactionBody</a>: <a href="TransactionBody$$given_Encoder_TransactionBody$.html" t="t">given_Encoder_TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>CBOR encoder for TransactionBody</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>CBOR encoder for TransactionBody</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+        <div class="documentableElement" id="given_Pretty_TransactionBody-0">
+         <div class="documentableElement-expander">
+          <button class="icon-button ar show-content"></button>
+          <div class="header monospace mono-medium">
+           <div class="signature">
+            <span class="modifiers"></span><span class="kind"><span t="k">given </span></span><a href="TransactionBody$.html#given_Pretty_TransactionBody-0" t="n" class="documentableName ">given_Pretty_TransactionBody</a>: <a href="TransactionBody$$given_Pretty_TransactionBody$.html" t="t">given_Pretty_TransactionBody</a>
+           </div>
+          </div>
+         </div>
+         <div class="docs">
+          <span class="modifiers"></span>
+          <div>
+           <div class="originInfo"></div>
+           <div class="memberDocumentation">
+            <div class="documentableBrief doc">
+             <p>Pretty prints TransactionBody with multi-line structured output</p>
+            </div>
+            <div class="cover">
+             <div class="doc">
+              <p>Pretty prints TransactionBody with multi-line structured output</p>
+             </div>
+             <h2 class="h200">Attributes</h2>
+             <dl class="attributes attributes-small"></dl>
+            </div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </section>
+     </div>
+    </section>
+   </div>
+  </div>
+ </div>
+</section></div><div id="toc" class="body-small"><div id="toc-container"><span class="toc-title h200">In this article</span><nav class="toc-nav"><ul class="toc-list"><li><a href="#attributes">Attributes</a></li><li><a href="#members-list">Members list</a><ul><li><a href="#Type-members">Type members</a><ul><li><a href="#Classlikes">Classlikes</a></li><li><a href="#Inherited-and-Abstract-types">Inherited and Abstract types</a></li></ul></li><li><a href="#Value-members">Value members</a><ul><li><a href="#Concrete-methods">Concrete methods</a></li><li><a href="#Deprecated-methods">Deprecated methods</a></li></ul></li><li><a href="#Givens">Givens</a><ul><li><a href="#Givens">Givens</a></li></ul></li></ul></li></ul></nav></div></div></div><div id="footer" class="body-small mobile-footer"><div class="left-container">Generated with</div><div class="right-container"><div class="text"></div></div><div class="text-mobile"></div></div></div></div></body></html>
