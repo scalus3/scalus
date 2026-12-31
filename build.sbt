@@ -20,7 +20,7 @@ exportJars := false
 // the scheme as plain `test-interface` and it does not match `test-interface_native0.5_3`.
 libraryDependencySchemes += "org.scala-native" % "test-interface_native0.5_3" % VersionScheme.Always
 
-val scalusStableVersion = "1.5.0"
+val scalusStableVersion = "1.6.0"
 // The MiMa-checked stable surface is scalus-core, scalus-cardano-ledger and
 // scalus-bloxbean-cardano-client-lib (see docs/superpowers/specs/2026-07-28-1.0.0-m1-release-plan-design.md).
 // Re-baseline at each milestone: bump scalusStableVersion after the release artifacts are on
@@ -544,10 +544,6 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // get per-symbol filters only, never wildcards. Known caveat: the wildcard also hides
         // deletion of the `lowering.simple` backend objects referenced by `sir.toUplc`.
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.lowering.*"),
-        // removed in 1.6.0: deprecated since 1.4.1 and 1.4.0
-        ProblemFilters.exclude[MissingClassProblem]("scalus.compiler.sir.SIRHashCodeInRec*"),
-        ProblemFilters.exclude[MissingClassProblem]("scalus.uplc.eval.CekValue$VList"),
-        ProblemFilters.exclude[MissingClassProblem]("scalus.uplc.eval.CekValue$VList$"),
         // scalus.compiler.sir.typing: the SIR type checker. A test tool, free to change.
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.typing.*"),
         ProblemFilters.exclude[Problem]("scalus.compiler.sir.transform.*"),
@@ -557,123 +553,11 @@ lazy val scalus = crossProject(JSPlatform, JVMPlatform, NativePlatform)
         // scalus.uplc.internal: public utilitarian tooling (UPLC source-map renderer, profile
         // report writer) whose contract is the on-disk artifact formats, not the Scala API.
         ProblemFilters.exclude[Problem]("scalus.uplc.internal.*"),
-        // Options gained `sirPasses`, the passes over SIR that the compiler is given, which
-        // changes the arity of the generated constructor, apply and copy. It is declared last, so
-        // no positional accessor (_N, copy$default$N) shifts, and it has a default: code that
-        // names its arguments or calls copy() compiles as before, and must be compiled again.
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.this"),
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.copy"),
-        ProblemFilters.exclude[DirectMissingMethodProblem]("scalus.compiler.Options.apply"),
         // scalus.utils.scalajs.internal: Scala.js-only conversion helpers, all private[scalus].
         ProblemFilters.exclude[Problem]("scalus.utils.scalajs.internal.*"),
         // scalus.json: the mutable JSON tree over jsoniter-scala. It is meant to move to
         // jsoniter-scala, so its API can change between releases.
-        ProblemFilters.exclude[Problem]("scalus.json.*"),
-        // Batch 7 builtins (CIP-168, step 0c of docs/design/plutus4/plan.md), a recorded break
-        // listed under Upgrading in CHANGELOG.md. The case class BuiltinCostModel has five more
-        // costing functions, so its constructor, `apply` and `copy` take five more arguments: code
-        // that builds or copies a model by its parameters must be recompiled; reading it from JSON
-        // or protocol parameters is unchanged.
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.uplc.eval.BuiltinCostModel.this"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.uplc.eval.BuiltinCostModel.apply"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.uplc.eval.BuiltinCostModel.copy"
-        ),
-        // And the 19 cost model parameters of batch 7 in the trait PlutusParams, which only Scalus's
-        // PlutusV1Params, PlutusV2Params and PlutusV3Params implement.
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c0"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c1"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.multiIndexArray-cpu-arguments-c2"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.multiIndexArray-memory-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.multiIndexArray-memory-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.assetCount-cpu-arguments"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.assetCount-memory-arguments"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.policies-cpu-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.policies-cpu-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.policies-memory-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.policies-memory-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.keepPolicies-cpu-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.keepPolicies-cpu-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.keepPolicies-memory-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.keepPolicies-memory-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.dropPolicies-cpu-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.dropPolicies-cpu-arguments-slope"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.dropPolicies-memory-arguments-intercept"
-        ),
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.uplc.PlutusParams.dropPolicies-memory-arguments-slope"
-        ),
-        // The V4 cost model in the plain object of `ProtocolParams.costModels` (JavaScript), a trait
-        // that only Scalus creates.
-        ProblemFilters.exclude[ReversedMissingMethodProblem](
-          "scalus.cardano.ledger.JsCostModels.PlutusV4"
-        ),
-        // The V4 scripts of auxiliary data (key 5, protocol version 12): `AlonzoFormat` gains
-        // `plutusV4Scripts`. An enum case cannot keep its old constructor, `apply` and `copy`, so
-        // code compiled against 1.5 that builds or copies one must be recompiled; reading its
-        // fields and matching on it are unchanged (docs/design/plutus4/01-ledger-model.md, "MiMa
-        // in the Dijkstra release").
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.this"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.apply"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.AuxiliaryData#AlonzoFormat.copy"
-        ),
-        // The BLS key of a pool (protocol version 12): `PoolRegistration` gains `blsKey`. An enum
-        // case cannot keep its old constructor, `apply` and `copy`, so code compiled against 1.5
-        // that builds or copies one must be recompiled; reading its fields and matching on it are
-        // unchanged (docs/design/plutus4/01-ledger-model.md, "MiMa in the Dijkstra release").
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.Certificate#PoolRegistration.this"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.Certificate#PoolRegistration.apply"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.ledger.Certificate#PoolRegistration.copy"
-        )
+        ProblemFilters.exclude[Problem]("scalus.json.*")
       ),
 
       // enable when debug compilation of tests
@@ -1345,37 +1229,6 @@ lazy val scalusCardanoLedger = crossProject(JSPlatform, JVMPlatform)
         // a break there is actually needed, it gets its own filter naming the symbol, so the thing
         // being broken is visible in review rather than pre-authorised in bulk.
         ProblemFilters.exclude[Problem]("scalus.cardano.node.stream.internal.*"),
-        // removed in 1.6.0: deprecated since 1.4.1
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorBase.clearAppliedTxs"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.this"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.<init>$default$*"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.apply"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.apply$default$*"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.copy"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.EmulatorInitialState.copy$default$*"
-        ),
-        ProblemFilters.exclude[DirectMissingMethodProblem](
-          "scalus.cardano.node.stream.StreamingEmulator.syntheticBlockHash"
-        ),
-        ProblemFilters.exclude[MissingClassProblem](
-          "scalus.cardano.ledger.RewardsCalculation*"
-        ),
-        ProblemFilters.exclude[MissingClassProblem](
-          "scalus.cardano.ledger.StakeDistribution*"
-        ),
         // The epoch state and the epoch transition grow with each phase of the ledger-rules spec
         // (phases 3 to 5: snapshots, rewards, ratify). Wholly internal, as `stream.internal` is;
         // the value types a caller reads live in `scalus.cardano.ledger.epoch`, outside it (D47).
