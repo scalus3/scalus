@@ -43,8 +43,8 @@ object SumCaseUplcConstrOnlyEmitter extends SumCaseUplcConstrCommon {
         loweredArgs: scala.List[LoweredValue],
         optTargetType: Option[SIRType]
     )(using lctx: LoweringContext): LoweredValue = {
-        val onData = UplcConstrOnData.isAskedFor(constr, loweredArgs, optTargetType)
-        ProdUplcConstrOps.genConstr(constr, loweredArgs, onData)
+        val onTypeVarRepr = UplcConstrOnTypeVarRepr.isAskedFor(constr, loweredArgs, optTargetType)
+        ProdUplcConstrOps.genConstr(constr, loweredArgs, onTypeVarRepr)
     }
 
     override def genSelect(sel: SIR.Select, loweredScrutinee: LoweredValue)(using

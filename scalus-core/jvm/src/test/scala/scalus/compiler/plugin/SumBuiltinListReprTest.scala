@@ -35,13 +35,13 @@ class SumBuiltinListReprTest extends AnyFunSuite with SnippetCompilation {
         )
     }
 
-    test("SumBuiltinList(UplcConstrOnData) is rejected") {
+    test("SumBuiltinList(UplcConstrOnTypeVarRepr) is rejected") {
         val errors = compileSnippet(
-          snippet("UplcRepresentation.SumBuiltinList(UplcRepresentation.UplcConstrOnData)")
+          snippet("UplcRepresentation.SumBuiltinList(UplcRepresentation.UplcConstrOnTypeVarRepr)")
         )
         assert(
-          errors.exists(_.contains("SumBuiltinList(UplcConstrOnData)) is not supported")),
-          s"expected a SumBuiltinList(UplcConstrOnData) rejection, got: $errors"
+          errors.exists(_.contains("SumBuiltinList(UplcConstrOnTypeVarRepr)) is not supported")),
+          s"expected a SumBuiltinList(UplcConstrOnTypeVarRepr) rejection, got: $errors"
         )
     }
 }

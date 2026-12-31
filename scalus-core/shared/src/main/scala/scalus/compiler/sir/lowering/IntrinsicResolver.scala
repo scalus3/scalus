@@ -145,8 +145,8 @@ object IntrinsicResolver {
           "scalus.compiler.intrinsics.NativeListOperations",
           "scalus.compiler.intrinsics.UplcConstrListOperations",
           "scalus.compiler.intrinsics.UplcConstrOptionOperations",
-          "scalus.compiler.intrinsics.UplcConstrOnDataListOperations",
-          "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations",
+          "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations",
+          "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations",
           // Data-repr list support (recursion for the BuiltinList path; compares via equalsData).
           "scalus.compiler.intrinsics.BuiltinListSupport"
         )
@@ -359,10 +359,10 @@ object IntrinsicResolver {
         best
     }
 
-    /** The modules with the methods for a value in the form of `UplcConstrOnData`. */
-    private val onDataModules: Map[String, String] = Map(
-      ListModule -> "scalus.compiler.intrinsics.UplcConstrOnDataListOperations$",
-      OptionModule -> "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$"
+    /** The modules with the methods for a value in the form of `UplcConstrOnTypeVarRepr`. */
+    private val onTypeVarReprModules: Map[String, String] = Map(
+      ListModule -> "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations$",
+      OptionModule -> "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations$"
     )
 
     /** The type argument of a list or of an option. */
@@ -377,22 +377,25 @@ object IntrinsicResolver {
     private val elementMethods: Set[String] =
         Set(ListModule + ".appended", OptionModule + ".getOrElse")
 
-    /** Applies the method to `arg`, a value in the form of `UplcConstrOnData`, or gives `None` when
-      * the ordinary method is called, which takes the converted value.
+    /** Applies the method to `arg`, a value in the form of `UplcConstrOnTypeVarRepr`, or gives
+      * `None` when the ordinary method is called, which takes the converted value.
       *
       * The method for this form is a function like any other generic one: it is called, and no body
       * is substituted, because it does not depend on the type arguments.
       */
-    private def applyOnData(
+    private def applyOnTypeVarRepr(
         moduleName: String,
         methodName: String,
         arg: LoweredValue,
         appType: SIRType,
         pos: SIRPosition
     )(using LoweringContext): Option[LoweredValue] =
-        onDataModules.get(moduleName).flatMap { onDataModule =>
-            val receiver = typegens.UplcConstrOnData.withEnumType(arg, pos)
-            ScalusRuntime.onDemandBinding(onDataModule, s"$onDataModule.$methodName") match
+        onTypeVarReprModules.get(moduleName).flatMap { onTypeVarReprModule =>
+            val receiver = typegens.UplcConstrOnTypeVarRepr.withEnumType(arg, pos)
+            ScalusRuntime.onDemandBinding(
+              onTypeVarReprModule,
+              s"$onTypeVarReprModule.$methodName"
+            ) match
                 case Some(method) =>
                     // A function can't be given for a type parameter that is not known yet. The
                     // parameter `B >: A` of these methods is the type of the elements then.
@@ -403,13 +406,13 @@ object IntrinsicResolver {
                             SIRType.substitute(body, typeParams.map(_ -> element).toMap, Map.empty)
                         case _ => appType
                     Some(LoweredValue.Builder.lvApply(method, receiver, pos, Some(resultType)))
-                case None if typegens.UplcConstrOnData.hasDataForm(receiver.sirType) => None
-                case None                                                            =>
+                case None if typegens.UplcConstrOnTypeVarRepr.hasDataForm(receiver.sirType) => None
+                case None                                                                   =>
                     // The ordinary method can't take the value, so there is nothing to call.
                     throw LoweringException(
-                      s"The method '$methodName' can't be called on a ${typegens.UplcConstrOnData.shown(receiver.sirType)}: " +
+                      s"The method '$methodName' can't be called on a ${typegens.UplcConstrOnTypeVarRepr.shown(receiver.sirType)}: " +
                           "its elements have no Data form, and the method has no version for " +
-                          s"${typegens.UplcConstrOnData.Name}. Match on the value instead.",
+                          s"${typegens.UplcConstrOnTypeVarRepr.Name}. Match on the value instead.",
                       pos
                     )
         }
@@ -426,8 +429,9 @@ object IntrinsicResolver {
         val firstLoweredOnly = loweredArgs.head
         extractModuleAndMethod(head) match
             case None => None
-            // The method is applied to its arguments one by one, see `applyOnData`.
-            case Some(_) if typegens.UplcConstrOnData.isFormOf(firstLoweredOnly.representation) =>
+            // The method is applied to its arguments one by one, see `applyOnTypeVarRepr`.
+            case Some(_)
+                if typegens.UplcConstrOnTypeVarRepr.isFormOf(firstLoweredOnly.representation) =>
                 None
             case Some((moduleName, methodName)) =>
                 // Discard the trailing implicit `Eq` argument for eq-stripping methods (e.g.
@@ -557,8 +561,8 @@ object IntrinsicResolver {
         extractModuleAndMethod(f) match
             case None => None
             case Some((moduleName, methodName))
-                if typegens.UplcConstrOnData.isFormOf(loweredArg.representation) =>
-                applyOnData(moduleName, methodName, loweredArg, appType, pos)
+                if typegens.UplcConstrOnTypeVarRepr.isFormOf(loweredArg.representation) =>
+                applyOnTypeVarRepr(moduleName, methodName, loweredArg, appType, pos)
             case Some((moduleName, methodName)) =>
                 if lctx.debug then
                     lctx.log(

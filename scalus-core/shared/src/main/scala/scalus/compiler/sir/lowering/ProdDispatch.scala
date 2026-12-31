@@ -48,8 +48,8 @@ object ProdDispatch {
         val isCaseClass = SIRType
             .collectProdCaseClass(lctx.resolveTypeVarIfNeeded(constr.tp))
             .exists(_._2.parent.isEmpty)
-        if isCaseClass && UplcConstrOnData.isAskedFor(constr, loweredArgs, optTargetType) then
-            ProdUplcConstrOps.genConstr(constr, loweredArgs, onData = true)
+        if isCaseClass && UplcConstrOnTypeVarRepr.isAskedFor(constr, loweredArgs, optTargetType)
+        then ProdUplcConstrOps.genConstr(constr, loweredArgs, onTypeVarRepr = true)
         else
             val gen = SumDispatch.chooseConstrOutputEmitter(constr, loweredArgs, optTargetType)
             gen.genConstrLowered(constr, loweredArgs, optTargetType)
@@ -59,8 +59,8 @@ object ProdDispatch {
         sel: SIR.Select,
         loweredScrutinee: LoweredValue
     )(using lctx: LoweringContext): LoweredValue =
-        // A case class at a place annotated with `UplcConstrOnData` is not declared so
-        if UplcConstrOnData.isFormOf(loweredScrutinee.representation) then
+        // A case class at a place annotated with `UplcConstrOnTypeVarRepr` is not declared so
+        if UplcConstrOnTypeVarRepr.isFormOf(loweredScrutinee.representation) then
             ProductCaseUplcConstrOnlyEmitter.genSelect(sel, loweredScrutinee)
         else typegens.SirTypeUplcGenerator.genSelect(sel, loweredScrutinee)
 

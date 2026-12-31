@@ -6,29 +6,30 @@ import scalus.uplc.Constant
 
 import scala.collection.mutable
 
-/** The forms of the fields of a `@UplcRepr(UplcConstrOnData)` type.
+/** The forms of the fields of a `@UplcRepr(UplcConstrOnTypeVarRepr)` type.
   *
   * The value is a native `Constr(tag, fields)`, as with `UplcConstr`. They differ in what a field
   * holds when its type is a type parameter:
   *   - with `UplcConstr`, the field has the type argument's own form, a plain integer in
   *     `Cell[BigInt]`. Generic code does not know the type argument, so it can neither make nor
   *     read such a field, and a `Cell` is rebuilt where concrete code meets generic code;
-  *   - with `UplcConstrOnData`, the field has the form in which generic code holds a value of an
-  *     abstract type: `Data`, and a function that takes and returns its values so. A type with no
-  *     `Data` form, as a case class with a function, is held in its own form.
+  *   - with `UplcConstrOnTypeVarRepr`, the field has the type variable's representation, the form
+  *     in which generic code holds a value of an abstract type. That is `Data` for a value that has
+  *     a `Data` form. A function is held as one that takes and returns its values so, and any other
+  *     type with no `Data` form, as a case class with a function, is held in its own form.
   *
   * So the forms come from the declaration alone, and never from the type arguments. Generic and
   * concrete code agree on them, and the constructor converts its arguments to them.
   *
   * Only the annotation asks for these forms. A value made by an annotated type, or at an annotated
-  * place, is marked by [[ProductCaseClassRepresentation.ProdUplcConstr.onData]], and the code that
-  * reads it goes by the mark. The fields can't tell: a `UplcConstr` value filled by generic code
-  * holds `Data` as well.
+  * place, is marked by [[ProductCaseClassRepresentation.ProdUplcConstr.onTypeVarRepr]], and the
+  * code that reads it goes by the mark. The fields can't tell: a `UplcConstr` value filled by
+  * generic code holds `Data` as well.
   */
-private[sir] object UplcConstrOnData {
+private[sir] object UplcConstrOnTypeVarRepr {
 
     /** The name in the `uplcRepr` annotation. */
-    val Name = "UplcConstrOnData"
+    val Name = "UplcConstrOnTypeVarRepr"
 
     /** The form of a field whose type is a type parameter. */
     val TypeParameterRepr: LoweredValueRepresentation =
@@ -217,9 +218,10 @@ private[sir] object UplcConstrOnData {
                 val outRepr = convert(pair.outRepr, out, functions)
                 if (inRepr eq pair.inRepr) && (outRepr eq pair.outRepr) then repr
                 else LambdaRepresentation(funTp, InOutRepresentationPair(inRepr, outRepr))
-            case (prod: ProdUplcConstr, SIRType.CaseClass(decl, typeArgs, None)) if !prod.onData =>
+            case (prod: ProdUplcConstr, SIRType.CaseClass(decl, typeArgs, None))
+                if !prod.onTypeVarRepr =>
                 fields(prod, decl, typeArgs, functions)
-            case (sum: SumUplcConstr, SIRType.SumCaseClass(decl, typeArgs)) if !sum.onData =>
+            case (sum: SumUplcConstr, SIRType.SumCaseClass(decl, typeArgs)) if !sum.onTypeVarRepr =>
                 val variants = sum.variants.map { (tag, prod) =>
                     tag -> fields(prod, decl.constructors(tag), typeArgs, functions)
                 }
@@ -254,8 +256,8 @@ private[sir] object UplcConstrOnData {
         pair: InOutRepresentationPair
     ): InOutRepresentationPair = {
         def hasOtherNative(repr: LoweredValueRepresentation): Boolean = repr match
-            case prod: ProductCaseClassRepresentation.ProdUplcConstr => !prod.onData
-            case sum: SumCaseClassRepresentation.SumUplcConstr       => !sum.onData
+            case prod: ProductCaseClassRepresentation.ProdUplcConstr => !prod.onTypeVarRepr
+            case sum: SumCaseClassRepresentation.SumUplcConstr       => !sum.onTypeVarRepr
             case LambdaRepresentation(_, pair) =>
                 hasOtherNative(pair.inRepr) || hasOtherNative(pair.outRepr)
             case _ => false
@@ -277,8 +279,8 @@ private[sir] object UplcConstrOnData {
 
     /** Whether a value with the representation `repr` was made in this form. */
     def isFormOf(repr: LoweredValueRepresentation): Boolean = repr match
-        case prod: ProductCaseClassRepresentation.ProdUplcConstr => prod.onData
-        case sum: SumCaseClassRepresentation.SumUplcConstr       => sum.onData
+        case prod: ProductCaseClassRepresentation.ProdUplcConstr => prod.onTypeVarRepr
+        case sum: SumCaseClassRepresentation.SumUplcConstr       => sum.onTypeVarRepr
         case proxy: SumCaseClassRepresentation.SumReprProxy =>
             proxy.ref != null && isFormOf(proxy.ref)
         case _ => false

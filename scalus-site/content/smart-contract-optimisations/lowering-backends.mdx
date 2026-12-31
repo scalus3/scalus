@@ -103,7 +103,7 @@ Independent of which backend is chosen, the `@UplcRepr` annotation overrides how
 | `Data` | Keep as raw `Data`, no structural encoding |
 | `BuiltinArray` | Array-like structure |
 | `UplcConstr` | Native `constr` term instead of `Data`: cheap to build and match, for values that stay inside the script. Fields have their types' own forms, so a `BigInt` is a plain integer |
-| `UplcConstrOnData` | Native `constr` term, for a type with type parameters that generic code builds or reads. A field whose type is a type parameter is held as `Data`, whatever the type argument is |
+| `UplcConstrOnTypeVarRepr` | Native `constr` term, for a type with type parameters that generic code builds or reads. A field whose type is a type parameter has the form in which generic code holds an `A`: `Data`, or a function if `A` is one |
 
 ```scala mdoc:compile-only copy showLineNumbers
 import scalus.compiler.annotations.{UplcRepr, UplcRepresentation}
@@ -118,23 +118,23 @@ case class PubKeyHash(hash: ByteString)
 case class AssocMap[K, V](inner: scalus.cardano.onchain.plutus.prelude.List[(K, V)])
 ```
 
-Use `UplcConstrOnData` for a value that a generic function returns or takes:
+Use `UplcConstrOnTypeVarRepr` for a value that a generic function returns or takes:
 
 ```scala mdoc:compile-only copy showLineNumbers
 import scalus.compiler.{UplcRepr, UplcRepresentation}
 
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 case class Counted[A](value: A, count: BigInt)
 
 def step[A](c: Counted[A]): Counted[A] = Counted(c.value, c.count + 1)
 ```
 
 Generic code does not know what `A` is, so it cannot convert a `value` between `Data` and the form of
-`A`. With `UplcConstrOnData` it does not have to: the form of each field follows from the
+`A`. With `UplcConstrOnTypeVarRepr` it does not have to: the form of each field follows from the
 declaration, and is the same in `Counted[A]` and in `Counted[BigInt]`. With `UplcConstr`, the compiler
 rebuilds the value where concrete code meets generic code. A list or an option can be annotated where it
-is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData)`. Matching on it is direct, and so are
-its methods, such as `map` and `head`. The methods that compare elements or pair them, such as
+is used, `List[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)`. Matching on it is direct, and
+so are its methods, such as `map` and `head`. The methods that compare elements or pair them, such as
 `contains`, `sort` and `zip`, first convert it to an ordinary list.
 
 Such a list can hold functions, and an ordinary one can't. The compiler reports an error where a list of
@@ -145,7 +145,7 @@ annotation. Annotate the parameter there:
 import scalus.cardano.onchain.plutus.prelude.List
 import scalus.compiler.{UplcRepr, UplcRepresentation}
 
-def second[A](list: List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData)): A = list.tail.head
+def second[A](list: List[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)): A = list.tail.head
 ```
 
 `@UplcRepr` is most useful with the template-based backends (Scott Encoding and Sum of Products), where structural decisions affect every conversion. With V3 Lowering, types already stay as `Data` internally, so `@UplcRepr(UplcRepresentation.Data)` is the de-facto default.

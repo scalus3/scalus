@@ -66,7 +66,7 @@ object Lowering {
                 // cache-based design lowered the tail during a repr peek and then the
                 // head later inside genConstr's args.map; tail-first ordering affects
                 // lctx state evolution and must be preserved.
-                val targets = typegens.UplcConstrOnData
+                val targets = typegens.UplcConstrOnTypeVarRepr
                     .argumentTargets(constr, resolvedType, optTargetType)
                 val argsWithTargets = constr.args.zip(targets)
                 val loweredArgs = resolvedType match
@@ -127,8 +127,10 @@ object Lowering {
                           data = Map(
                             "uplcRepr" -> SIR.Const(
                               scalus.uplc.Constant.String(
-                                if cases.exists(c => typegens.UplcConstrOnData.appliesTo(c.body.tp))
-                                then typegens.UplcConstrOnData.Name
+                                if cases.exists(c =>
+                                        typegens.UplcConstrOnTypeVarRepr.appliesTo(c.body.tp)
+                                    )
+                                then typegens.UplcConstrOnTypeVarRepr.Name
                                 else "UplcConstr"
                               ),
                               SIRType.String,
@@ -291,7 +293,8 @@ object Lowering {
                 val nBindings =
                     bindings.filterNot(b => isFromDataName(b.name) || (isToDataName(b.name)))
                 // The value of the body is that of the whole expression
-                val bodyTarget = optTargetType.flatMap(typegens.UplcConstrOnData.annotatedTarget)
+                val bodyTarget =
+                    optTargetType.flatMap(typegens.UplcConstrOnTypeVarRepr.annotatedTarget)
                 if nBindings.isEmpty then lowerSIR(body, bodyTarget)
                 else lowerLet(sirLet.copy(bindings = nBindings), bodyTarget)
             case SIR.LamAbs(param, term, typeParams, anns) =>
@@ -493,7 +496,8 @@ object Lowering {
                 lvIfThenElse(loweredCond, loweredT, loweredF, anns.pos, branchTarget)
             case SIR.Cast(expr, tp, anns) =>
                 // The plugin puts a cast between an annotated field and the constructor of its value
-                val target = optTargetType.filter(typegens.UplcConstrOnData.appliesTo).getOrElse(tp)
+                val target =
+                    optTargetType.filter(typegens.UplcConstrOnTypeVarRepr.appliesTo).getOrElse(tp)
                 val loweredExpr = lowerSIR(expr, Some(target))
                 val isTypeProxy = anns.data.contains("typeProxy")
                 try lvCast(loweredExpr, tp, anns.pos, isTypeProxy)
@@ -640,9 +644,10 @@ object Lowering {
                             val prevScope = lctx.scope
                             lctx.scope = lctx.scope.add(newVar)
 
-                            // A value for a return type annotated with `UplcConstrOnData` is made in
-                            // that form, and not converted to it at the end of the body.
-                            val rhsTarget = typegens.UplcConstrOnData.annotatedTarget(rhsRepTp)
+                            // A value for a return type annotated with `UplcConstrOnTypeVarRepr` is
+                            // made in that form, and not converted to it at the end of the body.
+                            val rhsTarget =
+                                typegens.UplcConstrOnTypeVarRepr.annotatedTarget(rhsRepTp)
                             val loweredRhs =
                                 loweringBinding(name, rhs) {
                                     lowerSIR(rhs, rhsTarget)
@@ -1029,7 +1034,9 @@ object Lowering {
                     )(using lctx) match
                         case Some(result) => return result
                         case None
-                            if typegens.UplcConstrOnData.isFormOf(firstLowered.representation) =>
+                            if typegens.UplcConstrOnTypeVarRepr.isFormOf(
+                              firstLowered.representation
+                            ) =>
                             // Each application of the chain is lowered from here, and would lower
                             // the receiver, itself such a chain in `l.map(f).filter(g)`, once more.
                             IntrinsicResolver.withLoweredReceiver(app, firstLowered) match
@@ -1039,7 +1046,7 @@ object Lowering {
                         case None => // fall through
                 case _ => // fall through
         val fun = lowerSIR(app.f)
-        val arg = lowerSIR(app.arg, typegens.UplcConstrOnData.parameterTarget(fun))
+        val arg = lowerSIR(app.arg, typegens.UplcConstrOnTypeVarRepr.parameterTarget(fun))
 
         // Try intrinsic resolution
         if lctx.intrinsicModules.nonEmpty then

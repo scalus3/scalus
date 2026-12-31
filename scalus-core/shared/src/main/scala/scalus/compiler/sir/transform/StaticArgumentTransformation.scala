@@ -2,7 +2,7 @@ package scalus.compiler.sir.transform
 
 import scalus.compiler.sir.SIR.*
 import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, SIR, SIRType}
-import scalus.compiler.sir.lowering.typegens.UplcConstrOnData
+import scalus.compiler.sir.lowering.typegens.UplcConstrOnTypeVarRepr
 
 import scala.collection.mutable
 
@@ -145,8 +145,8 @@ object StaticArgumentTransformation {
     // ------------------------------------------------------------------ SAT core
 
     /** The type of the body of a function of the type `tp` with `arity` parameters. The body itself
-      * does not carry the `UplcConstrOnData` annotation of the declared result type, and without it
-      * the result would be made in another form and converted.
+      * does not carry the `UplcConstrOnTypeVarRepr` annotation of the declared result type, and
+      * without it the result would be made in another form and converted.
       */
     private def resultType(tp: SIRType, arity: Int, body: SIR): SIRType = {
         @scala.annotation.tailrec
@@ -156,7 +156,7 @@ object StaticArgumentTransformation {
             case _                            => tp
         (declared(tp, arity), body.tp) match
             case (_, bodyTp: SIRType.Annotated) => bodyTp
-            case (SIRType.Annotated(_, anns), tp) if UplcConstrOnData.isIn(anns) =>
+            case (SIRType.Annotated(_, anns), tp) if UplcConstrOnTypeVarRepr.isIn(anns) =>
                 SIRType.Annotated(tp, anns)
             case (_, tp) => tp
     }

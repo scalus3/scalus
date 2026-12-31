@@ -76,15 +76,17 @@ object ProductCaseUplcConstrOnlyEmitter extends SirTypeUplcGenerator {
 
         val fieldParam = constrDecl.params(fieldIndex)
         val isProduct = SIRType.collectProd(loweredScrutinee.sirType).nonEmpty
-        // A field in the form of `UplcConstrOnData` is read by its type, with the type arguments of
-        // the value: the form itself does not depend on them.
+        // A field in the form of `UplcConstrOnTypeVarRepr` is read by its type, with the type arguments
+        // of the value: the form itself does not depend on them.
         val rawFieldType =
-            if isProduct && (puc.onData || UplcConstrOnData.isIn(fieldParam.annotations)) then
-                ProductCaseEmitter.fieldTypes(loweredScrutinee.sirType, pos)(fieldIndex)
+            if isProduct && (puc.onTypeVarRepr || UplcConstrOnTypeVarRepr.isIn(
+                  fieldParam.annotations
+                ))
+            then ProductCaseEmitter.fieldTypes(loweredScrutinee.sirType, pos)(fieldIndex)
             else lctx.resolveTypeVarIfNeeded(fieldParam.tp)
         val fieldRepr =
-            if puc.onData then
-                UplcConstrOnData.readRepr(rawFieldType, puc.fieldReprs(fieldIndex), pos)
+            if puc.onTypeVarRepr then
+                UplcConstrOnTypeVarRepr.readRepr(rawFieldType, puc.fieldReprs(fieldIndex), pos)
             else puc.fieldReprs(fieldIndex)
 
         val fieldType =

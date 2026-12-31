@@ -16,7 +16,7 @@ import scalus.uplc.{Constant, Term}
 import scalus.uplc.eval.{PlutusVM, Result}
 
 /** What a function returns beside its value. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 case class Counted[A](value: A, count: BigInt)
 
 /** The same with the type argument's own form, for comparison. */
@@ -24,50 +24,53 @@ case class Counted[A](value: A, count: BigInt)
 case class CountedOwn[A](value: A, count: BigInt)
 
 /** Fields that mention the type parameter, and fields with annotations of their own. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 case class Collected[A](
     all: List[A],
     last: Option[A],
-    @UplcRepr(UplcRepresentation.UplcConstrOnData) native: List[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) native: List[A],
     f: BigInt => BigInt
 )
 
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 enum Progress[+A]:
     case Start
     case Running(value: A, steps: BigInt)
     case Finished(value: A)
 
 /** A recursive type. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 enum Stack[+A]:
     case Empty
     case Push(top: A, rest: Stack[A])
 
 /** A list in the form of its annotation, in a generic type. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
-case class Listed[A](@UplcRepr(UplcRepresentation.UplcConstrOnData) list: List[A], n: BigInt)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
+case class Listed[A](@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) list: List[A], n: BigInt)
 
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
-case class Perhaps[A](@UplcRepr(UplcRepresentation.UplcConstrOnData) option: Option[A], n: BigInt)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
+case class Perhaps[A](
+    @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) option: Option[A],
+    n: BigInt
+)
 
-/** A list with `UplcConstr`, whose scripts must not depend on `UplcConstrOnData`. */
+/** A list with `UplcConstr`, whose scripts must not depend on `UplcConstrOnTypeVarRepr`. */
 @UplcRepr(UplcRepresentation.UplcConstr)
 case class ListedOwn[A](@UplcRepr(UplcRepresentation.UplcConstr) list: List[A], n: BigInt)
 
 /** Recursive types whose recursive field has other type arguments. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 enum Nest[A]:
     case Flat(a: A)
     case Deep(n: Nest[Option[A]])
 
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 enum Swap[A, B]:
     case End(a: A, b: B)
     case Next(a: A, s: Swap[B, A])
 
 /** A recursive type with two recursive fields. */
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 enum Tree[+A]:
     case Leaf(value: A)
     case Node(left: Tree[A], right: Tree[A])
@@ -79,14 +82,14 @@ enum Choice[+A]:
     case One(value: A)
     case Many(value: A, n: BigInt)
 
-@UplcRepr(UplcRepresentation.UplcConstrOnData)
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
 case class Holder[A](
-    @UplcRepr(UplcRepresentation.UplcConstrOnData) cell: Cell[A],
-    @UplcRepr(UplcRepresentation.UplcConstrOnData) choice: Choice[A],
-    @UplcRepr(UplcRepresentation.UplcConstrOnData) pair: (A, BigInt)
+    @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) cell: Cell[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) choice: Choice[A],
+    @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) pair: (A, BigInt)
 )
 
-/** Types with `UplcConstr`, from which generic code moves a value to `UplcConstrOnData`. */
+/** Types with `UplcConstr`, from which generic code moves a value to `UplcConstrOnTypeVarRepr`. */
 @UplcRepr(UplcRepresentation.UplcConstr)
 enum ChoiceOwn[+A]:
     case Neither
@@ -102,7 +105,7 @@ case class NativePoint(x: BigInt, y: BigInt)
 case class DataPoint(x: BigInt, y: BigInt)
 
 @Compile
-object UplcConstrOnDataDefs {
+object UplcConstrOnTypeVarReprDefs {
     given Eq[NativePoint] = Eq.derived
     given FromData[NativePoint] = FromData.derived
     given ToData[NativePoint] = ToData.derived
@@ -288,7 +291,7 @@ object UplcConstrOnDataDefs {
             case Option.None    => BigInt(0)
         c.f(c.all.foldLeft(last)((a, b) => a * 10 + b) + sum(c.native))
     }
-    def sum(@UplcRepr(UplcRepresentation.UplcConstrOnData) l: List[BigInt]): BigInt = l match
+    def sum(@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) l: List[BigInt]): BigInt = l match
         case List.Nil        => 0
         case List.Cons(h, t) => h + sum(t)
     def collectInputs(l: List[TxInInfo]): BigInt = {
@@ -377,7 +380,9 @@ object UplcConstrOnDataDefs {
             c match
                 case Listed(l, m) => l.length * 10 + m
         else boundFieldInGeneric(k - 1, c)
-    def boundParameter(@UplcRepr(UplcRepresentation.UplcConstrOnData) l: List[BigInt]): BigInt =
+    def boundParameter(
+        @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) l: List[BigInt]
+    ): BigInt =
         l match
             case List.Nil        => BigInt(0)
             case List.Cons(h, t) => h * 10 + t.length
@@ -411,7 +416,10 @@ object UplcConstrOnDataDefs {
         if k <= BigInt(0) then Perhaps(Option.Some(a), k) else perhaps(k - 1, a)
     def perhapsNot[A](k: BigInt, a: A): Perhaps[A] =
         Perhaps(if k <= BigInt(2) then Option.None else Option.Some(a), k)
-    def someOf[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    def someOf[A](
+        k: BigInt,
+        a: A
+    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then Option.Some(a) else someOf(k - 1, a)
 
     def twoIntegers(n: BigInt): BigInt = digits(twoOf(1, n, n + 1).list)
@@ -451,17 +459,17 @@ object UplcConstrOnDataDefs {
     def repeated[A](
         k: BigInt,
         a: A
-    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then List.Nil else List.Cons(a, repeated(k - 1, a))
     def mapped[A, B](
-        l: List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData),
+        l: List[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr),
         f: A => B
-    ): List[B] @UplcRepr(UplcRepresentation.UplcConstrOnData) = l match
+    ): List[B] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) = l match
         case List.Nil        => List.Nil
         case List.Cons(h, t) => List.Cons(f(h), mapped(t, f))
-    def even[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    def even[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then Option.Some(a) else odd(k - 1, a)
-    def odd[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    def odd[A](k: BigInt, a: A): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then Option.None else even(k - 1, a)
 
     def valueOfFunction(n: BigInt): BigInt =
@@ -613,7 +621,7 @@ object UplcConstrOnDataDefs {
     def someAfter[A](
         k: BigInt,
         a: A
-    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) = {
+    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) = {
         val next = k - 1
         val twice = next * 2
         if twice < BigInt(0) then Option.Some(a) else someAfter(next, a)
@@ -621,7 +629,7 @@ object UplcConstrOnDataDefs {
     def someInBranch[A](
         k: BigInt,
         a: A
-    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    ): Option[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then
             val next = k + 1
             if next > BigInt(100) then Option.None else Option.Some(a)
@@ -631,7 +639,7 @@ object UplcConstrOnDataDefs {
     def repeatedAfter[A](
         k: BigInt,
         a: A
-    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) = {
+    ): List[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) = {
         val next = k - 1
         if k <= BigInt(0) then List.Nil else List.Cons(a, repeatedAfter(next, a))
     }
@@ -673,7 +681,7 @@ object UplcConstrOnDataDefs {
             case _             => BigInt(0)
         h.cell.value(BigInt(3)) * 10000 + c * 100 + h.pair._1(BigInt(5))
     }
-    def cellOf[A](k: BigInt, a: A): Cell[A] @UplcRepr(UplcRepresentation.UplcConstrOnData) =
+    def cellOf[A](k: BigInt, a: A): Cell[A] @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr) =
         if k <= BigInt(0) then Cell(a, k) else cellOf(k - 1, a)
     def returnedCell(n: BigInt): BigInt = cellOf(1, n).value
     def returnedCellOfFunction(n: BigInt): BigInt =
@@ -707,11 +715,11 @@ object UplcConstrOnDataDefs {
         case _                               => 0
 }
 
-/** `@UplcRepr(UplcConstrOnData)`: generic and concrete code agree on the form of a field whose type
-  * is a type parameter, so each program gives on chain what it gives on the JVM.
+/** `@UplcRepr(UplcConstrOnTypeVarRepr)`: generic and concrete code agree on the form of a field
+  * whose type is a type parameter, so each program gives on chain what it gives on the JVM.
   */
-class UplcConstrOnDataTest extends AnyFunSuite {
-    import UplcConstrOnDataDefs.{*, given}
+class UplcConstrOnTypeVarReprTest extends AnyFunSuite {
+    import UplcConstrOnTypeVarReprDefs.{*, given}
 
     private given PlutusVM = PlutusVM.makePlutusV3VM()
     private given Options = Options.release
@@ -1282,11 +1290,11 @@ class UplcConstrOnDataTest extends AnyFunSuite {
 
     test("a lambda given to generic code does not rebuild its result") {
         val arg = data(integers.toData)
-        val onData = run(compile((d: Data) => mapIntegers(d.to[List[BigInt]])), arg)
+        val onTypeVarRepr = run(compile((d: Data) => mapIntegers(d.to[List[BigInt]])), arg)
         val own = run(compile((d: Data) => mapIntegersOwn(d.to[List[BigInt]])), arg)
-        info(s"on data ${onData.budget}, own form ${own.budget}")
+        info(s"on type var repr ${onTypeVarRepr.budget}, own form ${own.budget}")
         assert(own.isSuccess)
-        assert(onData.budget.memory < own.budget.memory)
-        assert(onData.budget.steps < own.budget.steps)
+        assert(onTypeVarRepr.budget.memory < own.budget.memory)
+        assert(onTypeVarRepr.budget.steps < own.budget.steps)
     }
 }
