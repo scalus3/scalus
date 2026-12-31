@@ -63,7 +63,9 @@ class MyValidatorTest extends AnyFunSuite, ScalusTest {
 - The values live in a generated table next to the suite, `MyValidatorTestBudgets.scala`, not in the
   test. Mix `BudgetPinsSuite` into the suite and set `override protected def budgetTable = MyValidatorTestBudgets`.
 - Start with an empty table object, then run
-  `sbt "testOnly *MyValidatorTest -- -Dscalus.budgets.update=true"` to fill it. In the Scalus repo,
+  `sbt "testOnly *MyValidatorTest -- -Dscalus.budgets.update=true"` or
+  `scala-cli test . -- -Dscalus.budgets.update=true` to fill it. In a Scala CLI project the name of
+  the table's file must end in `.test.scala`. In the Scalus repo,
   `sbtn updateBudgets` updates every table on both compiler generations. Commit the table diff:
   it records each improvement or regression.
 
@@ -93,7 +95,8 @@ class MyValidatorTest extends AnyFunSuite, ScalusTest {
   evaluation, then `provider.submitFails(tx, expectedError)`. Use it when the
   transaction must get past the builder (for example, to reach the ledger's own checks).
 - Unit path (`VestingValidatorTest`): build a `ScriptContext` by hand, run
-  `compiled.runScript(ctx)` (an extension from `ScalusTest`: mix it into the test class) and
+  `compiled.program.runWithDebug(ctx)` on a `PlutusV3.compile` result (`runScript` is for a bare
+  `SIR`; both are extensions from `ScalusTest`: mix it into the test class) and
   `assertFailure(result, expectedError)`. For an on-chain helper evaluated directly, `assertEvalFailsWithMessage[OnchainError](msg)(expr)` checks the message.
 
 ```scala
@@ -132,13 +135,16 @@ val hijacked = Address(
   Option.Some(StakingCredential.StakingHash(Credential.PubKeyCredential(attackerPKH)))
 )
 val outputs = List(TxOut(hijacked, Value.lovelace(remaining), OutputDatum.OutputDatum(datum.toData)))
-val result = compiled.runScript(ScriptContext(txInfo = txInfo(outputs), redeemer = redeemer.toData, scriptInfo = spending))
+val result = compiled.program.runWithDebug(ScriptContext(txInfo = txInfo(outputs), redeemer = redeemer.toData, scriptInfo = spending))
 assert(result.isFailure, "Redirecting the staking credential must fail")
 ```
 
 ## Running Tests
 
-In a user project: `sbt test` or `scala-cli test .`.
+In a user project: `sbt test` or `scala-cli test .`. If a changed validator still behaves as
+before, the file that calls `PlutusV3.compile` was not recompiled: run `sbt clean` or
+`scala-cli clean .`, then the tests.
+
 In the Scalus repo:
 
 ```bash

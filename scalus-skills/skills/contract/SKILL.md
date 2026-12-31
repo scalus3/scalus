@@ -59,6 +59,9 @@ import scalus.cardano.onchain.plutus.prelude.* // List, Option, require, fail, l
 - `@Compile` - marks code for Plutus compilation
 - `@Ignore` - excludes from compilation (off-chain helpers only)
 - `inline` - keyword for on-chain optimization
+- Do not call a `private def` of the object from an `inline override def spend` (or `mint`, ...):
+  the compile fails with "Symbol not found during linking: ... inline$name". Drop `private`,
+  or write `private inline def`.
 
 **Data structures:**
 - Use `derives FromData, ToData` for case classes
@@ -102,6 +105,7 @@ newer; on 1.1.1 or older, write the expansion the cheatsheet lists in its "Repla
   `out.value.hasSameTokensAndAtLeastAda(ownInput.resolved.value)`, not `===` and not `>=`: a new
   datum can need more min-ADA, and `===` then rejects the honest transaction that adds it. A
   datum field that records the lovelace equals the new `getLovelace`, not the old amount.
+  In `spend`, get `ownInput` with `tx.findInputOrFail(ownRef, "own input")`.
 - State or beacon token: the mint branch puts the token in an output at the own script with a
   valid inline datum (`out.value.hasNft(policyId, name)`, `out.datum.inlineOrFail[State](msg)` and
   the state's own rules); every continuing spend keeps it (`hasNft` on the continuing output); a
