@@ -299,13 +299,13 @@ enum VerificationResult {
         case Proven(_) => true
         case _         => false
 
-    /** Whether the statement is proved within a bound ([[ProvenWithin]]), which is no theorem. */
+    /** Whether the statement is proved within a bound (`ProvenWithin`), which is no theorem. */
     def isProvenWithin: Boolean = this match
         case ProvenWithin(_, _) => true
         case _                  => false
 
     /** Whether the statement is proved where contracts or statements that are not proved hold
-      * ([[ProvenAssuming]]), which is no theorem.
+      * (`ProvenAssuming`), which is no theorem.
       */
     def isProvenAssuming: Boolean = this match
         case ProvenAssuming(_) => true

@@ -50,7 +50,7 @@ object Deployer {
     }
 
     /** Deploy through a Blockfrost-compatible API at `blockfrostUrl`, for example
-      * [[BlockfrostProvider.demeterPreprodUrl]]. See the other `deploy` for the parameters.
+      * `BlockfrostProvider.demeterPreprodUrl`. See the other `deploy` for the parameters.
       */
     def deploy(
         contractClassName: String,

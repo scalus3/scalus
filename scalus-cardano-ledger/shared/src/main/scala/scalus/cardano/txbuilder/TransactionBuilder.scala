@@ -1506,7 +1506,7 @@ def txGuardsL: Lens[Transaction, TaggedOrderedStrictSet[Credential]] = {
 }
 
 /** The key hashes of the guards. Setting them is a legacy write of `requiredSigners`: see
-  * [[TransactionBody.copy]].
+  * `TransactionBody.copy`.
   */
 @deprecated("use txGuardsL", "1.5.0")
 def txRequiredSignersL: Lens[Transaction, TaggedSortedSet[AddrKeyHash]] =

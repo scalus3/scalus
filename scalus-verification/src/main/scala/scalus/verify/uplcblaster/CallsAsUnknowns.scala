@@ -201,11 +201,11 @@ object CallsAsUnknowns {
     def inLibrary(name: String): Boolean = Specifications.inLibrary(name)
 
     /** What a call computes, of the statement's variables: two calls of one key compute one value,
-      * or both fail. A key keeps what may fail of a call: a `let` inside it is one ([[Bind]]),
+      * or both fail. A key keeps what may fail of a call: a `let` inside it is one (`Bind`),
       * whether its body uses it or not. Variables bound in the key itself are numbered by depth
-      * ([[Bound]]), so that two copies of one function have one key. A key with a [[Free]]
-      * variable, bound by a lambda outside the call, is of no value of the statement's variables,
-      * and one of no variable is of a constant: no unknown is made of either ([[hoistable]]).
+      * (`Bound`), so that two copies of one function have one key. A key with a `Free` variable,
+      * bound by a lambda outside the call, is of no value of the statement's variables, and one of
+      * no variable is of a constant: no unknown is made of either ([[hoistable]]).
       *
       * Keys share their parts, as the program's `let`s do, so a key caches its hash and what it has
       * of variables, which a walk over it would otherwise visit once for each path to a part.
