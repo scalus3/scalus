@@ -69,11 +69,11 @@ object SumCaseUplcConstrEmitter extends SumCaseUplcConstrCommon {
             else if SIRType.isSum(constr.tp) then
                 preservedParentCaseClassForm(constr.tp, constr.data, constr.name)
             else constr.data.constrType(constr.name)
-        val onData = UplcConstrOnData.isAskedFor(constr, loweredArgs, optTargetType)
+        val onTypeVarRepr = UplcConstrOnTypeVarRepr.isAskedFor(constr, loweredArgs, optTargetType)
         ProdUplcConstrOps.genConstr(
           constr.copy(tp = effectiveTp),
           loweredArgs,
-          onData
+          onTypeVarRepr
         )
     }
 

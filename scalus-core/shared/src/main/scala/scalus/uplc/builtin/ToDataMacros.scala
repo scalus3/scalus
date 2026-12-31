@@ -64,8 +64,8 @@ private object ToDataMacros {
                             deriveToDataProductCaseOneElement[A](a)
                         // UplcConstr product types share the same Data binary encoding
                         // as ProductCase (Constr(tag, [fields])), so the same derivation works.
-                        case Some("ProductCase") | Some("UplcConstr") | Some("UplcConstrOnData") |
-                            None =>
+                        case Some("ProductCase") | Some("UplcConstr") |
+                            Some("UplcConstrOnTypeVarRepr") | None =>
                             val constrIndex = findADTConstrIndex[A]
                             deriveToDataCaseClassApply[A](a, constrIndex)
                         case Some(other) =>
@@ -78,7 +78,8 @@ private object ToDataMacros {
                     )
             else
                 getUplcRepr[A] match
-                    case Some("SumCase") | Some("UplcConstr") | Some("UplcConstrOnData") | None =>
+                    case Some("SumCase") | Some("UplcConstr") | Some("UplcConstrOnTypeVarRepr") |
+                        None =>
                         deriveToDataSumCaseClassApply[A](a)
                     case Some(other) =>
                         report.errorAndAbort(

@@ -108,7 +108,7 @@ object ProdDataListOps {
               s"The field '${sel.field}' of ${loweredScrutinee.sirType.show} is a function, and the " +
                   "value was made as Data, which can't hold one. If generic code makes the value, " +
                   s"annotate the types that it puts the function into with " +
-                  s"@UplcRepr(${UplcConstrOnData.Name}).",
+                  s"@UplcRepr(${UplcConstrOnTypeVarRepr.Name}).",
               sel.anns.pos
             )
         val dataListScrutinee = loweredScrutinee.toRepresentation(ProdDataList, sel.anns.pos)

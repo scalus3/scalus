@@ -26,17 +26,20 @@ enum UplcRepresentation {
     /** A native `constr`, whose fields have their types' own forms: an integer is a plain integer.
       *
       * For a field whose type is a type parameter, that form depends on the type argument, which
-      * generic code does not know. Use [[UplcConstrOnData]] for a type with type parameters that
-      * generic code makes or reads.
+      * generic code does not know. Use [[UplcConstrOnTypeVarRepr]] for a type with type parameters
+      * that generic code makes or reads.
       */
     case UplcConstr
 
     /** A native `constr`, whose fields have forms that do not depend on the type arguments.
       *
-      * A field whose type is a type parameter is held as `Data`, whatever the type argument is, as
-      * generic code holds a value of an abstract type. A function there takes and returns its
-      * values as `Data`. Any other field has the form of its declared type, as with [[UplcConstr]]:
-      * a field declared `BigInt` is a plain integer.
+      * A field whose type is a type parameter has the type variable's representation, the form in
+      * which generic code holds a value of an abstract type:
+      *   - a value that has a `Data` form is held as `Data`: a `BigInt` there is `I 5`, not `5`;
+      *   - a function is held as a function, which takes and returns its values in this form.
+      *
+      * Any other field has the form of its declared type, as with [[UplcConstr]]: a field declared
+      * `BigInt` is a plain integer.
       *
       * So a value made by concrete code goes to generic code, and back, with no conversion. The
       * cost is that a `BigInt` at a type parameter's place is wrapped as `Data`.
@@ -55,7 +58,7 @@ enum UplcRepresentation {
       * PlutusV1 and PlutusV2 have no `constr` before protocol version 11. The annotation is ignored
       * there, and the value is `Data`.
       */
-    case UplcConstrOnData
+    case UplcConstrOnTypeVarRepr
 
     /** TypeVar representation marker for `@UplcRepr(TypeVar(kind))` on type parameters.
       *

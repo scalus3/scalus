@@ -411,7 +411,7 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
             case (ProdDataConstr, _: ProdUplcConstr) | (ProdDataConstr, _: ProdBuiltinPair) =>
                 via(ProdDataList)(input, representation, pos)
             case (puc: ProdUplcConstr, ProdDataList) =>
-                UplcConstrOnData.requireDataForm(input, pos)
+                UplcConstrOnTypeVarRepr.requireDataForm(input, pos)
                 val constrDecl = retrieveConstrDecl(input.sirType, pos)
                 val fieldNames =
                     constrDecl.params.indices.map(i => lctx.uniqueVarName(s"_uc_f$i"))
@@ -490,15 +490,21 @@ object ProductCaseEmitter extends SirTypeUplcGenerator {
                               name = name,
                               sir = SIR.Var(name, tp, AnnotationsDecl(pos)),
                               representation =
-                                  if inPuc.onData then UplcConstrOnData.readRepr(tp, repr, pos)
+                                  if inPuc.onTypeVarRepr then
+                                      UplcConstrOnTypeVarRepr.readRepr(tp, repr, pos)
                                   else repr
                             )
                         }
                     val convertedFields =
                         fieldVars.zip(outPuc.fieldReprs).zip(types).map {
                             case ((fv, targetRepr), fieldType) =>
-                                if outPuc.onData then
-                                    UplcConstrOnData.adoptArgument(fv, fieldType, targetRepr, pos)
+                                if outPuc.onTypeVarRepr then
+                                    UplcConstrOnTypeVarRepr.adoptArgument(
+                                      fv,
+                                      fieldType,
+                                      targetRepr,
+                                      pos
+                                    )
                                 else
                                     fv.maybeUpcast(fieldType, pos)
                                         .toRepresentation(targetRepr, pos)

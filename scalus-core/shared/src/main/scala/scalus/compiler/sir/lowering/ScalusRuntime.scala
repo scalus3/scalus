@@ -65,12 +65,12 @@ object ScalusRuntime {
     }
 
     /** The support modules that [[initSupportBindings]] leaves out: only a program with a list or
-      * an option in the form of `UplcConstrOnData` needs them, and lowers the bindings that it
-      * uses.
+      * an option in the form of `UplcConstrOnTypeVarRepr` needs them, and lowers the bindings that
+      * it uses.
       */
     private val onDemandModules: Set[String] = Set(
-      "scalus.compiler.intrinsics.UplcConstrOnDataListOperations$",
-      "scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$"
+      "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations$",
+      "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations$"
     )
 
     /** The binding `name` of a module that is lowered on demand, or `None` if there is none. All
@@ -823,11 +823,11 @@ object ScalusRuntime {
                 typegens.SirTypeUplcGenerator.defaultRepresentation(elemType)
             case other => other
         val resolvedOutListRepr = SumCaseClassRepresentation.SumBuiltinList(resolvedOutElemRepr)
-        // With `UplcConstrOnData`, elements that are in the type variable's form already need no
-        // conversion, and no type.
+        // With `UplcConstrOnTypeVarRepr`, elements that are in the type variable's form already need
+        // no conversion, and no type.
         val sameElementForm = input.representation match
             case sum: SumCaseClassRepresentation.SumUplcConstr =>
-                sum.onData && resolvedOutElemRepr == typegens.UplcConstrOnData.TypeParameterRepr &&
+                sum.onTypeVarRepr && resolvedOutElemRepr == typegens.UplcConstrOnTypeVarRepr.TypeParameterRepr &&
                 sum.variants.values.forall(_.fieldReprs.headOption.forall(_ == resolvedOutElemRepr))
             case _ => false
         if elemType.isInstanceOf[SIRType.TypeVar] && !sameElementForm then

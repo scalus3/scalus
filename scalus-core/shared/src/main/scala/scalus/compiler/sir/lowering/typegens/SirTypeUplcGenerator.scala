@@ -239,10 +239,10 @@ object SirTypeUplcGenerator {
                     // support ops for UplcConstr values are written against them and are lowered
                     // eagerly for every compile. If such a term reaches the output of a target
                     // without UPLC 1.1.0, ProgramFlatCodec refuses to encode it.
-                    // No support op is written against `UplcConstrOnData`, so it is ignored there.
-                    case UplcConstrOnData.Name if !lctx.uplc110Available =>
+                    // No support op uses `UplcConstrOnTypeVarRepr`, so it is ignored there.
+                    case UplcConstrOnTypeVarRepr.Name if !lctx.uplc110Available =>
                         SirTypeUplcGenerator(tp, debug)
-                    case "UplcConstr" | UplcConstrOnData.Name =>
+                    case "UplcConstr" | UplcConstrOnTypeVarRepr.Name =>
                         if SIRType.isSum(tp) then SumCaseUplcConstrEmitter
                         else ProductCaseUplcConstrEmitter
                     case "Data" => DataSirTypeGenerator
@@ -263,16 +263,16 @@ object SirTypeUplcGenerator {
                 if SIRType.isSum(fieldType) then
                     SumCaseUplcConstrEmitter.defaultRepresentation(fieldType)
                 else ProductCaseUplcConstrEmitter.defaultRepresentation(fieldType)
-            case UplcConstrOnData.Name if !lctx.uplc110Available =>
+            case UplcConstrOnTypeVarRepr.Name if !lctx.uplc110Available =>
                 SirTypeUplcGenerator.defaultRepresentation(fieldType)
-            case UplcConstrOnData.Name =>
+            case UplcConstrOnTypeVarRepr.Name =>
                 if SIRType.isSum(fieldType) then
-                    SumUplcConstrOps.buildSumUplcConstr(fieldType, onData = true)
+                    SumUplcConstrOps.buildSumUplcConstr(fieldType, onTypeVarRepr = true)
                 else
                     ProdUplcConstrOps.buildProdUplcConstrRepr(
                       fieldType,
                       honorFieldAnnotations = true,
-                      onData = true
+                      onTypeVarRepr = true
                     )
             case "Data" =>
                 SirTypeUplcGenerator.defaultDataRepresentation(fieldType)
@@ -323,7 +323,7 @@ object SirTypeUplcGenerator {
                 )
                 val innerGenerator = SirTypeUplcGenerator(paramType, debug)
                 OneElementWrapperEmitter(innerGenerator)
-            case "UplcConstr" | UplcConstrOnData.Name =>
+            case "UplcConstr" | UplcConstrOnTypeVarRepr.Name =>
                 if lctx.uplc110Available then
                     if isSum then SumCaseUplcConstrEmitter
                     else ProductCaseUplcConstrEmitter
@@ -332,8 +332,8 @@ object SirTypeUplcGenerator {
                 throw IllegalArgumentException(s"Unknown UplcRepresentation: $other")
         }
 
-    /** The generator for a `@UplcRepr(UplcConstr)` or `@UplcRepr(UplcConstrOnData)` type on a
-      * target without UPLC 1.1.0.
+    /** The generator for a `@UplcRepr(UplcConstr)` or `@UplcRepr(UplcConstrOnTypeVarRepr)` type on
+      * a target without UPLC 1.1.0.
       *
       * The annotation is an optimisation hint, so a type that can also be Data-encoded falls back
       * to the structural default (the representation it had before the annotation) with a warning.

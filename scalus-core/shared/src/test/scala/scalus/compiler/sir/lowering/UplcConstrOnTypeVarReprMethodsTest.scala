@@ -4,7 +4,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import scalus.*
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.compiler.{compile, Compile, Options, UplcRepr}
-import scalus.compiler.UplcRepresentation.UplcConstrOnData
+import scalus.compiler.UplcRepresentation.UplcConstrOnTypeVarRepr
 import scalus.compiler.sir.SIR
 import scalus.uplc.{Constant, Term}
 import scalus.uplc.eval.{PlutusVM, Result}
@@ -13,7 +13,7 @@ import scalus.uplc.eval.{PlutusVM, Result}
   * one or none, and `v` gives the number that an element stands for.
   */
 @Compile
-object UplcConstrOnDataMethodDefs {
+object UplcConstrOnTypeVarReprMethodDefs {
     def four[A](n: BigInt, make: BigInt => A): Listed[A] = Listed(
       List.Cons(
         make(n),
@@ -28,17 +28,20 @@ object UplcConstrOnDataMethodDefs {
     def function(n: BigInt): BigInt => BigInt = (x: BigInt) => x + n
     def ofFunction(f: BigInt => BigInt): BigInt = f(BigInt(0))
 
-    def read[A](list: List[A] @UplcRepr(UplcConstrOnData), v: A => BigInt): BigInt = {
-        def go(l: List[A] @UplcRepr(UplcConstrOnData), acc: BigInt): BigInt = l match
+    def read[A](list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr), v: A => BigInt): BigInt = {
+        def go(l: List[A] @UplcRepr(UplcConstrOnTypeVarRepr), acc: BigInt): BigInt = l match
             case List.Nil        => acc
             case List.Cons(h, t) => go(t, acc * 10 + v(h))
         go(list, 1)
     }
-    def readOption[A](option: Option[A] @UplcRepr(UplcConstrOnData), v: A => BigInt): BigInt =
+    def readOption[A](
+        option: Option[A] @UplcRepr(UplcConstrOnTypeVarRepr),
+        v: A => BigInt
+    ): BigInt =
         option match
             case Option.None    => BigInt(0)
             case Option.Some(a) => v(a)
-    def readIntegers(list: List[BigInt] @UplcRepr(UplcConstrOnData)): BigInt =
+    def readIntegers(list: List[BigInt] @UplcRepr(UplcConstrOnTypeVarRepr)): BigInt =
         list.foldLeft(BigInt(1))((a, x) => a * 10 + x)
 
     def isEmptyOf[A](c: Listed[A], v: A => BigInt, n: BigInt): BigInt =
@@ -185,13 +188,16 @@ object UplcConstrOnDataMethodDefs {
     def secondOf[A](c: Listed[A], v: A => BigInt): BigInt = v(second(c.list))
     def secondOfCounted[A](k: BigInt, c: Listed[A], v: A => BigInt): BigInt =
         if k <= 0 then secondOf(c, v) else secondOfCounted(k - 1, c, v)
-    def secondAnnotated[A](list: List[A] @UplcRepr(UplcConstrOnData)): A = list.tail.head
+    def secondAnnotated[A](list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr)): A = list.tail.head
     def secondAnnotatedOf[A](c: Listed[A], v: A => BigInt): BigInt = v(secondAnnotated(c.list))
     def functionsSecond(n: BigInt): BigInt = second(four(n, function).list)(n)
 
     // The list is in a variable: a parameter, or a local value.
 
-    def secondOfParameter[A](list: List[A] @UplcRepr(UplcConstrOnData), v: A => BigInt): BigInt = v(
+    def secondOfParameter[A](
+        list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr),
+        v: A => BigInt
+    ): BigInt = v(
       second(list)
     )
     def secondOfValue[A](c: Listed[A], v: A => BigInt): BigInt = {
@@ -199,7 +205,7 @@ object UplcConstrOnDataMethodDefs {
         v(second(list)) + list.length
     }
     def functionsParameter(
-        list: List[BigInt => BigInt] @UplcRepr(UplcConstrOnData),
+        list: List[BigInt => BigInt] @UplcRepr(UplcConstrOnTypeVarRepr),
         n: BigInt
     ): BigInt =
         second(list)(n) + list.length
@@ -218,7 +224,7 @@ object UplcConstrOnDataMethodDefs {
         if n <= 0 then list.head else nthByMethods(list.tail, n - 1)
     def getAfter[A](option: Option[A], n: BigInt, other: A): A =
         if n <= 0 then option.getOrElse(other) else getAfter(option, n - 1, other)
-    def nthAnnotated[A](list: List[A] @UplcRepr(UplcConstrOnData), n: BigInt): A = list match
+    def nthAnnotated[A](list: List[A] @UplcRepr(UplcConstrOnTypeVarRepr), n: BigInt): A = list match
         case List.Nil        => fail("nth")
         case List.Cons(h, t) => if n <= 0 then h else nthAnnotated(t, n - 1)
     def nthOf[A](c: Listed[A], v: A => BigInt): BigInt = v(nth(c.list, 1))
@@ -242,8 +248,8 @@ object UplcConstrOnDataMethodDefs {
         )
 }
 
-class UplcConstrOnDataMethodsTest extends AnyFunSuite {
-    import UplcConstrOnDataMethodDefs.*
+class UplcConstrOnTypeVarReprMethodsTest extends AnyFunSuite {
+    import UplcConstrOnTypeVarReprMethodDefs.*
 
     private given PlutusVM = PlutusVM.makePlutusV3VM()
 

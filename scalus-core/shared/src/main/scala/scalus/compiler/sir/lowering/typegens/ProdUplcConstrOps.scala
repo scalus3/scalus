@@ -30,14 +30,14 @@ import scalus.uplc.Term
   */
 object ProdUplcConstrOps {
 
-    /** @param onData
-      *   the value is used as one annotated with `UplcConstrOnData`, when its type is not declared
-      *   so
+    /** @param onTypeVarRepr
+      *   the value is used as one annotated with `UplcConstrOnTypeVarRepr`, when its type is not
+      *   declared so
       */
     def genConstr(
         constr: SIR.Constr,
         loweredArgs: scala.List[LoweredValue],
-        onData: Boolean = false
+        onTypeVarRepr: Boolean = false
     )(using
         lctx: LoweringContext
     ): LoweredValue = {
@@ -81,12 +81,13 @@ object ProdUplcConstrOps {
                                 .toRepresentation(targetRepr, constr.anns.pos)
                         else arg
         }
-        val fieldsOnData = onData || UplcConstrOnData.appliesTo(constr.tp)
+        val fieldsOnTypeVarRepr = onTypeVarRepr || UplcConstrOnTypeVarRepr.appliesTo(constr.tp)
         val adoptedArgs =
-            if fieldsOnData then adoptedToDataForms(constr, constrIndex, constrDecl, loweredArgs)
+            if fieldsOnTypeVarRepr then
+                adoptedToTypeVarForms(constr, constrIndex, constrDecl, loweredArgs)
             else adoptedToOwnForms
         val fieldReprs = adoptedArgs.map(_.representation).toList
-        val repr = ProdUplcConstr(constrIndex, fieldReprs, fieldsOnData)
+        val repr = ProdUplcConstr(constrIndex, fieldReprs, fieldsOnTypeVarRepr)
 
         // Build Term.Constr(tag, [t1, t2, ...])
         val loweredValue = new ComplexLoweredValue(Set.empty, adoptedArgs*) {
@@ -115,8 +116,8 @@ object ProdUplcConstrOps {
         loweredValue
     }
 
-    /** The arguments in the forms that [[UplcConstrOnData]] gives to the fields. */
-    private def adoptedToDataForms(
+    /** The arguments in the forms that [[UplcConstrOnTypeVarRepr]] gives to the fields. */
+    private def adoptedToTypeVarForms(
         constr: SIR.Constr,
         constrIndex: Int,
         constrDecl: ConstrDecl,
@@ -127,42 +128,46 @@ object ProdUplcConstrOps {
         val form = cc.flatMap(_.parent) match
             case Some(parent) =>
                 SumUplcConstrOps
-                    .buildSumUplcConstr(parent, pos, onData = true)
+                    .buildSumUplcConstr(parent, pos, onTypeVarRepr = true)
                     .variants(constrIndex)
             case None =>
-                buildProdUplcConstrRepr(constr.tp, honorFieldAnnotations = true, onData = true)
+                buildProdUplcConstrRepr(
+                  constr.tp,
+                  honorFieldAnnotations = true,
+                  onTypeVarRepr = true
+                )
         val typeArgs = constrDecl.typeParams.zip(cc.fold(Nil)(_.typeArgs)).toMap
         loweredArgs.zip(constrDecl.params).zip(form.fieldReprs).map { case ((arg, param), repr) =>
             val fieldType =
                 lctx.resolveTypeVarIfNeeded(SIRType.substitute(param.tp, typeArgs, Map.empty))
-            UplcConstrOnData.adoptArgument(arg, fieldType, repr, pos)
+            UplcConstrOnTypeVarRepr.adoptArgument(arg, fieldType, repr, pos)
         }
     }
 
     /** Builds the `ProdUplcConstr` repr for product type `tp` by mapping each constructor parameter
       * to its field-level repr. When `honorFieldAnnotations` is true (Data-compatible emitter),
       * field-level `@UplcRepr` annotations override the parameter type's natural repr; otherwise
-      * (non-Data emitter) the natural repr is used unconditionally. With `onData`, or when the type
-      * is declared so, the field forms are those of [[UplcConstrOnData]].
+      * (non-Data emitter) the natural repr is used unconditionally. With `onTypeVarRepr`, or when
+      * the type is declared so, the field forms are those of [[UplcConstrOnTypeVarRepr]].
       */
     def buildProdUplcConstrRepr(
         tp: SIRType,
         honorFieldAnnotations: Boolean,
-        onData: Boolean = false
+        onTypeVarRepr: Boolean = false
     )(using lctx: LoweringContext): ProdUplcConstr = {
-        val fieldsOnData = onData || UplcConstrOnData.appliesTo(tp)
+        val fieldsOnTypeVarRepr = onTypeVarRepr || UplcConstrOnTypeVarRepr.appliesTo(tp)
         val constrIndex = ProductCaseEmitter.retrieveConstrIndex(tp, SIRPosition.empty)
         val constrDecl = ProductCaseEmitter.retrieveConstrDecl(tp, SIRPosition.empty)
         val fieldReprs = constrDecl.params.map { param =>
             val paramType = lctx.resolveTypeVarIfNeeded(param.tp)
-            if fieldsOnData then UplcConstrOnData.fieldRepr(param)
+            if fieldsOnTypeVarRepr then UplcConstrOnTypeVarRepr.fieldRepr(param)
             else if honorFieldAnnotations then
                 SirTypeUplcGenerator
                     .resolveFieldRepr(param, paramType)
                     .getOrElse(SirTypeUplcGenerator.defaultRepresentation(paramType))
             else SirTypeUplcGenerator.defaultRepresentation(paramType)
         }
-        ProdUplcConstr(constrIndex, fieldReprs, fieldsOnData)
+        ProdUplcConstr(constrIndex, fieldReprs, fieldsOnTypeVarRepr)
     }
 
     /** Returns true if `tp` (or any unwrapped form) carries a class-level `@UplcRepr` annotation in

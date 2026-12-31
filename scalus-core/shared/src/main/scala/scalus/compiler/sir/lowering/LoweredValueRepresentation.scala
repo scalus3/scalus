@@ -534,8 +534,8 @@ object SumCaseClassRepresentation {
         variants: SortedMap[Int, ProductCaseClassRepresentation.ProdUplcConstr]
     ) extends SumCaseClassRepresentation(false, false) {
 
-        /** See [[ProductCaseClassRepresentation.ProdUplcConstr.onData]]. */
-        def onData: Boolean = variants.values.exists(_.onData)
+        /** See [[ProductCaseClassRepresentation.ProdUplcConstr.onTypeVarRepr]]. */
+        def onTypeVarRepr: Boolean = variants.values.exists(_.onTypeVarRepr)
 
         override def defaultUni(semanticType: SIRType)(using LoweringContext): DefaultUni =
             DefaultUni.BuiltinValue // Native Constr values stored as BuiltinValue in lists
@@ -921,14 +921,14 @@ object ProductCaseClassRepresentation {
       *   constructor tag (index in the DataDecl's constructor list)
       * @param fieldReprs
       *   representation for each field, in order
-      * @param onData
-      *   the value was made by a type annotated with `UplcConstrOnData`, or at a place annotated
-      *   so: its fields have the forms of [[typegens.UplcConstrOnData]]
+      * @param onTypeVarRepr
+      *   the value was made by a type annotated with `UplcConstrOnTypeVarRepr`, or at a place
+      *   annotated so: its fields have the forms of [[typegens.UplcConstrOnTypeVarRepr]]
       */
     case class ProdUplcConstr(
         tag: Int,
         fieldReprs: scala.List[LoweredValueRepresentation],
-        onData: Boolean = false
+        onTypeVarRepr: Boolean = false
     ) extends ProductCaseClassRepresentation(false, false) {
 
         override def defaultUni(semanticType: SIRType)(using LoweringContext): DefaultUni =
@@ -1013,7 +1013,7 @@ object ProductCaseClassRepresentation {
                 .mkString(
                   s"ProdUplcConstr($tag,[",
                   ",",
-                  if onData then "],onData)" else "])"
+                  if onTypeVarRepr then "],onTypeVarRepr)" else "])"
                 )
     }
 
@@ -1233,7 +1233,7 @@ case class LambdaRepresentation(
                 val builtinTypeVars = typeVars.filter(_.isBuiltin)
                 if typeVars.isEmpty then
                     // The type parameters are not listed when the function has got an argument.
-                    typegens.UplcConstrOnData
+                    typegens.UplcConstrOnTypeVarRepr
                         .withFunctionsOf(tp, funTp, input, output, canonicalRepresentationPair)
                 else
                     // Substitute types and derive representations for all TypeVars.
@@ -1341,10 +1341,10 @@ case class LambdaRepresentation(
         allSubstitutes: Map[SIRType.TypeVar, SIRType],
         pos: SIRPosition
     )(using lctx: LoweringContext): LoweredValueRepresentation = {
-        // The type parameters that stand for functions which a value of `UplcConstrOnData` holds
+        // The type parameters that stand for functions that `UplcConstrOnTypeVarRepr` holds
         lazy val heldFunctions = allSubstitutes.filter { (tv, tp) =>
             !tv.isBuiltin && SIRType.isPolyFunOrFun(tp) &&
-            typegens.UplcConstrOnData.isHeldIn(funTp, tv)
+            typegens.UplcConstrOnTypeVarRepr.isHeldIn(funTp, tv)
         }
         def resolve(
             declaredParamType: SIRType,
@@ -1356,8 +1356,8 @@ case class LambdaRepresentation(
                     reprSubstitutes(tv)
                 case tv: SIRType.TypeVar
                     if !tv.isBuiltin && SIRType.isPolyFunOrFun(argumentType) &&
-                        typegens.UplcConstrOnData.isHeldIn(funTp, tv) =>
-                    typegens.UplcConstrOnData.functionRepr(argumentType)
+                        typegens.UplcConstrOnTypeVarRepr.isHeldIn(funTp, tv) =>
+                    typegens.UplcConstrOnTypeVarRepr.functionRepr(argumentType)
                 case tv: SIRType.TypeVar if !tv.isBuiltin =>
                     typegens.SirTypeUplcGenerator.defaultTypeVarReperesentation(argumentType)
                 case SIRType.Fun(defIn, defOut) =>
@@ -1420,7 +1420,7 @@ case class LambdaRepresentation(
                             typegens.SirTypeUplcGenerator.defaultRepresentation(argumentType)
                     if heldFunctions.isEmpty then repr
                     else
-                        typegens.UplcConstrOnData
+                        typegens.UplcConstrOnTypeVarRepr
                             .withHeldFunctions(repr, declaredParamType, heldFunctions)
 
         resolve(declaredParamType, argumentType, declaredRepr)
@@ -1446,7 +1446,7 @@ case class LambdaRepresentation(
     )(using lctx: LoweringContext): Option[SumCaseClassRepresentation.SumUplcConstr] = {
         if reprSubstitutes.isEmpty then return None
         // The forms of these fields do not depend on the type arguments.
-        if suc.onData then return Some(suc)
+        if suc.onTypeVarRepr then return Some(suc)
         // Extract decl + typeArgs from declaredParamType.
         def extract(tp: SIRType): Option[(DataDecl, scala.List[SIRType])] = tp match
             case SIRType.SumCaseClass(decl, args)      => Some((decl, args))

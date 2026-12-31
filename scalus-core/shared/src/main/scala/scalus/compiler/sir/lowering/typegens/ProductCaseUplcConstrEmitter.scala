@@ -53,7 +53,7 @@ object ProductCaseUplcConstrEmitter extends SirTypeUplcGenerator {
                 val targetSumRepr =
                     typegens.SumUplcConstrOps.buildSumUplcConstr(
                       targetType,
-                      onData = UplcConstrOnData.isFormOf(input.representation)
+                      onTypeVarRepr = UplcConstrOnTypeVarRepr.isFormOf(input.representation)
                     )
                 TypeRepresentationProxyLoweredValue(input, targetType, targetSumRepr, pos)
             case _ =>

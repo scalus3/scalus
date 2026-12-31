@@ -18,10 +18,10 @@ scalus.cardano.onchain.plutus.prelude.List$.indexOfOption | sir-types.term.apply
 scalus.cardano.onchain.plutus.prelude.Option$.contains | sir-types.term.apply.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
 scalus.cardano.onchain.plutus.prelude.Option$.getOrElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
 scalus.cardano.onchain.plutus.prelude.Option$.orElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
-scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.appended | sir-types.term.constr.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
-scalus.compiler.intrinsics.UplcConstrOnDataListOperations$.appendedAll | sir-types.term.constr.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
-scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.getOrElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
-scalus.compiler.intrinsics.UplcConstrOnDataOptionOperations$.orElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations$.appended | sir-types.term.constr.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations$.appendedAll | sir-types.term.constr.argument | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations$.getOrElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
+scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations$.orElse | sir-types.term.match.branch | 1 | lower bound [B >: A]: SIR drops the bound, so A and B are two type variables; open question 2
 
 # A polymorphic definition with no parameter. The old lint accepted it. A forall move
 # (sir-types.implicit.forall-move) accepts the 2 other such definitions, and the 22 uses of all 3.

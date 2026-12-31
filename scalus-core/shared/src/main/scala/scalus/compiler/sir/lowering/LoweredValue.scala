@@ -2115,7 +2115,7 @@ object LoweredValue {
 
             val fRepresentationPair = f.representation match {
                 case lr: LambdaRepresentation =>
-                    typegens.UplcConstrOnData.checkArgument(lr, argUpcasted, inPos)
+                    typegens.UplcConstrOnTypeVarRepr.checkArgument(lr, argUpcasted, inPos)
                     lr.reprFun(argUpcasted.sirType, inPos, argUpcasted.representation)
                 case tvr: TypeVarRepresentation =>
                     InOutRepresentationPair(

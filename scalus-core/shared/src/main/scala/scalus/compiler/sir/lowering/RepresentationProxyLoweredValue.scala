@@ -186,7 +186,8 @@ object RepresentationAnnotatedTypeProxyLoweredValue {
             case sum: SumCaseClassRepresentation.SumUplcConstr =>
                 Some(
                   stringSentinel(
-                    if sum.onData then typegens.UplcConstrOnData.Name else "UplcConstr"
+                    if sum.onTypeVarRepr then typegens.UplcConstrOnTypeVarRepr.Name
+                    else "UplcConstr"
                   )
                 )
             case SumCaseClassRepresentation.DataConstr =>
