@@ -76,9 +76,8 @@ object ScalusRuntime {
       * uses share one lazy variable, kept with the other helpers in
       * [[LoweringContext.cachedTopLevelHelpers]] by its full name.
       *
-      * The first use can be anywhere, and earlier calls leave what the type parameters of the
-      * binding stood for in them. The binding must not depend on that, as its name is the whole
-      * key.
+      * The first use can be in code that builds native lists. The binding is lowered outside of
+      * that scope, so that it is the same wherever it is used first, as its name is the whole key.
       */
     def onDemandBinding(moduleName: String, name: String)(using
         lctx: LoweringContext
@@ -87,23 +86,26 @@ object ScalusRuntime {
         else
             lctx.lookupCachedHelper(name).orElse {
                 lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
-                    val binding = lctx.withoutTypeBindings {
-                        lctx.withFunction(name.substring(name.lastIndexOf('.') + 1)) {
-                            val lowered =
-                                Lowering.loweringBinding(d.name, d.value) {
-                                    Lowering
-                                        .lowerSIR(d.value, Some(d.tp))
-                                        .maybeUpcast(d.tp, SIRPosition.empty)
-                                }
-                            LoweredValue.Builder.lvNewLazyNamedVar(
-                              d.name,
-                              d.tp,
-                              lowered.representation,
-                              lowered,
-                              SIRPosition.empty
-                            )
-                        }
-                    }
+                    val prevFlag = lctx.inUplcConstrListScope
+                    lctx.inUplcConstrListScope = false
+                    val binding =
+                        try
+                            lctx.withFunction(name.substring(name.lastIndexOf('.') + 1)) {
+                                val lowered =
+                                    Lowering.loweringBinding(d.name, d.value) {
+                                        Lowering
+                                            .lowerSIR(d.value, Some(d.tp))
+                                            .maybeUpcast(d.tp, SIRPosition.empty)
+                                    }
+                                LoweredValue.Builder.lvNewLazyNamedVar(
+                                  d.name,
+                                  d.tp,
+                                  lowered.representation,
+                                  lowered,
+                                  SIRPosition.empty
+                                )
+                            }
+                        finally lctx.inUplcConstrListScope = prevFlag
                     lctx.cachedTopLevelHelpers(name) = binding
                     binding
                 }
