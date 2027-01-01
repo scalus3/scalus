@@ -141,16 +141,15 @@ object ThreadStepContext extends SirPass {
     )
 
     /** The type that a function of `arity` parameters returns. */
-    private def resultOf(tp: SIRType, arity: Int, at: AnnotationsDecl): SIRType = tp match
-        case SIRType.TypeLambda(_, body)      => resultOf(body, arity, at)
-        case SIRType.Fun(_, out) if arity > 0 => resultOf(out, arity - 1, at)
-        case _: SIRType.Fun                   => returnsFunction(tp, at)
-        case other if arity == 0              => other
-        case other =>
-            unsupported(
-              s"a function with an operation is given where a value of type ${other.show} is expected",
-              at
-            )
+    private def resultOf(tp: SIRType, arity: Int, at: AnnotationsDecl): SIRType =
+        SIRType.resultType(tp, arity) match
+            case Some(out) if SIRType.isPolyFunOrFun(out) => returnsFunction(out, at)
+            case Some(out)                                => out
+            case None =>
+                unsupported(
+                  s"a function with an operation is given where a value of type ${tp.show} is expected",
+                  at
+                )
 
     private def returnsFunction(tp: SIRType, at: AnnotationsDecl): Nothing =
         unsupported(
@@ -585,6 +584,10 @@ object ThreadStepContext extends SirPass {
                     SIRType.TypeLambda(params, threadedType(body, arity, withValue, at))
                 case SIRType.Fun(in, out) if arity > 0 =>
                     SIRType.Fun(in, threadedType(out, arity - 1, withValue, at))
+                case SIRType.Annotated(function, _) if arity > 0 =>
+                    threadedType(function, arity, withValue, at)
+                case SIRType.TypeProxy(function) if arity > 0 && function != null =>
+                    threadedType(function, arity, withValue, at)
                 case other =>
                     SIRType.Fun(outType, returnedOrOut(resultOf(other, arity, at), withValue))
 

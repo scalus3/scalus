@@ -1,7 +1,7 @@
 package scalus.statemachine
 
 import org.scalatest.funsuite.AnyFunSuite
-import scalus.compiler.{compile, Compile, Options}
+import scalus.compiler.{compile, Compile, Options, UplcRepr, UplcRepresentation}
 import scalus.compiler.sir.{AnnotatedSIR, Binding, SIR, SIRType}
 import scalus.compiler.sir.lowering.LoweringException
 import scalus.compiler.sir.typing.{Finding, Report, TypeChecker, Verdict}
@@ -512,6 +512,17 @@ object ValuesMachine {
             next(s, twice(x => { transfer(s.owner, x); x + BigInt(1) }, checked(s.count)))
         }
 
+    /** `f` has an annotation around the type of the function. */
+    def onceAnnotated(
+        f: (BigInt => BigInt) @UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr),
+        x: BigInt
+    ): BigInt = f(x)
+
+    def passedToAnnotated(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            next(s, onceAnnotated(x => { transfer(s.owner, x); x + BigInt(1) }, checked(s.count)))
+        }
+
     def passedLocal(s: CounterState, env: Env): Option[Step[CounterState]] =
         machine(env) {
             def pay(amount: BigInt): Unit = transfer(s.owner, amount)
@@ -699,6 +710,10 @@ object ValuesMachine {
     def passedOnIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
           passedOn(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def passedToAnnotatedIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          passedToAnnotated(s.to[CounterState], env.to[Env]).toData == expected
         )
     def passedLocalIs(s: Data, env: Data, expected: Data): Unit =
         scalus.cardano.onchain.plutus.prelude.require(
@@ -1008,6 +1023,12 @@ class StepFormsSpec extends AnyFunSuite {
           "passedOn" -> (() =>
               agrees(PlutusV3.compile(ValuesMachine.passedOnIs), ValuesMachine.passedOn)
           ),
+          "passedToAnnotated" -> (() =>
+              agrees(
+                PlutusV3.compile(ValuesMachine.passedToAnnotatedIs),
+                ValuesMachine.passedToAnnotated
+              )
+          ),
           "passedLocal" -> (() =>
               agrees(PlutusV3.compile(ValuesMachine.passedLocalIs), ValuesMachine.passedLocal)
           ),
@@ -1143,6 +1164,7 @@ class StepFormsSpec extends AnyFunSuite {
           "ofCondition" -> compile(ValuesMachine.ofCondition),
           "ofOption" -> compile(ValuesMachine.ofOption),
           "passedOn" -> compile(ValuesMachine.passedOn),
+          "passedToAnnotated" -> compile(ValuesMachine.passedToAnnotated),
           "passedLocal" -> compile(ValuesMachine.passedLocal),
           "inMap" -> compile(ValuesMachine.inMap),
           "inMapToPairs" -> compile(ValuesMachine.inMapToPairs),
