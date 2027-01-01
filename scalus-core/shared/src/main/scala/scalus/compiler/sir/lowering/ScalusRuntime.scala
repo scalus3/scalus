@@ -48,6 +48,9 @@ object ScalusRuntime {
       * The first use can be in code that builds native lists, or outside of it. Whether the binding
       * is lowered in that scope is told by its module only, so that it is the same wherever it is
       * used first, as its name is the whole key.
+      *
+      * The first use can be in a lambda too. The binding must not depend on the parameter of that
+      * lambda: it could not be shared then, and each other use would get a copy of it.
       */
     def supportBinding(moduleName: String, name: String)(using
         lctx: LoweringContext
@@ -56,8 +59,10 @@ object ScalusRuntime {
             lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
                 val prevFlag = lctx.inUplcConstrListScope
                 val prevInSupportBinding = lctx.inSupportBinding
+                val prevEnclosingParams = lctx.enclosingLambdaParams
                 lctx.inUplcConstrListScope = nativeConstrModules.contains(moduleName)
                 lctx.inSupportBinding = true
+                lctx.enclosingLambdaParams = List.empty
                 val binding =
                     try
                         // Everything lowered here belongs to the support def, so the UPLC source
@@ -79,6 +84,7 @@ object ScalusRuntime {
                     finally
                         lctx.inUplcConstrListScope = prevFlag
                         lctx.inSupportBinding = prevInSupportBinding
+                        lctx.enclosingLambdaParams = prevEnclosingParams
                 lctx.cachedTopLevelHelpers(name) = binding
                 binding
             }
