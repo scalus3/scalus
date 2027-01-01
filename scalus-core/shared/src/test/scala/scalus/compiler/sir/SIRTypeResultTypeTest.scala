@@ -36,6 +36,16 @@ class SIRTypeResultTypeTest extends AnyFunSuite {
         do assert(resultType(tp, 2) == Some(A), tp.show)
     }
 
+    test("type parameters after the last argument are not in the result") {
+        val result = Annotated(SIRType.List(A), anns)
+        for tp <- List(
+              Fun(int, TypeLambda(List(A), result)),
+              Fun(int, TypeLambda(List(A), TypeLambda(List(A), result)))
+            )
+        do assert(resultType(tp, 1).exists(_ eq result), tp.show)
+        assert(resultType(TypeLambda(List(A), Fun(int, A)), 0) == Some(Fun(int, A)))
+    }
+
     test("the annotation of the result type is kept") {
         val result = Annotated(SIRType.List(A), anns)
         assert(resultType(TypeLambda(List(A), Fun(A, result)), 1).exists(_ eq result))
