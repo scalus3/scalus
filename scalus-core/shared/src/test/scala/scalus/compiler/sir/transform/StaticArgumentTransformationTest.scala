@@ -666,13 +666,16 @@ class StaticArgumentTransformationTest extends AnyFunSuite {
 
     test("the fixpoint has the annotation UplcConstrOnTypeVarRepr of the declared result type") {
         val annotated = SIRType.Annotated(intTp, uplcRepr("UplcConstrOnTypeVarRepr"))
+        val typeParams = List(SIRType.TypeVar("A", Some(1L), SIRType.TypeVarKind.Fixed))
         val last = SIRType.Fun(intTp, annotated)
         val expected = SIRType.Fun(intTp, last)
         for (shape, tp) <- List(
               "plain" -> SIRType.Fun(intToInt, expected),
-              "type parameter" -> SIRType.TypeLambda(
-                List(SIRType.TypeVar("A", Some(1L), SIRType.TypeVarKind.Fixed)),
-                SIRType.Fun(intToInt, expected)
+              "type parameter" -> SIRType.TypeLambda(typeParams, SIRType.Fun(intToInt, expected)),
+              // def go(f: Int => Int)(n: Int, acc: Int)[A]: Int
+              "type parameter after the last argument" -> SIRType.Fun(
+                intToInt,
+                SIRType.Fun(intTp, SIRType.Fun(intTp, SIRType.TypeLambda(typeParams, annotated)))
               ),
               "annotated function" ->
                   SIRType.Fun(intToInt, SIRType.Fun(intTp, SIRType.Annotated(last, ann))),
