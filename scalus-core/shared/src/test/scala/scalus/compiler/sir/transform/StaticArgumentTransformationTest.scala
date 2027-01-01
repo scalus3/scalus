@@ -650,6 +650,44 @@ class StaticArgumentTransformationTest extends AnyFunSuite {
             case other => fail(s"expected $fq let: $other")
     }
 
+    /** The type of the fixpoint made from `go` of the type `tp`. */
+    private def satType(tp: SIRType): SIRType = {
+        val let =
+            SIR.Let(List(Binding("go", tp, goRhs)), intConst(0), SIR.LetFlags.Recursivity, ann)
+        StaticArgumentTransformation(let) match
+            case SIR.Let(List(Binding(_, _, SIR.LamAbs(_, inner: SIR.Let, _, _))), _, _, _) =>
+                inner.bindings.head.tp
+            case other => fail(s"expected go let: $other")
+    }
+
+    private def uplcRepr(name: String): AnnotationsDecl =
+        AnnotationsDecl.empty +
+            ("uplcRepr" -> SIR.Const(Constant.String(name), SIRType.String, AnnotationsDecl.empty))
+
+    test("the fixpoint has the annotation UplcConstrOnTypeVarRepr of the declared result type") {
+        val annotated = SIRType.Annotated(intTp, uplcRepr("UplcConstrOnTypeVarRepr"))
+        val last = SIRType.Fun(intTp, annotated)
+        val expected = SIRType.Fun(intTp, last)
+        for (shape, tp) <- List(
+              "plain" -> SIRType.Fun(intToInt, expected),
+              "type parameter" -> SIRType.TypeLambda(
+                List(SIRType.TypeVar("A", Some(1L), SIRType.TypeVarKind.Fixed)),
+                SIRType.Fun(intToInt, expected)
+              ),
+              "annotated function" ->
+                  SIRType.Fun(intToInt, SIRType.Fun(intTp, SIRType.Annotated(last, ann))),
+              "proxy of a function" ->
+                  SIRType.Fun(intToInt, SIRType.Fun(intTp, SIRType.TypeProxy(last)))
+            )
+        do assert(satType(tp) == expected, shape)
+    }
+
+    test("the fixpoint does not get another annotation of the declared result type") {
+        val annotated = SIRType.Annotated(intTp, uplcRepr("UplcConstr"))
+        val tp = SIRType.Fun(intToInt, SIRType.Fun(intTp, SIRType.Fun(intTp, annotated)))
+        assert(satType(tp) == SIRType.Fun(intTp, intToInt))
+    }
+
     test("typeParams stay on the wrapper lambda") {
         // let rec go = Λ[A]. λf: A -> A. λn: Int. λx: A.
         //     if n == 0 then x else go f (n - 1) (f x)
