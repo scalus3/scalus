@@ -7,7 +7,7 @@ import scalus.compiler.sir.lowering.LoweringException
 import scalus.compiler.sir.typing.{Finding, Report, TypeChecker, Verdict}
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.PubKeyHash
-import scalus.uplc.builtin.{ByteString, Data}
+import scalus.uplc.builtin.{ByteString, Data, FromData, ToData}
 import scalus.uplc.builtin.Data.toData
 import scalus.uplc.PlutusV3
 
@@ -391,6 +391,373 @@ object FormsMachine {
         )
 }
 
+case class Payment(to: PubKeyHash, amount: BigInt) derives FromData, ToData
+
+@Compile
+object Payment
+
+/** Steps with functions that have an operation in them and return a value. */
+@Compile
+object ValuesMachine {
+
+    def checked(amount: BigInt)(using StepContext): BigInt = {
+        requireThat(amount < BigInt(100))
+        requireAuthorizedBy(PubKeyHash(ByteString.fromHex("bb")))
+        amount + BigInt(1)
+    }
+
+    /** Pays each amount down from `n`, and returns their sum. */
+    def countdown(to: PubKeyHash, n: BigInt)(using StepContext): BigInt =
+        if n <= BigInt(0) then BigInt(0)
+        else
+            transfer(to, n)
+            n + countdown(to, n - BigInt(1))
+
+    def paying[A](to: PubKeyHash, value: A)(using StepContext): A = {
+        transfer(to, BigInt(3))
+        value
+    }
+
+    def twice(f: BigInt => BigInt, x: BigInt)(using StepContext): BigInt = {
+        requireBefore(x)
+        f(f(x))
+    }
+
+    def failing(n: BigInt)(using StepContext): BigInt = {
+        requireBefore(n)
+        if n > BigInt(3) then fail("too many") else n
+    }
+
+    private inline def next(s: CounterState, count: BigInt): Option[CounterState] =
+        Option.Some(CounterState(s.owner, count))
+
+    def ofHelper(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) { next(s, checked(checked(s.count)) * checked(BigInt(5))) }
+
+    def unused(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            checked(s.count)
+            val ignored = checked(BigInt(7))
+            next(s, s.count)
+        }
+
+    def ofLocal(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt): BigInt = {
+                transfer(s.owner, amount)
+                amount * BigInt(2)
+            }
+            next(s, pay(BigInt(1)) + pay(s.count))
+        }
+
+    def ofLocalRecursive(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(n: BigInt): List[BigInt] =
+                if n <= BigInt(0) then List.Nil
+                else
+                    transfer(s.owner, n)
+                    List.Cons(n, pay(n - BigInt(1)))
+            next(s, pay(s.count).length)
+        }
+
+    def ofRecursive(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) { next(s, countdown(s.owner, s.count)) }
+
+    def ofGeneric(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val payment = paying(s.owner, Payment(s.owner, s.count))
+            val amounts = paying(s.owner, List(payment.amount, paying(s.owner, BigInt(2))))
+            next(paying(s.owner, s), amounts.head + amounts.length)
+        }
+
+    def ofGenericUnit(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            paying(s.owner, ())
+            paying(s.owner, transfer(s.owner, s.count))
+            next(s, s.count)
+        }
+
+    /** The type parameter of `paying` is a function here, with no operation in it. */
+    def ofGenericFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val add = paying(s.owner, (x: BigInt) => x + s.count)
+            next(s, add(BigInt(10)))
+        }
+
+    def ofBranch(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val n = if s.count > BigInt(0) then checked(s.count) else BigInt(9)
+            transfer(s.owner, n)
+            next(s, n)
+        }
+
+    def ofCondition(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            if checked(s.count) > BigInt(2) then next(s, checked(BigInt(1))) else Option.None
+        }
+
+    def ofOption(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def some(n: BigInt): Option[(BigInt, BigInt)] = {
+                requireBefore(n)
+                if n > BigInt(0) then Option.Some((n, n + BigInt(1))) else Option.None
+            }
+            some(s.count) match
+                case Option.Some((a, b)) => next(s, a * b)
+                case Option.None         => next(s, BigInt(0))
+        }
+
+    def passedOn(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            next(s, twice(x => { transfer(s.owner, x); x + BigInt(1) }, checked(s.count)))
+        }
+
+    def passedLocal(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            def pay(amount: BigInt): Unit = transfer(s.owner, amount)
+            def paid(amount: BigInt): BigInt = {
+                transfer(s.owner, amount)
+                amount
+            }
+            val units = List(BigInt(1), s.count).map(pay)
+            List(s.count).foreach(x => paid(x))
+            next(s, List(BigInt(5), s.count).map(paid).length + units.length)
+        }
+
+    def inMap(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val doubled = List(s.count, BigInt(1), BigInt(2)).map { x =>
+                transfer(s.owner, x)
+                x * BigInt(2)
+            }
+            next(s, doubled.head * BigInt(100) + doubled.length)
+        }
+
+    def inMapToPairs(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val all: List[List[(BigInt, BigInt)]] = List(s.count, BigInt(1)).map { x =>
+                transfer(s.owner, x)
+                if x > BigInt(2) then List((x, x), (x, BigInt(8))) else List.Nil
+            }
+            val none: List[List[(BigInt, BigInt)]] = List(s.count).map { x =>
+                transfer(s.owner, x)
+                List.Nil
+            }
+            next(s, all.head.length * BigInt(10) + none.head.length)
+        }
+
+    def inMapToCases(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val payments = List(s.count, BigInt(1)).map(x => paying(s.owner, Payment(s.owner, x)))
+            val amounts = payments.map { p =>
+                transfer(p.to, p.amount)
+                p.amount
+            }
+            next(s, amounts.head)
+        }
+
+    def inMapToUnit(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val units = List(s.count, BigInt(1)).map(x => transfer(s.owner, x))
+            next(s, units.length)
+        }
+
+    def inFilter(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val kept = List(BigInt(1), s.count, BigInt(3)).filter { x =>
+                transfer(s.owner, x)
+                x > BigInt(2)
+            }
+            next(s, kept.length)
+        }
+
+    def inFind(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val payments = List(Payment(s.owner, s.count), Payment(s.owner, BigInt(5)))
+            payments.find { p =>
+                transfer(p.to, p.amount)
+                p.amount > BigInt(3)
+            } match
+                case Option.Some(p) => next(s, p.amount)
+                case Option.None    => Option.None
+        }
+
+    def inExists(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val found = List(s.count, BigInt(1)).exists { x =>
+                transfer(s.owner, x)
+                x > BigInt(3)
+            }
+            if found then next(s, BigInt(1)) else Option.None
+        }
+
+    def inFoldLeft(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val sum = List(BigInt(1), BigInt(2), s.count).foldLeft(checked(s.count)) { (acc, x) =>
+                transfer(s.owner, acc)
+                acc * BigInt(2) + x
+            }
+            next(s, sum)
+        }
+
+    def inFoldRight(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val sum = List(BigInt(1), BigInt(2), s.count).foldRight(BigInt(1)) { (x, acc) =>
+                transfer(s.owner, acc)
+                acc * BigInt(2) + x
+            }
+            next(s, sum)
+        }
+
+    def inNested(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val sums = List(s.count, BigInt(1)).map { x =>
+                List(BigInt(2), BigInt(3)).foldLeft(x) { (acc, y) =>
+                    transfer(s.owner, x * y)
+                    acc + checked(y)
+                }
+            }
+            next(s, sums.head)
+        }
+
+    def inOptionMap(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val some = if s.count > BigInt(0) then Option.Some(s.count) else Option.None
+            some.map { x =>
+                transfer(s.owner, x)
+                CounterState(s.owner, x + BigInt(1))
+            }
+        }
+
+    def bounded(n: BigInt)(using StepContext): BigInt =
+        Spec.ensuring {
+            requireThat(n < BigInt(50))
+            n + BigInt(1)
+        }(r => r <= BigInt(50))
+
+    def withGuarantee(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) { next(s, bounded(bounded(s.count))) }
+
+    def withFail(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) { next(s, failing(s.count)) }
+
+    def adder(n: BigInt)(using StepContext): BigInt => BigInt = {
+        requireThat(n > BigInt(0))
+        (x: BigInt) => x + n
+    }
+
+    def ofFunction(s: CounterState, env: Env): Option[Step[CounterState]] =
+        machine(env) {
+            val add = adder(s.count)
+            next(s, add(BigInt(1)))
+        }
+
+    def ofHelperIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofHelper(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def unusedIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          unused(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofLocalIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofLocal(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofLocalRecursiveIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofLocalRecursive(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofRecursiveIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofRecursive(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofGenericIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofGeneric(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofGenericUnitIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofGenericUnit(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofGenericFunctionIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofGenericFunction(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofBranchIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofBranch(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofConditionIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofCondition(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def ofOptionIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          ofOption(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def passedOnIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          passedOn(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def passedLocalIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          passedLocal(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inMapIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inMap(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inMapToPairsIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inMapToPairs(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inMapToCasesIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inMapToCases(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inMapToUnitIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inMapToUnit(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inFilterIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inFilter(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inFindIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inFind(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inExistsIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inExists(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inFoldLeftIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inFoldLeft(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inFoldRightIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inFoldRight(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inNestedIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inNested(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def inOptionMapIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          inOptionMap(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def withGuaranteeIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withGuarantee(s.to[CounterState], env.to[Env]).toData == expected
+        )
+    def withFailIs(s: Data, env: Data, expected: Data): Unit =
+        scalus.cardano.onchain.plutus.prelude.require(
+          withFail(s.to[CounterState], env.to[Env]).toData == expected
+        )
+}
+
 class StepFormsSpec extends AnyFunSuite {
 
     given Options = Options.release.copy(sirPasses = Seq(ThreadStepContext))
@@ -447,6 +814,7 @@ class StepFormsSpec extends AnyFunSuite {
                 case scala.util.Success(expected) =>
                     val result = run(expected)
                     assert(result.isSuccess, s"at $s: $result")
+                    assert(!run(other).isSuccess, s"another result is accepted at $s")
                 case scala.util.Failure(_) =>
                     // what the step would give without its check
                     assert(!run(whereItThrows(s)).isSuccess, s"at $s")
@@ -597,11 +965,122 @@ class StepFormsSpec extends AnyFunSuite {
             assert(error.getMessage.contains("outside a step"))
     }
 
-    test("a function with an operation that returns a value is refused") {
-        val error = intercept[StepFormNotSupported](
-          ThreadStepContext(compile(FormsMachine.withValue))
+    for (name, check) <- Seq[(String, () => Unit)](
+          "ofHelper" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofHelperIs), ValuesMachine.ofHelper)
+          ),
+          "unused" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.unusedIs), ValuesMachine.unused)
+          ),
+          "ofLocal" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofLocalIs), ValuesMachine.ofLocal)
+          ),
+          "ofLocalRecursive" -> (() =>
+              agrees(
+                PlutusV3.compile(ValuesMachine.ofLocalRecursiveIs),
+                ValuesMachine.ofLocalRecursive
+              )
+          ),
+          "ofRecursive" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofRecursiveIs), ValuesMachine.ofRecursive)
+          ),
+          "ofGeneric" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofGenericIs), ValuesMachine.ofGeneric)
+          ),
+          "ofGenericUnit" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofGenericUnitIs), ValuesMachine.ofGenericUnit)
+          ),
+          "ofGenericFunction" -> (() =>
+              agrees(
+                PlutusV3.compile(ValuesMachine.ofGenericFunctionIs),
+                ValuesMachine.ofGenericFunction
+              )
+          ),
+          "ofBranch" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofBranchIs), ValuesMachine.ofBranch)
+          ),
+          "ofCondition" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofConditionIs), ValuesMachine.ofCondition)
+          ),
+          "ofOption" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.ofOptionIs), ValuesMachine.ofOption)
+          ),
+          "passedOn" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.passedOnIs), ValuesMachine.passedOn)
+          ),
+          "passedLocal" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.passedLocalIs), ValuesMachine.passedLocal)
+          ),
+          "inMap" -> (() => agrees(PlutusV3.compile(ValuesMachine.inMapIs), ValuesMachine.inMap)),
+          "inMapToPairs" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inMapToPairsIs), ValuesMachine.inMapToPairs)
+          ),
+          "inMapToCases" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inMapToCasesIs), ValuesMachine.inMapToCases)
+          ),
+          "inMapToUnit" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inMapToUnitIs), ValuesMachine.inMapToUnit)
+          ),
+          "inFilter" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inFilterIs), ValuesMachine.inFilter)
+          ),
+          "inFind" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inFindIs), ValuesMachine.inFind)
+          ),
+          "inExists" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inExistsIs), ValuesMachine.inExists)
+          ),
+          "inFoldLeft" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inFoldLeftIs), ValuesMachine.inFoldLeft)
+          ),
+          "inFoldRight" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inFoldRightIs), ValuesMachine.inFoldRight)
+          ),
+          "inNested" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inNestedIs), ValuesMachine.inNested)
+          ),
+          "inOptionMap" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.inOptionMapIs), ValuesMachine.inOptionMap)
+          ),
+          "withGuarantee" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.withGuaranteeIs), ValuesMachine.withGuarantee)
+          ),
+          "withFail" -> (() =>
+              agrees(PlutusV3.compile(ValuesMachine.withFailIs), ValuesMachine.withFail)
+          ),
         )
-        assert(error.getMessage.contains("returns a value"))
+    do test(s"a function with an operation that returns a value is threaded: $name")(check())
+
+    test("a recursion in the last place stays there") {
+        def head(sir: SIR): String = sir match
+            case SIR.Apply(f, _, _, _)          => head(f)
+            case SIR.Var(name, _, _)            => name
+            case SIR.ExternalVar(_, name, _, _) => name
+            case _                              => ""
+        val foldLeft = "scalus.cardano.onchain.plutus.prelude.List$.foldLeft$threaded"
+        val threaded = ThreadStepContext(compile(ValuesMachine.inFoldLeft))
+        val (calls, takenApart) = SIR.accumulate[(Int, Int)](
+          threaded,
+          (0, 0),
+          Set.empty,
+          (node, _, found) =>
+              node match
+                  case SIR.Match(scrutinee, _, _, _) if head(scrutinee).startsWith(foldLeft) =>
+                      (found._1, found._2 + 1)
+                  case v: SIR.ExternalVar if v.name.startsWith(foldLeft) => (found._1 + 1, found._2)
+                  case v: SIR.Var if v.name.startsWith(foldLeft)         => (found._1 + 1, found._2)
+                  case _                                                 => found
+        )
+        // the call in the step, whose result is taken apart, and the one in the definition
+        assert(calls == 2)
+        assert(takenApart == 1)
+    }
+
+    test("a function with an operation that returns a function is refused") {
+        val error = intercept[StepFormNotSupported](
+          ThreadStepContext(compile(ValuesMachine.ofFunction))
+        )
+        assert(error.getMessage.contains("returns a function"))
     }
 
     test("an operation under && is refused") {
@@ -626,6 +1105,7 @@ class StepFormsSpec extends AnyFunSuite {
         val forms: Seq[Report] = Seq[SIR](
           compile(StepThreaded.start),
           compile(StepThreaded.accepted),
+          compile(StepThreaded.returned),
           compile(StepThreaded.requireAuthorizedBy),
           compile(StepThreaded.requireBefore),
           compile(StepThreaded.requireAfter),
@@ -650,6 +1130,33 @@ class StepFormsSpec extends AnyFunSuite {
           "withModuleFunction" -> compile(GenericsMachine.withModuleFunction),
           "withTwoTypes" -> compile(GenericsMachine.withTwoTypes),
           "withLocalFunction" -> compile(GenericsMachine.withLocalFunction),
+          "withValue" -> compile(FormsMachine.withValue),
+          "ofHelper" -> compile(ValuesMachine.ofHelper),
+          "unused" -> compile(ValuesMachine.unused),
+          "ofLocal" -> compile(ValuesMachine.ofLocal),
+          "ofLocalRecursive" -> compile(ValuesMachine.ofLocalRecursive),
+          "ofRecursive" -> compile(ValuesMachine.ofRecursive),
+          "ofGeneric" -> compile(ValuesMachine.ofGeneric),
+          "ofGenericUnit" -> compile(ValuesMachine.ofGenericUnit),
+          "ofGenericFunction" -> compile(ValuesMachine.ofGenericFunction),
+          "ofBranch" -> compile(ValuesMachine.ofBranch),
+          "ofCondition" -> compile(ValuesMachine.ofCondition),
+          "ofOption" -> compile(ValuesMachine.ofOption),
+          "passedOn" -> compile(ValuesMachine.passedOn),
+          "passedLocal" -> compile(ValuesMachine.passedLocal),
+          "inMap" -> compile(ValuesMachine.inMap),
+          "inMapToPairs" -> compile(ValuesMachine.inMapToPairs),
+          "inMapToCases" -> compile(ValuesMachine.inMapToCases),
+          "inMapToUnit" -> compile(ValuesMachine.inMapToUnit),
+          "inFilter" -> compile(ValuesMachine.inFilter),
+          "inFind" -> compile(ValuesMachine.inFind),
+          "inExists" -> compile(ValuesMachine.inExists),
+          "inFoldLeft" -> compile(ValuesMachine.inFoldLeft),
+          "inFoldRight" -> compile(ValuesMachine.inFoldRight),
+          "inNested" -> compile(ValuesMachine.inNested),
+          "inOptionMap" -> compile(ValuesMachine.inOptionMap),
+          "withGuarantee" -> compile(ValuesMachine.withGuarantee),
+          "withFail" -> compile(ValuesMachine.withFail),
           "ofItsOwn" -> compile(OwnOperationMachine.ofItsOwn)
         )
         // an implicit step of the program can be at another place after the pass: the value of a

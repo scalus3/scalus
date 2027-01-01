@@ -1,9 +1,19 @@
 package scalus.statemachine
 
-import scalus.compiler.Compile
+import scalus.compiler.{Compile, UplcRepr, UplcRepresentation}
 import scalus.cardano.onchain.plutus.prelude.*
 import scalus.cardano.onchain.plutus.v1.{PosixTime, PubKeyHash}
 import scalus.uplc.builtin.Data
+
+/** What a function with an operation in it returns after the pass, where it returns a value: the
+  * value, and what the step has asked for so far. Generic code returns one of a type it does not
+  * know, as `map` with an operation in its function does, so the form does not depend on `A`.
+  */
+@UplcRepr(UplcRepresentation.UplcConstrOnTypeVarRepr)
+case class Returned[+A](value: A, out: Out)
+
+@Compile
+object Returned
 
 /** The operations as the pass puts them: functions of what the step has asked for so far. */
 @Compile
@@ -27,4 +37,6 @@ object StepThreaded {
 
     def accepted[S](next: Option[S], out: Out): Option[Step[S]] =
         Option.Some(Step(next, out.requires, out.transfers))
+
+    def returned[A](value: A, out: Out): Returned[A] = Returned(value, out)
 }

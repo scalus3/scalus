@@ -1,8 +1,9 @@
 package scalus.statemachine
 
 import scalus.compiler.compile
-import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, DataDecl, SIR, SIRType, SirPass}
+import scalus.compiler.sir.{AnnotatedSIR, AnnotationsDecl, Binding, ConstrDecl, DataDecl, SIR, SIRType, SirPass}
 import scalus.compiler.sir.transform.EraseSpecifications
+import scalus.compiler.sir.typing.Types
 
 import scala.collection.mutable
 
@@ -22,19 +23,20 @@ final class StepFormNotSupported(message: String) extends RuntimeException(messa
   *   - A branch with an operation in it gives its value and its `Out` to the lines after it, which
   *     are a local function where they are more than the end of the step.
   *   - A function with an operation in it takes an `Out` after its parameters and returns the `Out`
-  *     after it: a lambda, a local function, and a function that is given the context.
-  *   - A function that is given such a function, as `foreach` is, gets a second definition, made
-  *     from its own, in which that parameter is threaded.
+  *     after it: a lambda, a local function, and a function that is given the context. One that
+  *     returns a value returns both, as a [[Returned]].
+  *   - A function that is given such a function, as `foreach` and `map` are, gets a second
+  *     definition, made from its own, in which that parameter is threaded.
   *   - An arm of a `match` that is reached from several places, which the compiler plugin makes a
   *     function, takes an `Out` after its parameters and gives what the lines after the `match`
   *     give.
   *
   * Not threaded, and refused with a [[StepFormNotSupported]]: a function with an operation that
-  * returns a value, a read in a function outside the step, an operation under `&&`, `||` or a lazy
-  * value, an operation in a specification clause, a context or a function with an operation that is
-  * kept in data or returned, and a local function that uses the context of the step around it and
-  * is given a function with an operation. The last is threaded where the local function is given
-  * the context too, with `(using StepContext)`.
+  * returns a function, a read in a function outside the step, an operation under `&&`, `||` or a
+  * lazy value, an operation in a specification clause, a context or a function with an operation
+  * that is kept in data or returned, and a local function that uses the context of the step around
+  * it and is given a function with an operation. The last is threaded where the local function is
+  * given the context too, with `(using StepContext)`.
   *
   * Nothing in a clause may change what the step gives, as the clause is no part of the script. A
   * read can: it rejects the step where there is nothing to read, which would then be off-chain
@@ -75,12 +77,16 @@ object ThreadStepContext extends SirPass {
         /** The context: the argument is left out. */
         case Context
 
-        /** A function of this many parameters with an operation in it. */
-        case Function(arity: Int)
+        /** A function of this many parameters with an operation in it. `withValue` where the
+          * function it is given to takes one that returns a value.
+          */
+        case Function(arity: Int, withValue: Boolean)
     }
 
-    /** A function with an operation in it, as it is after the pass. */
-    private case class Threaded(arity: Int, tp: SIRType)
+    /** A function with an operation in it, as it is after the pass. `withValue` where it returns a
+      * value, and so a [[Returned]].
+      */
+    private case class Threaded(arity: Int, tp: SIRType, withValue: Boolean)
 
     /** An arm of a `match` that several places call, with an operation in it, as it is after the
       * pass. It has the lines after the `match` in it, so it is called only where `rest` is what
@@ -125,9 +131,32 @@ object ThreadStepContext extends SirPass {
     }
 
     /** The lines after an expression, given its value and the `Out` after it. `small` where they
-      * are the end only, so that each branch can have them.
+      * are the end only, so that each branch can have them. `returns` is the type of the value
+      * where they only return it with its `Out`, as a [[Returned]].
       */
-    private case class Rest(build: (AnnotatedSIR, AnnotatedSIR) => SIR, small: Boolean)
+    private case class Rest(
+        build: (AnnotatedSIR, AnnotatedSIR) => SIR,
+        small: Boolean,
+        returns: Option[SIRType] = Option.empty
+    )
+
+    /** The type that a function of `arity` parameters returns. */
+    private def resultOf(tp: SIRType, arity: Int, at: AnnotationsDecl): SIRType = tp match
+        case SIRType.TypeLambda(_, body)      => resultOf(body, arity, at)
+        case SIRType.Fun(_, out) if arity > 0 => resultOf(out, arity - 1, at)
+        case _: SIRType.Fun                   => returnsFunction(tp, at)
+        case other if arity == 0              => other
+        case other =>
+            unsupported(
+              s"a function with an operation is given where a value of type ${other.show} is expected",
+              at
+            )
+
+    private def returnsFunction(tp: SIRType, at: AnnotationsDecl): Nothing =
+        unsupported(
+          s"a function with an operation returns a function, of type ${tp.show}",
+          at
+        )
 
     /** Whether a variable of `names` is free in `sir`. */
     private def mentions(sir: SIR, names: Set[String]): Boolean =
@@ -240,6 +269,7 @@ object ThreadStepContext extends SirPass {
         lazy val observe: SIR = compile(StepThreaded.observe)
         lazy val start: SIR = compile(StepThreaded.start)
         lazy val accepted: SIR = compile(StepThreaded.accepted)
+        lazy val returned: SIR = compile(StepThreaded.returned)
 
         def of(operation: String): SIR = operation match
             case "requireAuthorizedBy" => requireAuthorizedBy
@@ -281,6 +311,53 @@ object ThreadStepContext extends SirPass {
             case SIRType.Fun(_, out) => out
             case other => throw new IllegalStateException(s"the type of start: ${other.show}")
 
+        /** A [[Returned]], as the plugin makes it. */
+        private lazy val returnedPair: SIR.Constr = {
+            val (decls, body) = declarations(Forms.returned)
+            decls.foreach(d => usedDeclarations.getOrElseUpdate(d.name, d))
+            def made(sir: SIR): Option[SIR.Constr] = sir match
+                case constr: SIR.Constr        => Some(constr)
+                case SIR.Cast(term, _, _)      => made(term)
+                case SIR.LamAbs(_, term, _, _) => made(term)
+                case SIR.Let(bindings, inner, _, _) =>
+                    bindings.flatMap(b => made(b.value)).headOption.orElse(made(inner))
+                case _ => None
+            made(body).getOrElse(
+              throw new IllegalStateException("no Returned in the compiled form of returned")
+            )
+        }
+
+        private lazy val returnedDecl: ConstrDecl = returnedPair.tp match
+            case SIRType.CaseClass(decl, _, _) => decl
+            case other => throw new IllegalStateException(s"the type of Returned: ${other.show}")
+
+        /** The type of [[Returned]] with a value of type `value`. */
+        private def returnedType(value: SIRType): SIRType =
+            SIRType.CaseClass(returnedDecl, scala.List(value), None)
+
+        /** What a function with an operation returns after the pass, where it returned `value`. */
+        private def returnedOrOut(value: SIRType, withValue: Boolean): SIRType =
+            if withValue then returnedType(value) else outType
+
+        /** The end of a function with an operation, that returns a value of type `tp`. */
+        private def end(tp: SIRType, withValue: Boolean): Rest =
+            if !withValue then Rest(discard, small = true)
+            else
+                Rest(
+                  (value, out) =>
+                      if tp == SIRType.Unit then refuseUncalled(value)
+                      SIR.Constr(
+                        returnedPair.name,
+                        returnedPair.data,
+                        scala.List(value, out),
+                        returnedType(tp),
+                        value.anns
+                      )
+                  ,
+                  small = true,
+                  returns = Some(tp)
+                )
+
         /** A form of [[StepThreaded]], as linked code refers to a definition: its definition, and
           * those of what it calls, are bound around the program under their own names. A pass that
           * nests the definitions again, as `EraseSpecifications` does, follows an `ExternalVar`
@@ -314,19 +391,21 @@ object ThreadStepContext extends SirPass {
         private def applied(f: AnnotatedSIR, args: scala.List[AnnotatedSIR]): AnnotatedSIR =
             args.foldLeft(f)((fun, arg) => annotated(fun $ arg))
 
-        /** `f`, a function that gives the next `Out`, applied to `args`, each with the type of the
-          * node that applies it, then to `out`. The types are those of the call that this one
-          * replaces, threaded: where `f` has type parameters, they have the types it is called at.
+        /** `f`, a threaded function, applied to `args`, each with the type of the node that applies
+          * it, then to `out`, which gives a value of type `result`. The types are those of the call
+          * that this one replaces, threaded: where `f` has type parameters, they have the types it
+          * is called at.
           */
         private def appliedTo(
             f: AnnotatedSIR,
             args: scala.List[(AnnotatedSIR, SIRType)],
-            out: AnnotatedSIR
+            out: AnnotatedSIR,
+            result: SIRType
         ): AnnotatedSIR = {
             val called = args.foldLeft(f) { case (fun, (arg, tp)) =>
                 SIR.Apply(fun, arg, tp, f.anns)
             }
-            SIR.Apply(called, out, outType, f.anns)
+            SIR.Apply(called, out, result, f.anns)
         }
 
         def program(sir: SIR): SIR = {
@@ -436,7 +515,7 @@ object ThreadStepContext extends SirPass {
         }
 
         /** The definition of a function with some of its arguments threaded: it takes an `Out`
-          * after its parameters, and returns the `Out` after it.
+          * after its parameters, and returns the `Out` after it, with its value if it has one.
           */
         private def secondDefinition(
             binding: Binding,
@@ -445,66 +524,69 @@ object ThreadStepContext extends SirPass {
             scope: Scope
         ): Binding = {
             val (lambdas, body) = lambda(binding.value)
-            val at = lambdas.headOption.map(_.anns).getOrElse(none)
-            if lambdas.length != args.length then
-                unsupported(
-                  s"the function ${binding.name} of ${lambdas.length} parameters is given ${args.length} arguments, one of them with an operation",
-                  at
-                )
-            if body.tp != SIRType.Unit then
-                unsupported(
-                  s"the function ${binding.name} is given an operation and returns a value of type ${body.tp.show}",
-                  at
-                )
-            var inner = scope.copy(env = None, result = outType).hides(lambdas.map(_.param.name))
+            val withValue = returnsValue(binding)
+            var inner = scope
+                .copy(env = None, result = returnedOrOut(body.tp, withValue))
+                .hides(lambdas.map(_.param.name))
+            // the type parameters of a parameter that is left out are those of the next one
+            var typeParams = scala.List.empty[SIRType.TypeVar]
             val params = lambdas.zip(args).flatMap { (lam, arg) =>
-                arg match
+                typeParams = typeParams ++ lam.typeParams
+                val param = arg match
                     case Arg.Plain => Some(lam.param)
                     case Arg.Context =>
                         inner = inner.copy(contexts = inner.contexts + lam.param.name)
                         None
-                    case Arg.Function(arity) =>
-                        val tp = threadedType(lam.param.tp, arity, lam.anns)
+                    case Arg.Function(arity, paramWithValue) =>
+                        val tp = threadedType(lam.param.tp, arity, paramWithValue, lam.anns)
                         inner = inner.copy(functions =
-                            inner.functions + (lam.param.name -> Threaded(arity, tp))
+                            inner.functions +
+                                (lam.param.name -> Threaded(arity, tp, paramWithValue))
                         )
                         Some(SIR.Var(lam.param.name, tp, lam.param.anns))
+                param.map { p =>
+                    val own = typeParams
+                    typeParams = scala.Nil
+                    p -> own
+                }
             }
             val out = SIR.Var(fresh("out"), outType, none)
-            val threaded = SIR.LamAbs(
+            val threaded: AnnotatedSIR = SIR.LamAbs(
               out,
-              thread(body, out, inner, Rest(discard, small = true)),
-              scala.Nil,
+              thread(body, out, inner, end(body.tp, withValue)),
+              typeParams,
               none
             )
-            val typeParams = lambdas.flatMap(_.typeParams)
-            val value = params match
-                case scala.Nil => SIR.LamAbs(threaded.param, threaded.term, typeParams, none)
-                case first :: others =>
-                    SIR.LamAbs(
-                      first,
-                      others.foldRight(threaded: AnnotatedSIR)((param, term) =>
-                          SIR.LamAbs(param, term, scala.Nil, none)
-                      ),
-                      typeParams,
-                      none
-                    )
+            val value = params.foldRight(threaded) { case ((param, own), term) =>
+                SIR.LamAbs(param, term, own, none)
+            }
             Binding(name, value.tp, value)
         }
 
-        /** The type of a function of `arity` parameters that returns `Unit`, threaded. */
-        private def threadedType(tp: SIRType, arity: Int, at: AnnotationsDecl): SIRType =
+        /** Whether the function of `binding` returns a value. It is told by the definition: where a
+          * function is called, a type parameter that it returns can be `Unit`.
+          */
+        private def returnsValue(binding: Binding): Boolean = {
+            val (lambdas, body) = lambda(binding.value)
+            if SIRType.isPolyFunOrFun(body.tp) then
+                returnsFunction(body.tp, lambdas.headOption.map(_.anns).getOrElse(none))
+            body.tp != SIRType.Unit
+        }
+
+        /** The type of a function of `arity` parameters, threaded. */
+        private def threadedType(
+            tp: SIRType,
+            arity: Int,
+            withValue: Boolean,
+            at: AnnotationsDecl
+        ): SIRType =
             tp match
                 case SIRType.TypeLambda(params, body) =>
-                    SIRType.TypeLambda(params, threadedType(body, arity, at))
+                    SIRType.TypeLambda(params, threadedType(body, arity, withValue, at))
                 case SIRType.Fun(in, out) if arity > 0 =>
-                    SIRType.Fun(in, threadedType(out, arity - 1, at))
-                case SIRType.Unit if arity == 0 => SIRType.Fun(outType, outType)
+                    SIRType.Fun(in, threadedType(out, arity - 1, withValue, at))
                 case other =>
-                    unsupported(
-                      s"a function with an operation returns a value, of type ${other.show}",
-                      at
-                    )
+                    SIRType.Fun(outType, returnedOrOut(resultOf(other, arity, at), withValue))
 
         /** A term with no operation of this step in it. A step inside it is threaded. */
         private def plain(sir: SIR, scope: Scope): SIR = sir match
@@ -683,6 +765,8 @@ object ThreadStepContext extends SirPass {
                                 )
                             }
                         }
+                    case SIR.Cast(term, tp, _) if Types.equal(term.tp, tp) =>
+                        thread(term, out, scope, rest)
                     case SIR.Cast(term, tp, anns) =>
                         thread(
                           term,
@@ -746,17 +830,24 @@ object ThreadStepContext extends SirPass {
                 )
             case _ => lines
 
-        /** `after` where `value`, of type `Unit`, is not used. It is still evaluated, as it can be
-          * a check that fails. A function in its place is a check that nothing calls: it is
-          * refused, as the script would accept what the check rejects.
+        /** Refuses a function in the place of `value`, of type `Unit`: it is a check that nothing
+          * calls, and the script would accept what the check rejects.
           */
-        private def discard(value: AnnotatedSIR, after: AnnotatedSIR): AnnotatedSIR =
+        private def refuseUncalled(value: AnnotatedSIR): Unit = unguaranteed(value) match
+            case function if SIRType.isPolyFunOrFun(function.tp) =>
+                unsupported(
+                  s"a value of type ${function.tp.show} ends a branch or a function with an operation, where a value of type Unit is expected: it is a function that is not called",
+                  function.anns
+                )
+            case SIR.Cast(term, _, _) => refuseUncalled(term)
+            case _                    => ()
+
+        /** `after` where `value`, of type `Unit`, is not used. It is still evaluated, as it can be
+          * a check that fails.
+          */
+        private def discard(value: AnnotatedSIR, after: AnnotatedSIR): AnnotatedSIR = {
+            refuseUncalled(value)
             unguaranteed(value) match
-                case function if SIRType.isPolyFunOrFun(function.tp) =>
-                    unsupported(
-                      s"a value of type ${function.tp.show} ends a branch or a function with an operation, where a value of type Unit is expected: it is a function that is not called",
-                      function.anns
-                    )
                 case _: SIR.Const | _: SIR.Var => annotated(guaranteed(value, after))
                 case SIR.Cast(term, _, _) if unguaranteed(value) eq value => discard(term, after)
                 case _ =>
@@ -766,6 +857,7 @@ object ThreadStepContext extends SirPass {
                       SIR.LetFlags.None,
                       value.anns
                     )
+        }
 
         /** The lines after a branch. Where they are more than the end, they are a local function of
           * the branch's value and of the `Out` after it, which each branch calls.
@@ -892,13 +984,18 @@ object ThreadStepContext extends SirPass {
                 val inner = hidden.copy(functions = hidden.functions ++ let.bindings.collect {
                     case b if threadedNames(b.name) =>
                         val arity = lambda(b.value)._1.length
-                        b.name -> Threaded(arity, threadedType(b.tp, arity, let.anns))
+                        val withValue = returnsValue(b)
+                        b.name -> Threaded(
+                          arity,
+                          threadedType(b.tp, arity, withValue, let.anns),
+                          withValue
+                        )
                 })
                 val withPlain =
                     withDefinitions(inner, let.bindings.filterNot(b => threadedNames(b.name)))
                 val rewritten = let.bindings.map { b =>
                     if threadedNames(b.name) then
-                        val value = threadedFunction(b.value, withPlain, let.anns)
+                        val value = threadedFunction(b.value, returnsValue(b), withPlain)
                         Binding(b.name, value.tp, value)
                     else Binding(b.name, b.tp, plain(b.value, withPlain))
                 }
@@ -929,7 +1026,8 @@ object ThreadStepContext extends SirPass {
                                     withSecond(scala.List(b), inBody, lines(tail, out, inBody))
                                 bound(rewritten, dropped, body, let.flags, let.anns)
                             else if b.value.isInstanceOf[SIR.LamAbs] then
-                                val value = threadedFunction(b.value, scope, let.anns)
+                                val withValue = returnsValue(b)
+                                val value = threadedFunction(b.value, withValue, scope)
                                 val arity = lambda(b.value)._1.length
                                 bind(
                                   value,
@@ -938,7 +1036,8 @@ object ThreadStepContext extends SirPass {
                                     tail,
                                     out,
                                     after.copy(functions =
-                                        after.functions + (b.name -> Threaded(arity, value.tp))
+                                        after.functions +
+                                            (b.name -> Threaded(arity, value.tp, withValue))
                                     )
                                   )
                                 )
@@ -989,20 +1088,17 @@ object ThreadStepContext extends SirPass {
                 case _ => unsupported("an operation of a step in a lazy value", let.anns)
 
         /** A function with an operation in it: it takes an `Out` after its parameters, and returns
-          * the `Out` after it.
+          * the `Out` after it, with its value where `withValue`.
           */
-        private def threadedFunction(sir: SIR, scope: Scope, at: AnnotationsDecl): AnnotatedSIR = {
+        private def threadedFunction(sir: SIR, withValue: Boolean, scope: Scope): AnnotatedSIR = {
             val (lambdas, body) = lambda(sir)
-            if body.tp != SIRType.Unit then
-                unsupported(
-                  s"a function with an operation returns a value, of type ${body.tp.show}",
-                  lambdas.headOption.map(_.anns).getOrElse(at)
-                )
             val out = SIR.Var(fresh("out"), outType, none)
-            val inner = scope.hides(lambdas.map(_.param.name)).copy(result = outType)
+            val inner = scope
+                .hides(lambdas.map(_.param.name))
+                .copy(result = returnedOrOut(body.tp, withValue))
             val threaded: AnnotatedSIR = SIR.LamAbs(
               out,
-              thread(body, out, inner, Rest(discard, small = true)),
+              thread(body, out, inner, end(body.tp, withValue)),
               scala.Nil,
               none
             )
@@ -1051,7 +1147,14 @@ object ThreadStepContext extends SirPass {
                                 rest.build(applied(form("observe"), values :+ env), after)
                             case "requireAuthorizedBy" | "requireBefore" | "requireAfter" |
                                 "transfer" =>
-                                next(applied(form(operation), values :+ after), rest, anns)
+                                next(
+                                  applied(form(operation), values :+ after),
+                                  SIRType.Unit,
+                                  withValue = false,
+                                  rest,
+                                  scope,
+                                  anns
+                                )
                             case other => unsupported(s"the operation $other", anns)
                     )
                 case Some(name) if statementClauses(name) && args.length == 1 =>
@@ -1097,9 +1200,9 @@ object ThreadStepContext extends SirPass {
                           s"the function $name, with an operation, is given ${args.length} of its ${function.arity} arguments",
                           anns
                         )
-                    args.map(threadedArg(_, scope)).find(_ != Arg.Plain).foreach { kind =>
+                    args.find(isThreaded(_, scope)).foreach { arg =>
                         val what =
-                            if kind == Arg.Context then "the context"
+                            if isContext(arg, scope) then "the context"
                             else "a function with an operation"
                         unsupported(
                           s"the function $name is given $what, and also uses the context, or a function with an operation, from around it: make all of these its parameters, the context with `(using StepContext)`",
@@ -1107,46 +1210,64 @@ object ThreadStepContext extends SirPass {
                         )
                     }
                     val types = applies.zipWithIndex.map((node, i) =>
-                        threadedType(node.tp, function.arity - i - 1, anns)
+                        threadedType(node.tp, function.arity - i - 1, function.withValue, anns)
                     )
                     valuesOf(args, out, scope, anns)((values, after) =>
                         next(
                           appliedTo(
                             SIR.Var(name, function.tp, head.anns),
                             values.zip(types),
-                            after
+                            after,
+                            returnedOrOut(apply.tp, function.withValue)
                           ),
+                          apply.tp,
+                          function.withValue,
                           rest,
+                          scope,
                           anns
                         )
                     )
                 case Some(name)
-                    if scope.definitions
-                        .contains(name) && args.exists(threadedArg(_, scope) != Arg.Plain) =>
-                    val kinds = args.map(threadedArg(_, scope))
-                    val second = asked.getOrElseUpdate((name, kinds), fresh(name))
-                    val tp = secondType(head.tp, kinds, anns)
-                    if args.zip(kinds)
-                            .exists((arg, kind) =>
-                                kind == Arg.Plain && mentions(arg, scope.effects)
-                            )
-                    then
+                    if scope.definitions.contains(name) && args.exists(isThreaded(_, scope)) =>
+                    val binding = scope.definitions(name)
+                    val lambdas = lambda(binding.value)._1
+                    if lambdas.length != args.length then
                         unsupported(
-                          s"the function $name is given a function with an operation, and an argument with an operation in it",
+                          s"the function $name of ${lambdas.length} parameters is given ${args.length} arguments, one of them with an operation",
                           anns
                         )
-                    val values = applies.zip(kinds).zipWithIndex.collect {
-                        case ((node, kind), i) if kind != Arg.Context =>
-                            val value =
-                                if kind == Arg.Plain then annotated(plain(node.arg, scope))
-                                else function(node.arg, scope, anns)
-                            value -> secondType(node.tp, kinds.drop(i + 1), anns)
-                    }
+                    val withValue = returnsValue(binding)
+                    val kinds = args
+                        .zip(lambdas)
+                        .map((arg, lam) => threadedArg(arg, lam.param.tp, scope, anns))
+                    val second = asked.getOrElseUpdate((name, kinds), fresh(name))
+                    val tp = secondType(head.tp, kinds, withValue, anns)
                     val secondRef = head match
                         case SIR.ExternalVar(module, _, _, at) =>
                             SIR.ExternalVar(module, second, tp, at)
                         case _ => SIR.Var(second, tp, head.anns)
-                    next(appliedTo(secondRef, values, out), rest, anns)
+                    val parameters = applies.zip(kinds)
+                    // making a function has no effect, so only the other arguments are lines
+                    val lines = parameters.collect { case (node, Arg.Plain) => annotated(node.arg) }
+                    valuesOf(lines, out, scope, anns) { (values, last) =>
+                        val value = values.iterator
+                        val passed = parameters.zipWithIndex.flatMap { case ((node, kind), i) =>
+                            val arg = kind match
+                                case Arg.Context => None
+                                case Arg.Plain   => Some(value.next())
+                                case Arg.Function(_, paramWithValue) =>
+                                    Some(function(node.arg, paramWithValue, scope))
+                            arg.map(_ -> secondType(node.tp, kinds.drop(i + 1), withValue, anns))
+                        }
+                        next(
+                          appliedTo(secondRef, passed, last, returnedOrOut(apply.tp, withValue)),
+                          apply.tp,
+                          withValue,
+                          rest,
+                          scope,
+                          anns
+                        )
+                    }
                 case _ =>
                     if isContext(head, scope) || args.exists(isContext(_, scope)) then
                         unsupported(
@@ -1166,49 +1287,126 @@ object ThreadStepContext extends SirPass {
                     )
         }
 
-        /** The lines after a call that gives the next `Out`. */
-        private def next(call: AnnotatedSIR, rest: Rest, anns: AnnotationsDecl): SIR = {
+        /** The lines after a call of a threaded function, which gives the next `Out`, and a value
+          * of type `tp` where `withValue`. A call that ends a function is what that function
+          * returns, so that a recursion in the last place, as in `foldLeft`, stays there.
+          */
+        private def next(
+            call: AnnotatedSIR,
+            tp: SIRType,
+            withValue: Boolean,
+            rest: Rest,
+            scope: Scope,
+            anns: AnnotationsDecl
+        ): SIR = {
             val out = SIR.Var(fresh("out"), outType, none)
-            SIR.Let(
-              scala.List(Binding(out.name, outType, call)),
-              rest.build(SIR.Const.unit(anns), out),
-              SIR.LetFlags.None,
-              anns
-            )
+            if !withValue then
+                SIR.Let(
+                  scala.List(Binding(out.name, outType, call)),
+                  rest.build(SIR.Const.unit(anns), out),
+                  SIR.LetFlags.None,
+                  anns
+                )
+            else if rest.returns.exists(Types.equal(_, tp)) then call
+            else
+                val value = SIR.Var(fresh("value"), tp, none)
+                SIR.Match(
+                  call,
+                  scala.List(
+                    SIR.Case(
+                      SIR.Pattern.Constr(
+                        returnedDecl,
+                        scala.List(value.name, out.name),
+                        scala.List(tp)
+                      ),
+                      rest.build(if tp == SIRType.Unit then SIR.Const.unit(anns) else value, out),
+                      anns
+                    )
+                  ),
+                  scope.result,
+                  anns
+                )
         }
 
-        /** How an argument of a call of a function with a definition is threaded. */
-        private def threadedArg(arg: AnnotatedSIR, scope: Scope): Arg = arg match
-            case _ if isContext(arg, scope) => Arg.Context
-            case SIR.Var(name, _, _) if scope.functions.contains(name) =>
-                Arg.Function(scope.functions(name).arity)
-            case lam: SIR.LamAbs if mentions(lam, scope.effects) =>
-                Arg.Function(lambda(lam)._1.length)
-            case _ => Arg.Plain
+        /** Whether an argument is the context, or a function with an operation. */
+        private def isThreaded(arg: AnnotatedSIR, scope: Scope): Boolean = arg match
+            case SIR.Var(name, _, _) if scope.functions.contains(name) => true
+            case lam: SIR.LamAbs => mentions(lam, scope.effects)
+            case _               => isContext(arg, scope)
 
-        /** An argument that is a function with an operation, threaded. */
-        private def function(arg: AnnotatedSIR, scope: Scope, at: AnnotationsDecl): AnnotatedSIR =
+        /** How an argument of a call of a function with a definition is threaded. `param` is the
+          * type of its parameter in the definition.
+          */
+        private def threadedArg(
+            arg: AnnotatedSIR,
+            param: SIRType,
+            scope: Scope,
+            at: AnnotationsDecl
+        ): Arg = {
+            def function(arity: Int): Arg =
+                Arg.Function(arity, resultOf(param, arity, at) != SIRType.Unit)
             arg match
-                case SIR.Var(name, _, anns) => SIR.Var(name, scope.functions(name).tp, anns)
-                case lam: SIR.LamAbs        => threadedFunction(lam, scope, at)
+                case _ if !isThreaded(arg, scope) => Arg.Plain
+                case SIR.Var(name, _, _) if scope.functions.contains(name) =>
+                    function(scope.functions(name).arity)
+                case lam: SIR.LamAbs => function(lambda(lam)._1.length)
+                case _               => Arg.Context
+        }
+
+        /** An argument that is a function with an operation, threaded. It returns a value where
+          * `withValue`.
+          */
+        private def function(
+            arg: AnnotatedSIR,
+            withValue: Boolean,
+            scope: Scope
+        ): AnnotatedSIR =
+            arg match
+                case v @ SIR.Var(name, _, anns) =>
+                    val threaded = scope.functions(name)
+                    if threaded.withValue == withValue then SIR.Var(name, threaded.tp, anns)
+                    else
+                        // it returns `Unit`, and is given where the type is a parameter, or it
+                        // returns a value that is not used
+                        threadedFunction(expanded(v, threaded.arity), withValue, scope)
+                case lam: SIR.LamAbs => threadedFunction(lam, withValue, scope)
                 case other => unsupported("a function with an operation in this form", other.anns)
 
+        /** `f`, a function of `arity` parameters, written as a lambda. */
+        private def expanded(f: SIR.Var, arity: Int): AnnotatedSIR = {
+            def lambdas(tp: SIRType, left: Int, body: AnnotatedSIR): AnnotatedSIR = tp match
+                case SIRType.Fun(in, out) if left > 0 =>
+                    val param = SIR.Var(fresh("arg"), in, none)
+                    SIR.LamAbs(
+                      param,
+                      lambdas(out, left - 1, SIR.Apply(body, param, out, f.anns)),
+                      scala.Nil,
+                      none
+                    )
+                case _ => body
+            lambdas(f.tp, arity, f)
+        }
+
         /** The type of the second definition of a function of type `tp`. */
-        private def secondType(tp: SIRType, args: scala.List[Arg], at: AnnotationsDecl): SIRType =
+        private def secondType(
+            tp: SIRType,
+            args: scala.List[Arg],
+            withValue: Boolean,
+            at: AnnotationsDecl
+        ): SIRType =
             (tp, args) match
                 case (SIRType.TypeLambda(params, body), _) =>
-                    SIRType.TypeLambda(params, secondType(body, args, at))
-                case (SIRType.Unit, scala.Nil) => SIRType.Fun(outType, outType)
+                    SIRType.TypeLambda(params, secondType(body, args, withValue, at))
                 case (SIRType.Fun(in, out), Arg.Plain :: tail) =>
-                    SIRType.Fun(in, secondType(out, tail, at))
-                case (SIRType.Fun(_, out), Arg.Context :: tail) => secondType(out, tail, at)
-                case (SIRType.Fun(in, out), Arg.Function(arity) :: tail) =>
-                    SIRType.Fun(threadedType(in, arity, at), secondType(out, tail, at))
-                case (other, scala.Nil) =>
-                    unsupported(
-                      s"a function with an operation returns a value, of type ${other.show}",
-                      at
+                    SIRType.Fun(in, secondType(out, tail, withValue, at))
+                case (SIRType.Fun(_, out), Arg.Context :: tail) =>
+                    secondType(out, tail, withValue, at)
+                case (SIRType.Fun(in, out), Arg.Function(arity, paramWithValue) :: tail) =>
+                    SIRType.Fun(
+                      threadedType(in, arity, paramWithValue, at),
+                      secondType(out, tail, withValue, at)
                     )
+                case (other, scala.Nil) => SIRType.Fun(outType, returnedOrOut(other, withValue))
                 case (other, _) =>
                     unsupported(
                       s"a function of type ${other.show} is given the context, or a function with an operation, as an argument it does not have",
