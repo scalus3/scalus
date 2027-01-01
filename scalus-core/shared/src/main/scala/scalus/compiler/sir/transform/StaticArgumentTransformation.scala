@@ -148,18 +148,12 @@ object StaticArgumentTransformation {
       * does not carry the `UplcConstrOnTypeVarRepr` annotation of the declared result type, and
       * without it the result would be made in another form and converted.
       */
-    private def resultType(tp: SIRType, arity: Int, body: SIR): SIRType = {
-        @scala.annotation.tailrec
-        def declared(tp: SIRType, n: Int): SIRType = tp match
-            case SIRType.TypeLambda(_, t)     => declared(t, n)
-            case SIRType.Fun(_, out) if n > 0 => declared(out, n - 1)
-            case _                            => tp
-        (declared(tp, arity), body.tp) match
+    private def bodyType(tp: SIRType, arity: Int, body: SIR): SIRType =
+        (SIRType.resultType(tp, arity), body.tp) match
             case (_, bodyTp: SIRType.Annotated) => bodyTp
-            case (SIRType.Annotated(_, anns), tp) if UplcConstrOnTypeVarRepr.isIn(anns) =>
-                SIRType.Annotated(tp, anns)
-            case (_, tp) => tp
-    }
+            case (Some(SIRType.Annotated(_, anns)), bodyTp) if UplcConstrOnTypeVarRepr.isIn(anns) =>
+                SIRType.Annotated(bodyTp, anns)
+            case (_, bodyTp) => bodyTp
 
     private def trySat(name: String, tp: SIRType, rhs: SIR): Option[SIR] = {
         val (lams, innerBody) = peel(rhs)
@@ -181,7 +175,7 @@ object StaticArgumentTransformation {
         val changingLams = lams.lazyZip(staticMask).collect { case (l, false) => l }.toList
         val changing = changingLams.map(_.param)
         val satName = name + SatSuffix
-        val resultTp = resultType(tp, n, innerBody)
+        val resultTp = bodyType(tp, n, innerBody)
         val satTp = changing.foldRight(resultTp)((p, acc) => SIRType.Fun(p.tp, acc))
         val anns = lams.head.anns
 

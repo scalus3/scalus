@@ -875,6 +875,19 @@ object SIRType {
 
     }
 
+    /** The type of a function of the type `tp` after `arity` arguments, or `None` if it takes
+      * fewer. The type parameters of `tp` stay free in the result, and the annotations of the
+      * result type are kept. To apply a function to an argument of a known type, use
+      * [[calculateApplyType]].
+      */
+    @tailrec
+    private[scalus] def resultType(tp: SIRType, arity: Int): Option[SIRType] =
+        if arity == 0 then Some(tp)
+        else
+            collectPolyOrFun(tp) match
+                case Some((_, _, out)) => resultType(out, arity - 1)
+                case None              => None
+
     @tailrec
     def isSum(tp: SIRType): Boolean = {
         tp match {
