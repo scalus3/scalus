@@ -298,7 +298,8 @@ private[sir] object UplcConstrOnTypeVarRepr {
 
     /** The representation of a field that is read, where the field has the form `repr` and the type
       * `tp`, with the type arguments of the value. A field of a type parameter's type that is known
-      * here gets the representation that describes what it holds.
+      * here gets the representation that describes what it holds. [[adoptArgument]] converts the
+      * argument of the constructor to the same representation.
       */
     def readRepr(tp: SIRType, repr: LoweredValueRepresentation, pos: SIRPosition)(using
         LoweringContext
@@ -310,7 +311,9 @@ private[sir] object UplcConstrOnTypeVarRepr {
             checkOwnForm(tp, pos)
             SirTypeUplcGenerator.defaultRepresentation(tp)
 
-    /** Converts an argument of the constructor to the form of its field.
+    /** Converts an argument of the constructor to the form of its field. What a field of a type
+      * parameter's type holds is decided by [[readRepr]], and the result is labelled with the form
+      * of the field.
       *
       * @param fieldType
       *   the type of the field with the type arguments of the constructed value
@@ -325,19 +328,13 @@ private[sir] object UplcConstrOnTypeVarRepr {
         repr match
             case TypeParameterRepr =>
                 val tp = value.sirType
+                val held = readRepr(tp, repr, pos)
                 val converted =
+                    // a conversion of a function with `toRepresentation` evaluates the expression
+                    // of the function again at each call
                     if SIRType.isPolyFunOrFun(tp) then
-                        LoweredValue.alignTypeArgumentsAndRepresentations(value, tp, repr, pos)
-                    else if hasDataForm(tp) then
-                        value
-                            .toRepresentation(
-                              SirTypeUplcGenerator.defaultTypeVarReperesentation(tp),
-                              pos
-                            )
-                            .toRepresentation(repr, pos)
-                    else
-                        checkOwnForm(tp, pos)
-                        value.toRepresentation(SirTypeUplcGenerator.defaultRepresentation(tp), pos)
+                        LoweredValue.alignTypeArgumentsAndRepresentations(value, tp, held, pos)
+                    else value.toRepresentation(held, pos)
                 if converted.representation == repr then converted
                 else new RepresentationProxyLoweredValue(converted, repr, pos)
             case _ => value.toRepresentation(repr, pos)
