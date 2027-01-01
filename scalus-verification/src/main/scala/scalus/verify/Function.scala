@@ -124,7 +124,7 @@ object UplcSignature {
 
     /** The context in which the V3 lowering chooses the default representations of a program
       * lowered with `options` for `language`: the target settings of
-      * `SirToUplcV3Lowering.newLoweringContext`, without the support bindings it lowers, which
+      * `SirToUplcV3Lowering.newLoweringContext`, without the modules of the support bindings, which
       * default representations do not read.
       */
     private[verify] def loweringContext(options: Options, language: Language): LoweringContext = {

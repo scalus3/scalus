@@ -27,7 +27,7 @@ P1 result, local, master 19008f4ed + P1: `jvm/test` 148 s instead of 299 s, 8450
 | `nightly.yml` runs the `Benchmark` tests | `[P1-3]` | 80 tests that CI never ran |
 
 Open, need the owner: F-2 (needs a CI debug run, so a pushed branch), F-3 (move the JS MiMa
-checks to CI-JS), F-19 option 2 and F-21 (main-code memos), F-14, F-15, F-20 (main code).
+checks to CI-JS), F-19 option 2 and F-21 (main-code memos), F-15, F-20 (main code).
 
 ## Biggest levers found
 
@@ -38,7 +38,7 @@ checks to CI-JS), F-19 option 2 and F-21 (main-code memos), F-14, F-15, F-20 (ma
 | Off-chain objects recompile their applied script per test | F-19 | test + main | ~60 % of examples CPU |
 | CSE re-collects after each extraction | F-20 | main | top self-time item in examples |
 | `freeVars` per node in `Inliner.tryPartialEval` | F-21 | main | 22.6 % of examples CPU |
-| Eager support bindings per compile | F-14 | main | 19.3 % of core CPU |
+| Eager support bindings per compile (fixed) | F-14 | main | 19.3 % of core CPU |
 | `jvm/doc` compiles the JS projects | F-3 | build | ~1.5 min per CI run |
 
 ## Artifacts

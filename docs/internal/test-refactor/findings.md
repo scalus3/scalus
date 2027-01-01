@@ -290,9 +290,9 @@ Conclusion: the lever for core test time is compilation, in main code (F-14, F-1
 that compile the same code again (to check in P2: suites that call `compile`/`toUplc` per test
 instead of once per suite).
 
-### F-14 `ScalusRuntime.initSupportBindings` lowers every support definition on every compile – open
+### F-14 `ScalusRuntime.initSupportBindings` lowers every support definition on every compile – fixed
 
-Cause class: `main-code`. Decision: `later`.
+Cause class: `main-code`. Decision: `later`; fixed 2026-12-30.
 
 Evidence: 19.3 % of core test CPU (about 42 % of the whole compile), via
 `SirToUplcV3Lowering.newLoweringContext` → `ScalusRuntime.initContext` →
@@ -306,6 +306,13 @@ every `SIR.ExternalVar` reference must resolve to the same `VariableLoweredValue
 Fix idea: lower a support definition on first lookup and memoize it in the context. That keeps one
 `VariableLoweredValue` per definition. Needs care: the `inUplcConstrListScope` flag must be set the
 same way at the first lookup. Benefit: every compile, also for users, not only tests.
+
+Fix: `ScalusRuntime.supportBinding` lowers a definition at its first use, with the
+`inUplcConstrListScope` flag that its module needs, and keeps it with the other shared helpers in
+`LoweringContext.cachedTopLevelHelpers`, outside `LocalScope`. The scripts are the same. This needs the program's variables to keep their numbers, because the
+order of the definitions goes by the names of the variables, compared as text: the support
+bindings have numbers of their own. A program such as `x => x + 1` lowers in 0.6 ms instead of
+29 ms on a warm JVM, and in about 300 ms instead of 840 ms as the first one of a JVM.
 
 ### F-15 Optimizer passes format log messages that nobody reads – open
 
@@ -567,6 +574,8 @@ lowering is 3.3 % and the optimizer ~90 % (CSE alone 59.7 %). Core tests compile
 snippets, so the fixed per-compile cost dominates there. A lazy version needs a registry outside
 `LocalScope` (lowering restores older scopes in ~10 places) and must keep the output bytes.
 Decision: not built; F-20 (CSE) is the lever for users. Reconsider if core test time matters.
+Built 2026-12-30 (F-14): the methods for `UplcConstrOnTypeVarRepr` would have doubled the cost, and brought
+the registry with them.
 
 ### F-31 P1 on CI: the longest job drops from 17.7 to 12.1 min – info
 

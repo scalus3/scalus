@@ -236,9 +236,9 @@ object SirTypeUplcGenerator {
             case SIR.Const(scalus.uplc.Constant.String(name), _, _) =>
                 name match
                     // Use-site annotations are honoured regardless of the target: the runtime
-                    // support ops for UplcConstr values are written against them and are lowered
-                    // eagerly for every compile. If such a term reaches the output of a target
-                    // without UPLC 1.1.0, ProgramFlatCodec refuses to encode it.
+                    // support ops for UplcConstr values are written against them. If such a term
+                    // reaches the output of a target without UPLC 1.1.0, ProgramFlatCodec refuses
+                    // to encode it.
                     // No support op uses `UplcConstrOnTypeVarRepr`, so it is ignored there.
                     case UplcConstrOnTypeVarRepr.Name if !lctx.uplc110Available =>
                         SirTypeUplcGenerator(tp, debug)

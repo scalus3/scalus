@@ -13,103 +13,82 @@ object ScalusRuntime {
     val MAP_LIST_NAME = "$mapList"
     val BUILTIN_LIST_TO_UPLC_CONSTR_NAME = "$builtinListToUplcConstr"
 
+    /** The numbers of a program's variables start here.
+      *
+      * The number itself means nothing: up to 1.6.0 the support bindings were all lowered first,
+      * and took the numbers up to this one. The order of the definitions in a script goes by the
+      * names of the variables, compared as text, so another start gives some scripts another hash.
+      */
+    private val FirstProgramVarId = 587
+
     /** Add to context scope lazy val with runtime functions.
       * @param lctx
       * @return
       */
     def initContext(lctx: LoweringContext): Unit = {
         initArrayToList(using lctx)
-        // mapList is initialized on demand when first used
-        initSupportBindings(lctx)
+        // mapList and the bindings of the support modules are initialized on demand when first used
+        lctx.varIdSeq = FirstProgramVarId
     }
 
-    /** Eagerly materialize every support-module binding into `lctx.scope` as a lazy named var.
-      *
-      * Called from [[initContext]] so repeated `SIR.ExternalVar` references to a support-module
-      * binding all resolve (via `lctx.scope.getByName`) to the SAME `VariableLoweredValue`,
-      * avoiding duplicate definitions and leaking pattern-bound vars across support-binding bodies.
-      *
-      * For bindings in the `UplcConstrListOperations` / `UplcConstrOptionOperations` modules we
-      * lower under `inUplcConstrListScope = true` so inner `List.Cons(...)` / `Option.Some(...)` /
-      * `List.Nil` / `Option.None` emissions pick `SumCaseUplcConstrEmitter`.
+    /** The support modules for native lists and options, whose inner `List.Cons(...)`,
+      * `Option.Some(...)`, `List.Nil` and `Option.None` pick `SumCaseUplcConstrEmitter`.
       */
-    def initSupportBindings(lctx: LoweringContext): Unit = {
-        val nativeConstrModules = Set(
-          "scalus.compiler.intrinsics.UplcConstrListOperations$",
-          "scalus.compiler.intrinsics.UplcConstrOptionOperations$",
-        )
-        val eagerModules =
-            lctx.supportModules.filterNot((name, _) => onDemandModules.contains(name))
-        eagerModules.foreach { case (moduleName, module) =>
-            val isNativeConstr = nativeConstrModules.contains(moduleName)
-            module.defs.foreach { d =>
-                given LoweringContext = lctx
-                val prevFlag = lctx.inUplcConstrListScope
-                if isNativeConstr then lctx.inUplcConstrListScope = true
-                try
-                    // Same attribution as a user binding: everything lowered here belongs to the
-                    // support def, so the UPLC source view can name prelude/support code too.
-                    val lowered =
-                        Lowering.loweringBinding(d.name, d.value)(Lowering.lowerSIR(d.value))
-                    LoweredValue.Builder.lvNewLazyNamedVar(
-                      d.name,
-                      d.tp,
-                      lowered.representation,
-                      lowered,
-                      SIRPosition.empty
-                    )
-                finally lctx.inUplcConstrListScope = prevFlag
-            }
-        }
-    }
-
-    /** The support modules that [[initSupportBindings]] leaves out: only a program with a list or
-      * an option in the form of `UplcConstrOnTypeVarRepr` needs them, and lowers the bindings that
-      * it uses.
-      */
-    private val onDemandModules: Set[String] = Set(
-      "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprListOperations$",
-      "scalus.compiler.intrinsics.UplcConstrOnTypeVarReprOptionOperations$"
+    private val nativeConstrModules: Set[String] = Set(
+      "scalus.compiler.intrinsics.UplcConstrListOperations$",
+      "scalus.compiler.intrinsics.UplcConstrOptionOperations$"
     )
 
-    /** The binding `name` of a module that is lowered on demand, or `None` if there is none. All
-      * uses share one lazy variable, kept with the other helpers in
-      * [[LoweringContext.cachedTopLevelHelpers]] by its full name.
+    /** The binding `name` of a support module, or `None` if there is none.
       *
-      * The first use can be in code that builds native lists. The binding is lowered outside of
-      * that scope, so that it is the same wherever it is used first, as its name is the whole key.
+      * It is lowered at its first use, as a program uses only some of them, and all of them take
+      * longer to lower than a small program. All uses share one lazy variable, kept with the other
+      * helpers in [[LoweringContext.cachedTopLevelHelpers]] by its full name.
+      *
+      * The first use can be in code that builds native lists, or outside of it. Whether the binding
+      * is lowered in that scope is told by its module only, so that it is the same wherever it is
+      * used first, as its name is the whole key.
+      *
+      * The first use can be in a lambda too. The binding must not depend on the parameter of that
+      * lambda: it could not be shared then, and each other use would get a copy of it.
       */
-    def onDemandBinding(moduleName: String, name: String)(using
+    def supportBinding(moduleName: String, name: String)(using
         lctx: LoweringContext
     ): Option[IdentifiableLoweredValue] =
-        if !onDemandModules.contains(moduleName) then None
-        else
-            lctx.lookupCachedHelper(name).orElse {
-                lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
-                    val prevFlag = lctx.inUplcConstrListScope
-                    lctx.inUplcConstrListScope = false
-                    val binding =
-                        try
-                            lctx.withFunction(name.substring(name.lastIndexOf('.') + 1)) {
-                                val lowered =
-                                    Lowering.loweringBinding(d.name, d.value) {
-                                        Lowering
-                                            .lowerSIR(d.value, Some(d.tp))
-                                            .maybeUpcast(d.tp, SIRPosition.empty)
-                                    }
-                                LoweredValue.Builder.lvNewLazyNamedVar(
-                                  d.name,
-                                  d.tp,
-                                  lowered.representation,
-                                  lowered,
-                                  SIRPosition.empty
-                                )
-                            }
-                        finally lctx.inUplcConstrListScope = prevFlag
-                    lctx.cachedTopLevelHelpers(name) = binding
-                    binding
-                }
+        lctx.lookupCachedHelper(name).orElse {
+            lctx.supportModules.get(moduleName).flatMap(_.defs.find(_.name == name)).map { d =>
+                val prevFlag = lctx.inUplcConstrListScope
+                val prevInSupportBinding = lctx.inSupportBinding
+                val prevEnclosingParams = lctx.enclosingLambdaParams
+                lctx.inUplcConstrListScope = nativeConstrModules.contains(moduleName)
+                lctx.inSupportBinding = true
+                lctx.enclosingLambdaParams = List.empty
+                val binding =
+                    try
+                        // Everything lowered here belongs to the support def, so the UPLC source
+                        // view can name prelude/support code too.
+                        lctx.withFunction(Lowering.simpleBindingName(name)) {
+                            // as an ordinary binding: the declared type has the annotations of
+                            // the result
+                            val lowered = Lowering
+                                .lowerSIR(d.value, Some(d.tp))
+                                .maybeUpcast(d.tp, SIRPosition.empty)
+                            LoweredValue.Builder.lvNewLazyNamedVar(
+                              d.name,
+                              d.tp,
+                              lowered.representation,
+                              lowered,
+                              SIRPosition.empty
+                            )
+                        }
+                    finally
+                        lctx.inUplcConstrListScope = prevFlag
+                        lctx.inSupportBinding = prevInSupportBinding
+                        lctx.enclosingLambdaParams = prevEnclosingParams
+                lctx.cachedTopLevelHelpers(name) = binding
+                binding
             }
+        }
 
     def arrayToList(using lctx: LoweringContext): LoweredValue =
         retrieveRuntimeFunction(ARRAY_TO_LIST_NAME)
