@@ -353,12 +353,12 @@ continue(s)                                    Step(continue(s), out2.requires, 
   | `requireThat(ctx, c)` | `if c then` the lines after it `else Error` |
   | a call of a function that is given the context, `f(args)(ctx)` | `val out2 = f2(args, out)`, with `f2` its second definition ([SM-11c]) |
   | a function with an effect | it takes `out` after its parameters, and returns the `out` after it |
+  | a function with an effect that returns a value | the same, and it returns `Returned(value, out)` ([SM-11h]) |
   | `if` and `match` with an effect in a branch | the lines after it are a local function of its value and of `out`, which each branch calls; at the end of a step each branch has the end itself |
   | an expression with no effect | as it is |
 
-  No value is paired with an `out`. The lines after a branch take the two as two arguments,
-  and a function with an effect returns only its `out`: so one that returns a value is not
-  threaded yet ([SM-11d]).
+  A value is paired with an `out` only where a function returns both. The lines after a branch
+  take the two as two arguments.
 
   Where operations are inside one expression, as `f(observe(0), observe(1))`, the pass names
   them in SIR's order of evaluation first.
@@ -371,11 +371,33 @@ continue(s)                                    Step(continue(s), out2.requires, 
   parameter left out. One second definition is made for a function and the places of what it
   is given, whatever the number of its calls. An argument passed by name is a function in SIR,
   and should be threaded the same way: not built, and not tried.
+- **[SM-11h]** A function with an effect that returns a value (2026-12-29). It returns
+  `Returned[A](value: A, out: Out)`, and the lines after its call take the two with a `match`.
+  - *Which functions.* The definition tells, not the call: a function whose declared result is
+    `Unit` returns only its `out`, and any other returns the pair. In
+    `list.map(x => transfer(to, x))` the function has the result `Unit`, but `map` takes an
+    `A => B`, so there it returns the pair.
+  - *One pair for all types.* `Returned` has the representation `UplcConstrOnTypeVarRepr`: a native
+    `constr` whose value is in the form that generic code uses. So the second definition of
+    `map` makes and reads the pair with no knowledge of `B`. With `UplcConstr` the form of the
+    value would depend on `B`, and the pair would be rebuilt where concrete code meets generic
+    code. A pair written for one type costs 1.5% more to 3% less memory than this one.
+  - *A call in the last place stays there.* A function that ends with the call of another returns
+    that call as it is, so the recursion of `foldLeft` does not take its result apart to pair it
+    again.
+  - *No versions written by the developer*, as dotty-cps-async has with `AsyncShift` or a method
+    `foreach_async`: the definition is in the linked SIR, and the second one is made from it.
+  - *Not built:* versions of the library's functions, written once in the library and put in the
+    place of the generated ones. They would gain little. Measured on a list of 20 with a transfer
+    for each element: a generic `map` written for the pass costs 1% more memory than the
+    generated one, and a generic `filter` 8% less.
+  - *The order of the operations* is the one of the function's own definition, on the JVM too:
+    the prelude's `map` and `filter` are a `foldRight`, so the last element is first.
 - **[SM-11d]** Refused, with a message: a function with an effect that is stored in a value of
   a data type, returned from a function, or given to a builtin or to a function whose definition
   the SIR does not have. The pass cannot follow where such a function is called. Refused in
-  the version that is built, and to be added: a function with an effect that returns a value, a
-  read in a function outside the step, and an operation under `&&`, `||` or a lazy value.
+  the version that is built, and to be added: a read in a function outside the step, and an
+  operation under `&&`, `||` or a lazy value.
 - **[SM-11e]** A step that is rejected is `Error` in SIR. On chain it fails the script, which is
   what a validator does with a step it rejects, and no `Option` is built or matched at a line.
   The version that is built still makes one `Some` at the end of a step, so that `step` keeps
@@ -949,5 +971,5 @@ the name says how one encoding keeps a state, and the module is to go.
     an operation in SIR with the context as an argument ([SM-10a]); a branch gives its value
     and its `out` as two arguments of a local function, so no pair is made ([SM-11b]); and one
     second definition is made for a function and the places of what it is given ([SM-11c]).
-    Open: a function with an effect that returns a value, which needs a pair or a function
-    for the lines after its call; and the `Some` at the end of a step ([SM-11e]).
+    A function with an effect that returns a value returns a pair (2026-12-29, [SM-11h]).
+    Open: the `Some` at the end of a step ([SM-11e]).
