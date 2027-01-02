@@ -24,7 +24,8 @@ object NativeScriptsValidator extends STS.Validator {
             allProvidedReferenceNativeScripts <- AllResolvedScripts
                 .allProvidedReferenceNativeScripts(
                   event,
-                  utxo
+                  utxo,
+                  context.env.params.protocolVersion.toMajor
                 )
 
             allWitnessesNativeScripts = AllResolvedScripts.allWitnessesNativeScripts(event)

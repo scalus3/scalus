@@ -11,7 +11,11 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
 
     override def validate(context: Context, state: State, event: Event): Result = {
         for
-            scriptHashesValidator <- ScriptHashesValidator(event, state.utxos)
+            scriptHashesValidator <- ScriptHashesValidator(
+              event,
+              state.utxos,
+              context.env.params.protocolVersion.toMajor
+            )
             _ <- scriptHashesValidator.validate()
         yield ()
     }
@@ -87,7 +91,8 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
     private object ScriptHashesValidator {
         def apply(
             event: Event,
-            utxos: Utxos
+            utxos: Utxos,
+            protocolVersion: MajorProtocolVersion
         ): Either[
           TransactionException.BadInputsUTxOException |
               TransactionException.BadReferenceInputsUTxOException,
@@ -95,7 +100,7 @@ object MissingOrExtraScriptHashesValidator extends STS.Validator {
         ] = {
             for
                 allProvidedReferenceScriptHashes <- AllResolvedScripts
-                    .allProvidedReferenceScriptHashes(event, utxos)
+                    .allProvidedReferenceScriptHashes(event, utxos, protocolVersion)
 
                 allWitnessesScriptHashes = AllResolvedScripts.allWitnessesScriptHashes(event)
 

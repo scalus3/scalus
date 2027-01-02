@@ -212,7 +212,11 @@ class JEmulator @deprecated("use Emulator.create", "1.2.0") (
             case Left(rejected) => return rejected
 
         // Resolve scripts from the transaction to determine language versions
-        val resolvedScripts = AllResolvedScripts.allResolvedScriptsMap(tx, emulator.utxos) match
+        val resolvedScripts = AllResolvedScripts.allResolvedScriptsMap(
+          tx,
+          emulator.utxos,
+          protocolVersion.toMajor
+        ) match
             case Right(map) => map
             case Left(error) =>
                 js.Dynamic.global.console.error(

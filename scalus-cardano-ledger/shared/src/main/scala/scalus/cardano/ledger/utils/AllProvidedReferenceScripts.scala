@@ -5,6 +5,12 @@ import scala.collection.View
 import scala.util.boundary
 import scala.util.boundary.break
 
+/** The reference scripts that a transaction can use without a witness.
+  *
+  * From protocol version 12 they include the reference scripts of the outputs the transaction
+  * creates (CIP-0172). The functions with a `protocolVersion` follow that; those without one return
+  * only the scripts of the inputs and the reference inputs, which is all of them below version 12.
+  */
 object AllProvidedReferenceScripts {
     def allProvidedReferenceScriptsMap(
         transaction: Transaction,
@@ -238,6 +244,60 @@ object AllProvidedReferenceScripts {
                 )
         yield allProvidedInputsReferenceScripts.view ++
             allProvidedReferenceInputsReferenceScripts.view
+    }
+
+    /** The reference scripts provided to `transaction` at `protocolVersion`, as
+      * `getBabbageScriptsProvided` and, from version 12, `getDijkstraScriptsProvided` in
+      * cardano-ledger, without the witnesses.
+      *
+      * The min fee and the limit on the size of reference scripts do not count the scripts of the
+      * created outputs at any version: see [[allProvidedReferenceScriptsNonDistinctSeq]].
+      */
+    def allProvidedReferenceScriptsView(
+        transaction: Transaction,
+        utxos: Utxos,
+        protocolVersion: MajorProtocolVersion
+    ): Either[
+      TransactionException.BadInputsUTxOException |
+          TransactionException.BadReferenceInputsUTxOException,
+      View[Script]
+    ] =
+        allProvidedReferenceScriptsView(transaction, utxos).map { scripts =>
+            if protocolVersion < MajorProtocolVersion.dijkstraPV then scripts
+            else scripts ++ createdOutputsReferenceScripts(transaction)
+        }
+
+    def allProvidedReferenceScriptHashes(
+        transaction: Transaction,
+        utxos: Utxos,
+        protocolVersion: MajorProtocolVersion
+    ): Either[
+      TransactionException.BadInputsUTxOException |
+          TransactionException.BadReferenceInputsUTxOException,
+      Set[ScriptHash]
+    ] =
+        allProvidedReferenceScriptsView(transaction, utxos, protocolVersion)
+            .map(_.map(_.scriptHash).toSet)
+
+    def allProvidedReferenceNativeScripts(
+        transaction: Transaction,
+        utxos: Utxos,
+        protocolVersion: MajorProtocolVersion
+    ): Either[
+      TransactionException.BadInputsUTxOException |
+          TransactionException.BadReferenceInputsUTxOException,
+      Set[Script.Native]
+    ] =
+        allProvidedReferenceScriptsView(transaction, utxos, protocolVersion)
+            .map(_.collect { case script: Script.Native => script }.toSet)
+
+    /** The reference scripts of the outputs `transaction` creates, as
+      * `getRefScriptsFromCreatedTxOuts` in cardano-ledger. The collateral return is one of them
+      * whether or not the output is created: its script is part of the transaction.
+      */
+    private def createdOutputsReferenceScripts(transaction: Transaction): View[Script] = {
+        val body = transaction.body.value
+        (body.outputs.view ++ body.collateralReturnOutput).flatMap(_.value.scriptRef).map(_.script)
     }
 
     def allProvidedInputsReferenceScriptsMap(
